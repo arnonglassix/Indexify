@@ -2,6 +2,12 @@
 
 from fastapi.testclient import TestClient
 from backend.app import app
+from backend.core.config import settings
+
+# Register an explicit operator key and send it only on admin calls, so the
+# anonymous-rejection tests below still exercise the unauthenticated path.
+settings.SUPER_ADMIN_KEYS.add("test-operator-key")
+ADMIN = {"x-super-admin-key": "test-operator-key"}
 
 client = TestClient(app)
 
@@ -22,7 +28,7 @@ def test_health_endpoints():
 
 
 def test_crawler_status_endpoint():
-    resp = client.get("/api/v1/crawler/status")
+    resp = client.get("/api/v1/crawler/status", headers=ADMIN)
     assert resp.status_code == 200
     data = resp.json()
     assert "running" in data
@@ -30,7 +36,7 @@ def test_crawler_status_endpoint():
 
 
 def test_crawler_logs_endpoint():
-    resp = client.get("/api/v1/crawler/logs")
+    resp = client.get("/api/v1/crawler/logs", headers=ADMIN)
     assert resp.status_code == 200
     data = resp.json()
     assert data["ok"] is True
@@ -60,7 +66,7 @@ def test_recommend_endpoint():
 
 def test_companies_crud_endpoint():
     # List
-    r_list = client.get("/api/v1/companies")
+    r_list = client.get("/api/v1/companies", headers=ADMIN)
     assert r_list.status_code == 200
 
     # Upsert test company
@@ -70,22 +76,22 @@ def test_companies_crud_endpoint():
         "vendors": ["MasterLock", "Brady"],
         "api_keys": ["test-key-123"],
     }
-    r_create = client.post("/api/v1/companies", json=c_payload)
+    r_create = client.post("/api/v1/companies", json=c_payload, headers=ADMIN)
     assert r_create.status_code == 200
     assert r_create.json()["company"]["company_id"] == "test_cow_corp"
 
     # Workspace check
-    r_ws = client.get("/api/v1/companies/workspace?company_id=test_cow_corp")
+    r_ws = client.get("/api/v1/companies/workspace?company_id=test_cow_corp", headers=ADMIN)
     assert r_ws.status_code == 200
     assert r_ws.json()["company"]["company_name"] == "Test Cow Corp"
 
     # Delete test company
-    r_del = client.delete("/api/v1/companies/test_cow_corp")
+    r_del = client.delete("/api/v1/companies/test_cow_corp", headers=ADMIN)
     assert r_del.status_code == 200
 
 
 def test_global_security_endpoint():
-    resp = client.get("/api/v1/security/global")
+    resp = client.get("/api/v1/security/global", headers=ADMIN)
     assert resp.status_code == 200
     data = resp.json()
     assert data["ok"] is True
@@ -97,8 +103,36 @@ def test_scraper_sandbox_test():
         "url": "https://example.com",
         "use_playwright": False,
     }
-    resp = client.post("/api/v1/vendors/test-scrape", json=payload)
+    resp = client.post("/api/v1/vendors/test-scrape", json=payload, headers=ADMIN)
     assert resp.status_code == 200
     data = resp.json()
     assert "url" in data
     assert "status_code" in data
+
+
+def test_admin_endpoints_reject_anonymous():
+    # No credentials: management routes must refuse rather than serve.
+    assert client.get("/api/v1/companies").status_code in (401, 403)
+    assert client.get("/api/v1/crawler/logs").status_code in (401, 403)
+    assert client.get("/api/v1/security/global").status_code in (401, 403)
+    assert client.post("/api/v1/companies", json={"company_id": "x", "company_name": "X"}).status_code in (401, 403)
+
+
+def test_company_scope_mismatch_is_rejected():
+    # An operator provisions two companies, each with its own admin key.
+    client.post("/api/v1/companies", json={
+        "company_id": "co_alpha", "company_name": "Alpha", "admin_keys": ["alpha-admin"],
+    }, headers=ADMIN)
+    client.post("/api/v1/companies", json={
+        "company_id": "co_beta", "company_name": "Beta", "admin_keys": ["beta-admin"],
+    }, headers=ADMIN)
+    try:
+        # Alpha's admin key must not read Beta's workspace.
+        cross = client.get(
+            "/api/v1/companies/workspace?company_id=co_beta",
+            headers={"x-company-admin-key": "alpha-admin", "x-company-id": "co_beta"},
+        )
+        assert cross.status_code == 403
+    finally:
+        client.delete("/api/v1/companies/co_alpha", headers=ADMIN)
+        client.delete("/api/v1/companies/co_beta", headers=ADMIN)

@@ -161,28 +161,37 @@ async def _do_ingest(request: Request, company_id: str) -> Dict[str, Any]:
     if not isinstance(items, list):
         raise HTTPException(status_code=400, detail="'items' must be a list of product/catalog objects")
 
-    import os, json
+    import json
+    from pathlib import Path
     from ..core.config import settings
-    out_dir = str(settings.OUT_ROOT / "companies" / cid)
-    os.makedirs(out_dir, exist_ok=True)
-    out_file = os.path.join(out_dir, "products.jsonl")
+    from ..services.catalog_storage import prepare_run
+
+    # Stage the manual items in a fresh crawl version so they are promoted the
+    # same way as a crawl: carry every existing vendor forward (vendors=[] copies
+    # them all), append the manual items under a "manual" vendor, then publish.
+    run_root = prepare_run(settings.OUT_ROOT, cid, [])
+    vendor_dir = Path(run_root) / "companies" / cid / "manual"
+    vendor_dir.mkdir(parents=True, exist_ok=True)
+    out_file = vendor_dir / "products.jsonl"
 
     count = 0
     with open(out_file, "a", encoding="utf-8") as f:
         for it in items:
             if isinstance(it, dict):
                 it["company_id"] = cid
+                it.setdefault("vendor", "manual")
                 f.write(json.dumps(it, ensure_ascii=False) + "\n")
                 count += 1
 
     from ..services.automation_service import automation_service
-    ingest = automation_service.ingest_now(cid)
+    ingest = automation_service.ingest_now(cid, out_root=str(run_root))
     return {
         "ok": True,
         "company_id": cid,
         "ingested_count": count,
-        "storage_path": out_file,
+        "storage_path": str(out_file),
         "indexed": int(ingest.get("ingested") or 0),
+        "published": bool(ingest.get("ok")),
         "message": f"Successfully ingested {count} items into catalog index for company '{cid}'.",
     }
 

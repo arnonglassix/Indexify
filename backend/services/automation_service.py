@@ -254,7 +254,23 @@ class AutomationService:
             vendors = company.get("vendors") or []
 
         if not vendors:
-            raise ValueError("Company has no enabled indexes")
+            # Nothing to crawl yet: accept the trigger without launching or looping.
+            # Drop it from the auto-dispatch queue so the worker does not retry forever.
+            with self._lock:
+                self._queue = [item for item in self._queue if item != cid]
+                self._pending_jobs.pop(cid, None)
+                self._persist_state()
+            cs.save_company_crawl_schedule(cid, {"last_run_status": "queued", "last_run_at": now})
+            self.append_job(cid, {"event": "blocked", "job_id": job_id, "reason": "no_enabled_indexes"})
+            return {
+                "ok": True,
+                "company_id": cid,
+                "job_id": job_id,
+                "triggered_at": now,
+                "mode": sched.get("mode", "crawl-sync"),
+                "status": "queued",
+                "message": f"סחיבה עבור {cid} ממתינה: אין אינדקסים פעילים",
+            }
 
         with self._lock:
             self._running_company = cid
@@ -424,24 +440,42 @@ class AutomationService:
         except Exception:
             return ""
 
-    def _ingest_company(self, cid: str) -> Dict[str, Any]:
+    def _ingest_company(self, cid: str, out_root: Optional[str] = None) -> Dict[str, Any]:
         from .search_service import search_service
 
+        # Prefer an explicit staging root, then the live crawl's staging root,
+        # and only fall back to the published/legacy tree when neither is set.
+        root = out_root or (self._running_output_root if self._running_company == cid else None) or str(settings.OUT_ROOT)
         try:
-            result = search_service.ingest_from_out(out_root=str(settings.OUT_ROOT), company_id=cid)
+            result = search_service.ingest_from_out(out_root=root, company_id=cid)
             result["ok"] = not result.get("error")
             return result
         except Exception as exc:
             logger.error("Ingest failed for %s (catalog files left in place): %s", cid, exc)
             return {"ok": False, "ingested": 0, "error": str(exc)}
 
-    def ingest_now(self, cid: str) -> Dict[str, Any]:
+    def _publish_version(self, cid: str, staging_root: str, products: int) -> Dict[str, Any]:
+        """Atomically promote a staged crawl to the active catalog pointer."""
+        manifest = publish_run(settings.OUT_ROOT, cid, staging_root, products=products)
+        self.append_job(cid, {"event": "published", "version": manifest.get("version"), "products": products})
+        return manifest
+
+    def ingest_now(self, cid: str, out_root: Optional[str] = None) -> Dict[str, Any]:
         from .company_service import company_service
 
         cid = str(cid or "").strip().lower()
-        ingest = self._ingest_company(cid)
+        ingest = self._ingest_company(cid, out_root=out_root)
         now = int(time.time())
         if ingest.get("ok") and int(ingest.get("ingested") or 0) > 0:
+            # Swap the active file pointer only after the DB transaction committed,
+            # so a failed ingest leaves the previous good version searchable.
+            if out_root:
+                try:
+                    self._publish_version(cid, out_root, int(ingest.get("ingested") or 0))
+                except Exception as exc:
+                    logger.error("Publish failed for %s after ingest: %s", cid, exc)
+                    self.append_job(cid, {"event": "publish_failed", "error": str(exc)})
+                    return {**ingest, "ok": False, "error": f"publish failed: {exc}"}
             company_service.save_company_crawl_schedule(cid, {
                 "mcp_ready_at": now,
                 "last_ingest_at": now,
@@ -598,10 +632,17 @@ class AutomationService:
 
         status = crawler_service.get_status()
         exit_code = status.last_exit_code
-        ok = exit_code in (0, None)
-        run_status = "completed_success" if ok else f"failed_{exit_code}"
+        # A process we never saw exit cleanly (None or non-zero) is NOT a success:
+        # never publish its partial output as the active catalog.
+        process_ok = exit_code == 0
+        if process_ok:
+            run_status = "completed_success"
+        elif exit_code is None:
+            run_status = "failed_unknown"
+        else:
+            run_status = f"failed_{exit_code}"
         quality = self._measure_quality(cid)
-        self._persist_index_quality(cid, quality, status="success" if ok else "failed")
+        self._persist_index_quality(cid, quality, status="success" if process_ok else "failed")
 
         features = company_service.get_company_features(cid)
         weak = [str(name) for name in (quality.get("weak_vendors") or []) if str(name).strip()]
@@ -624,8 +665,7 @@ class AutomationService:
             ):
                 return
 
-        self.append_job(cid, {"event": "ingesting", "job_id": job_id, "coverage": quality.get("catalog_coverage_pct")})
-        ingest = self._ingest_company(cid)
+        staging_root = self._running_output_root if self._running_company == cid else None
         now = int(time.time())
         sched = company_service.get_company_crawl_schedule(cid)
         next_run = None
@@ -640,25 +680,50 @@ class AutomationService:
             "next_run_at": next_run,
             "last_ingest_at": now,
         }
-        if ingest.get("ok") and int(ingest.get("ingested") or 0) > 0:
-            schedule_update["mcp_ready_at"] = now
-            schedule_update["last_run_status"] = "mcp_ready"
-            index_service.mark_run(cid, status="mcp_ready")
+
+        if not process_ok:
+            # Crawl process failed or never confirmed a clean exit: keep the last
+            # good active version, do not ingest or publish the partial output.
             self.append_job(cid, {
-                "event": "ready",
+                "event": "finished",
                 "job_id": job_id,
-                "ingested": ingest.get("ingested"),
-                "coverage": quality.get("catalog_coverage_pct"),
-            })
-        elif ingest.get("error"):
-            schedule_update["last_run_status"] = "ingest_failed"
-            self.append_job(cid, {
-                "event": "ingest_failed",
-                "job_id": job_id,
-                "error": str(ingest.get("error")),
+                "status": run_status,
+                "exit_code": exit_code,
+                "published": False,
             })
         else:
-            self.append_job(cid, {"event": "finished", "job_id": job_id, "status": run_status, "exit_code": exit_code})
+            self.append_job(cid, {"event": "ingesting", "job_id": job_id, "coverage": quality.get("catalog_coverage_pct")})
+            ingest = self._ingest_company(cid, out_root=staging_root)
+            if ingest.get("ok") and int(ingest.get("ingested") or 0) > 0:
+                published = True
+                if staging_root:
+                    try:
+                        self._publish_version(cid, staging_root, int(ingest.get("ingested") or 0))
+                    except Exception as exc:
+                        published = False
+                        logger.error("Publish failed for %s (kept previous active): %s", cid, exc)
+                        self.append_job(cid, {"event": "publish_failed", "job_id": job_id, "error": str(exc)})
+                if published:
+                    schedule_update["mcp_ready_at"] = now
+                    schedule_update["last_run_status"] = "mcp_ready"
+                    index_service.mark_run(cid, status="mcp_ready")
+                    self.append_job(cid, {
+                        "event": "ready",
+                        "job_id": job_id,
+                        "ingested": ingest.get("ingested"),
+                        "coverage": quality.get("catalog_coverage_pct"),
+                    })
+                else:
+                    schedule_update["last_run_status"] = "publish_failed"
+            elif ingest.get("error"):
+                schedule_update["last_run_status"] = "ingest_failed"
+                self.append_job(cid, {
+                    "event": "ingest_failed",
+                    "job_id": job_id,
+                    "error": str(ingest.get("error")),
+                })
+            else:
+                self.append_job(cid, {"event": "finished", "job_id": job_id, "status": run_status, "exit_code": exit_code})
 
         company_service.save_company_crawl_schedule(cid, schedule_update)
 

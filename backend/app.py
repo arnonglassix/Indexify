@@ -119,7 +119,13 @@ def _catalog_file(base, catalog_path: str):
 
 @app.get("/catalogs/companies/{company_id}/{catalog_path:path}", dependencies=[Depends(authorize_catalog)])
 def get_company_catalog(company_id: str, catalog_path: str):
-    return _catalog_file(settings.OUT_ROOT / "companies" / company_id, catalog_path)
+    from .services.catalog_storage import active_company_dir
+
+    try:
+        base = active_company_dir(settings.OUT_ROOT, company_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Catalog file not found")
+    return _catalog_file(base, catalog_path)
 
 
 @app.get("/catalogs/{catalog_path:path}", dependencies=[Depends(authorize_management)])

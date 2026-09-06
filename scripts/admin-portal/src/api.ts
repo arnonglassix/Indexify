@@ -437,50 +437,51 @@ export interface AiDiagnosisResult {
     };
 }
 
-export async function getAiConfig(): Promise<AiConfigData> {
-    const resp = await fetch('/v1/admin/ai/config', { method: 'GET' });
+export async function getAiConfig(keys: ApiKeys): Promise<AiConfigData> {
+    const resp = await fetch('/v1/admin/ai/config', { method: 'GET', headers: buildHeaders(keys) });
     return handleResponse<AiConfigData>(resp);
 }
 
-export async function saveAiConfig(data: {
+export async function saveAiConfig(keys: ApiKeys, data: {
     gemini_api_key: string;
     gemini_model?: string;
     auto_heal_enabled?: boolean;
 }): Promise<{ ok: boolean; message: string }> {
     const resp = await fetch('/v1/admin/ai/config', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: buildHeaders(keys),
         body: JSON.stringify(data),
     });
     return handleResponse<{ ok: boolean; message: string }>(resp);
 }
 
-export async function testGeminiKey(data?: {
+export async function testGeminiKey(keys: ApiKeys, data?: {
     gemini_api_key?: string;
     gemini_model?: string;
 }): Promise<{ ok: boolean; error?: string; latency_ms?: number; model?: string; response?: string }> {
     const resp = await fetch('/v1/admin/ai/test-key', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: buildHeaders(keys),
         body: JSON.stringify(data || {}),
     });
     return handleResponse<{ ok: boolean; error?: string; latency_ms?: number; model?: string; response?: string }>(resp);
 }
 
-export async function diagnoseUrlWithGemini(data: {
+export async function diagnoseUrlWithGemini(keys: ApiKeys, data: {
     vendor_name: string;
     url: string;
     gemini_api_key?: string;
+    company_id?: string;
 }): Promise<AiDiagnosisResult> {
     const resp = await fetch('/v1/admin/ai/diagnose-url', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: buildHeaders(keys, data.company_id),
         body: JSON.stringify(data),
     });
     return handleResponse<AiDiagnosisResult>(resp);
 }
 
-export async function applyHealedVendorRules(data: {
+export async function applyHealedVendorRules(keys: ApiKeys, data: {
     vendor_name: string;
     start_urls?: string[];
     use_playwright?: boolean;
@@ -490,7 +491,7 @@ export async function applyHealedVendorRules(data: {
 }): Promise<{ ok: boolean; message: string; vendor_name: string }> {
     const resp = await fetch('/v1/admin/ai/heal-vendor', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: buildHeaders(keys, data.company_id),
         body: JSON.stringify(data),
     });
     return handleResponse<{ ok: boolean; message: string; vendor_name: string }>(resp);
@@ -537,13 +538,13 @@ export async function preCrawlProbeSite(keys: ApiKeys, data: {
     return handleResponse<{ ok: boolean; recipe: SiteRecipeData }>(resp);
 }
 
-export async function testSiteLogin(data: {
+export async function testSiteLogin(keys: ApiKeys, data: {
     vendor_name: string;
     auth_config: AuthConfigPayload;
 }): Promise<{ ok: boolean; message: string; final_url?: string; cookies_count?: number }> {
     const resp = await fetch('/v1/admin/ai/test-login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: buildHeaders(keys),
         body: JSON.stringify(data),
     });
     return handleResponse<{ ok: boolean; message: string; final_url?: string; cookies_count?: number }>(resp);

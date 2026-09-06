@@ -33,6 +33,8 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
 }) => {
     // Current company or global scope
     const companyScope = currentCompanyId || 'כללי';
+    // Admin endpoints require auth headers; fall back to empty keys when unset.
+    const resolvedKeys: ApiKeys = keys || { apiKey: '', companyEndpointKey: '', superAdminKey: '', companyAdminKey: '' };
     // Config State
     const [apiKey, setApiKey] = useState('');
     const [model, setModel] = useState('gemini-3.7-flash');
@@ -77,7 +79,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
 
     async function loadConfig() {
         try {
-            const res = await getAiConfig();
+            const res = await getAiConfig(resolvedKeys);
             setConfigData(res);
             setModel(res.gemini_model || 'gemini-2.5-flash');
             setAutoHeal(res.auto_heal_enabled);
@@ -91,7 +93,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
         setSavingConfig(true);
         setConfigSuccess('');
         try {
-            await saveAiConfig({
+            await saveAiConfig(resolvedKeys, {
                 gemini_api_key: apiKey || (configData?.masked_key ? '' : apiKey),
                 gemini_model: model,
                 auto_heal_enabled: autoHeal,
@@ -110,7 +112,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
         setTestingKey(true);
         setTestResult(null);
         try {
-            const res = await testGeminiKey({
+            const res = await testGeminiKey(resolvedKeys, {
                 gemini_api_key: apiKey || undefined,
                 gemini_model: model,
             });
@@ -150,7 +152,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
         setSaveRulesSuccess('');
         try {
             const diag = diagnosisResult.diagnosis;
-            await applyHealedVendorRules({
+            await applyHealedVendorRules(resolvedKeys, {
                 vendor_name: diagnosisResult.vendor,
                 start_urls: diag.recommended_start_urls,
                 use_playwright: diag.use_playwright,
@@ -176,10 +178,11 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
         setDiagnosisResult(null);
         setSaveRulesSuccess('');
         try {
-            const res = await diagnoseUrlWithGemini({
+            const res = await diagnoseUrlWithGemini(resolvedKeys, {
                 vendor_name: diagVendor,
                 url: diagUrl.trim(),
                 gemini_api_key: apiKey || undefined,
+                company_id: currentCompanyId || undefined,
             });
             setDiagnosisResult(res);
         } catch (err: any) {
@@ -204,12 +207,13 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                 password: authPassword.trim(),
             } : undefined;
 
-            const res = await preCrawlProbeSite({
+            const res = await preCrawlProbeSite(resolvedKeys, {
                 url: probeUrl.trim(),
                 vendor_name: probeVendor.trim(),
                 domain_type: probeDomain === 'auto' ? undefined : probeDomain,
                 auth_config: authPayload,
                 gemini_api_key: apiKey || undefined,
+                company_id: currentCompanyId || undefined,
             });
             setProbeRecipe(res.recipe);
         } catch (err: any) {
@@ -224,7 +228,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
         setTestingLogin(true);
         setLoginTestResult(null);
         try {
-            const res = await testSiteLogin({
+            const res = await testSiteLogin(resolvedKeys, {
                 vendor_name: probeVendor.trim(),
                 auth_config: {
                     auth_mode: 'form',
@@ -252,10 +256,11 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
         setApplyingRecipe(true);
         setRecipeSuccess('');
         try {
-            await applySiteRecipe({
+            await applySiteRecipe(resolvedKeys, {
                 vendor_name: probeVendor.trim(),
                 target_url: probeUrl.trim(),
                 recipe: probeRecipe,
+                company_id: currentCompanyId || undefined,
             });
             setRecipeSuccess(`מתכון הסחיבה של Gemini הוחל בהצלחה ונשמר ב-config עבור "${probeVendor}"!`);
             if (onVendorUpdated) {

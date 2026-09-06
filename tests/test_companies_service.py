@@ -26,7 +26,7 @@ def test_upsert_company_with_domain_and_endpoints(tmp_path):
     endpoints_data = company_service.get_company_endpoints("assuta_test", base_url="https://api.holycow.ai")
     assert endpoints_data["company_id"] == "assuta_test"
     assert endpoints_data["domain_type"] == "medical_doctors"
-    assert "https://api.holycow.ai/mcp?company_id=assuta_test" in endpoints_data["endpoints"]["glassix_mcp_url"]
+    assert "https://api.holycow.ai/mcp/assuta_test" in endpoints_data["endpoints"]["glassix_mcp_url"]
     assert "https://api.holycow.ai/v1/search?company_id=assuta_test" in endpoints_data["endpoints"]["search_api_url"]
     assert "https://api.holycow.ai/v1/catalogs/ingest?company_id=assuta_test" in endpoints_data["endpoints"]["catalog_ingest_url"]
     assert endpoints_data["glassix_config"]["headers"]["x-api-key"] == "key-12345"

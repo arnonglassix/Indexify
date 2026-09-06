@@ -183,13 +183,16 @@ def execute_mcp_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         total_matched = len(candidates)
 
         if total_matched == 0:
+            clarify = f"Ask the customer to clarify their specific requirement or location for {', '.join(detected_entities[:2]) or 'this category'}."
             return {
                 "status": "NO_MATCH",
                 "domain": detected_domain,
                 "detected_entities": detected_entities,
                 "message": f"No specific items matched '{compound_query}'.",
                 "recommended_next_question": domain_res.recommended_question,
-                "suggestion_for_agent": f"Ask the customer to clarify their specific requirement or location for {', '.join(detected_entities[:2]) or 'this category'}.",
+                "suggestion_for_agent": clarify,
+                # Keep the agent_instruction key present in every branch for a stable contract.
+                "agent_instruction": clarify,
             }
 
         # If exactly 1 match or top match has very high dominance (>90% score and >15% higher than 2nd)

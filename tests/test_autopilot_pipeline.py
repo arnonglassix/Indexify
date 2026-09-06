@@ -67,7 +67,7 @@ def test_finish_ingests_and_marks_mcp_ready(tmp_path: Path, monkeypatch) -> None
     monkeypatch.setattr(
         auto,
         "_ingest_company",
-        lambda cid: ingest_calls.append(cid) or {"ok": True, "ingested": 1},
+        lambda cid, out_root=None: ingest_calls.append(cid) or {"ok": True, "ingested": 1},
     )
 
     auto._finish_running_if_idle()
@@ -112,7 +112,7 @@ def test_finish_skips_wipe_when_ingest_fails(tmp_path: Path, monkeypatch) -> Non
         lambda: SimpleNamespace(last_exit_code=0, active_company_id="acme", running=False),
     )
     monkeypatch.setattr(auto, "_gemini_ready", lambda: False)
-    monkeypatch.setattr(auto, "_ingest_company", lambda cid: {"ok": False, "ingested": 0, "error": "pg down"})
+    monkeypatch.setattr(auto, "_ingest_company", lambda cid, out_root=None: {"ok": False, "ingested": 0, "error": "pg down"})
 
     auto._finish_running_if_idle()
     sched = cs.get_company_crawl_schedule("acme")
@@ -174,7 +174,7 @@ def test_bootstrap_promotes_existing_catalog(tmp_path: Path, monkeypatch) -> Non
     auto = AutomationService(tick_interval=999)
     monkeypatch.setattr("backend.services.company_service.company_service", cs)
     monkeypatch.setattr("backend.services.index_service.index_service", idx)
-    monkeypatch.setattr(auto, "_ingest_company", lambda cid: {"ok": True, "ingested": 4})
+    monkeypatch.setattr(auto, "_ingest_company", lambda cid, out_root=None: {"ok": True, "ingested": 4})
 
     promoted = auto.bootstrap_existing_catalogs()
     assert promoted == ["acme"]

@@ -31,6 +31,28 @@ class CrawlerService:
         self._last_log_at: float = 0.0
         self._subscribers: Set[asyncio.Queue] = set()
 
+    # Flags the caller must never override: they anchor per-company staging and
+    # the control directory, so allowing them through extra_args breaks isolation.
+    _RESERVED_ARGS = {"--out", "--control-dir", "--vendors"}
+
+    @classmethod
+    def _sanitize_extra_args(cls, extra_args: List[str]) -> List[str]:
+        cleaned: List[str] = []
+        skip_value = False
+        for token in extra_args:
+            text = str(token)
+            if skip_value:
+                skip_value = False
+                continue
+            flag = text.split("=", 1)[0]
+            if flag in cls._RESERVED_ARGS:
+                # Drop "--out value" (two tokens) and "--out=value" (one token).
+                skip_value = "=" not in text
+                logger.warning("Ignoring reserved crawler flag in extra_args: %s", flag)
+                continue
+            cleaned.append(text)
+        return cleaned
+
     def _flag_path(self, name: str) -> str:
         if not self._control_dir:
             return ""
@@ -122,7 +144,7 @@ class CrawlerService:
                 cmd.append("--no-dashboard")
 
             if req.extra_args:
-                cmd.extend(req.extra_args)
+                cmd.extend(self._sanitize_extra_args(req.extra_args))
 
             self._last_command = cmd
 

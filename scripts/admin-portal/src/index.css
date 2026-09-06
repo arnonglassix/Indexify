@@ -910,3 +910,41 @@ code {
     grid-template-columns: 1fr;
   }
 }
+
+/* ===== Company login form + inline status (added for portal login flow) ===== */
+.company-login {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: #f8fafc;
+}
+
+.company-login .btn {
+  margin-top: 6px;
+}
+
+.status-error {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--accent-rose);
+  background: var(--accent-rose-pastel);
+  color: var(--accent-rose);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Two-column index calibration grid; collapses on narrow viewports. */
+.indexes-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 900px) {
+  .indexes-grid {
+    grid-template-columns: 1fr;
+  }
+}
