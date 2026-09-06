@@ -115,8 +115,11 @@ export function CompanyOverview({ company, role, keys, onToast, onOpenIndexes, o
                     </div>
                 </div>
                 <div className="card" style={{ marginBottom: 0 }}>
-                    <div className="label">{lang === 'he' ? 'מוצרים: נאספו / זמינים לחיפוש' : 'Products: collected / searchable'}</div>
-                    <div style={{ fontSize: 20, fontWeight: 800 }}>{collected} / {searchable}</div>
+                    <div className="label">{lang === 'he' ? 'מוצרים' : 'Products'}</div>
+                    <div style={{ fontSize: 15, fontWeight: 700, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                        <span>{lang === 'he' ? 'נאספו' : 'collected'}: <strong style={{ fontSize: 20 }}>{collected}</strong></span>
+                        <span>{lang === 'he' ? 'לחיפוש' : 'searchable'}: <strong style={{ fontSize: 20 }}>{searchable}</strong></span>
+                    </div>
                     {catalogVersion ? (
                         <div style={{ fontSize: 12, color: 'var(--muted)' }} dir="ltr">
                             {lang === 'he' ? 'גרסה פעילה' : 'active'} · {String(catalogVersion).slice(0, 8)}

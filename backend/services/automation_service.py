@@ -864,6 +864,10 @@ class AutomationService:
         recent = self.recent_jobs(cid, 12)
         last_error = next((row.get("error") for row in recent if row.get("error")), None)
         phase = snap["running_phase"] if snap["running_company_id"] == cid else None
+        # "Searchable" = rows actually in the DB; fall back to the published
+        # manifest count only when the DB is unreachable.
+        db_count = self._db_product_count(cid)
+        searchable = db_count if db_count is not None else int(manifest.get("products") or 0)
 
         return {
             "ok": True,
@@ -871,7 +875,7 @@ class AutomationService:
             "phase": phase,
             "error": last_error,
             "collected_products": int(quality.get("products_total") or 0),
-            "searchable_products": int(manifest.get("products") or 0),
+            "searchable_products": int(searchable),
             "last_collected_at": sched.get("last_run_at"),
             "active_catalog_version": manifest.get("version"),
             "catalog_available": bool(manifest),
