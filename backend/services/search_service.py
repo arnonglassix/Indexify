@@ -36,6 +36,71 @@ from pipeline.crawler.parse import _is_plausible_catalog_number
 
 logger = logging.getLogger("holycow.search_service")
 
+# Hebrew -> English term expansion so Hebrew queries match English catalogs.
+# Deterministic and offline; covers the safety/industrial/PPE domain plus common
+# terms. Gemini expansion (domain_reasoner) augments this when available.
+HE_EN_LEXICON: Dict[str, List[str]] = {
+    "מנעול": ["lock", "padlock"], "מנעולים": ["lock", "padlock", "locks"],
+    "פדלוק": ["padlock"], "נעילה": ["lock", "lockout"], "תיוג": ["tagout", "tag"],
+    "נעילה ותיוג": ["lockout", "tagout", "loto"], "לוטו": ["lockout", "tagout", "loto"],
+    "פנס": ["flashlight", "light", "torch"], "פנסים": ["flashlight", "light"],
+    "תאורה": ["light", "lighting", "lamp"], "מנורה": ["lamp", "light"],
+    "פנס ראש": ["headlamp", "headlight"], "כפפה": ["glove"], "כפפות": ["gloves"],
+    "משקפי מגן": ["safety", "glasses", "goggles", "eyewear"], "משקפיים": ["glasses", "goggles"],
+    "מגן": ["protection", "guard", "protective"], "מיגון": ["protection", "protective"],
+    "בטיחות": ["safety"], "אוזניות": ["earmuffs", "hearing", "protection"],
+    "אטמי אוזניים": ["earplugs", "hearing"], "קסדה": ["helmet", "hard hat"],
+    "קסדות": ["helmets"], "נעל": ["shoe", "boot"], "נעליים": ["shoes", "boots", "footwear"],
+    "מגף": ["boot"], "מגפיים": ["boots"], "אפוד": ["vest"], "אפודה": ["vest"],
+    "חליפה": ["suit", "coverall"], "מסכה": ["mask", "respirator"], "מסכות": ["masks", "respirators"],
+    "נשמית": ["respirator"], "רתמה": ["harness"], "רתמות": ["harnesses"],
+    "חבל": ["rope", "lanyard"], "שילוט": ["signage", "sign", "label"], "שלט": ["sign", "label"],
+    "תווית": ["label"], "תוויות": ["labels"], "מדבקה": ["label", "sticker"],
+    "מטף": ["extinguisher"], "כיבוי אש": ["fire", "extinguisher"], "אש": ["fire"],
+    "ארון": ["cabinet"], "כספת": ["safe"], "עגלה": ["cart", "trolley"],
+    "מדפסת": ["printer"], "סוללה": ["battery"], "מטען": ["charger"],
+    "מק\"ט": ["sku", "catalog", "part"], "מקט": ["sku", "part"], "דגם": ["model"],
+    "אדום": ["red"], "כחול": ["blue"], "צהוב": ["yellow"], "ירוק": ["green"], "שחור": ["black"],
+    "ניילון": ["nylon"], "פלדה": ["steel"], "אלומיניום": ["aluminum"], "פלסטיק": ["plastic"],
+}
+
+
+def _expand_english_terms(query: str) -> List[str]:
+    """Return English search terms for a (possibly Hebrew) query via the lexicon."""
+    q = str(query or "")
+    terms: List[str] = []
+    low = q.lower()
+    # multi-word phrases first
+    for phrase, eng in HE_EN_LEXICON.items():
+        if " " in phrase and phrase in q:
+            terms.extend(eng)
+    for tok in re.findall(r"[֐-׿\"']+", q):
+        for key in (tok, tok.strip("\"'")):
+            if key in HE_EN_LEXICON:
+                terms.extend(HE_EN_LEXICON[key])
+            elif len(key) > 3 and key[0] in "בכלמשהו" and key[1:] in HE_EN_LEXICON:
+                terms.extend(HE_EN_LEXICON[key[1:]])
+    # de-dup, keep order
+    seen: Set[str] = set()
+    out: List[str] = []
+    for t in terms:
+        if t not in seen:
+            seen.add(t); out.append(t)
+    return out
+
+
+def _build_or_tsquery(query: str, extra_terms: Optional[List[str]] = None) -> str:
+    """Build a sanitized OR tsquery from English tokens in the query + extra terms."""
+    tokens = [t for t in re.findall(r"[A-Za-z0-9]+", str(query or "").lower()) if t not in STOPWORDS and len(t) > 1]
+    for t in (extra_terms or []):
+        for w in re.findall(r"[A-Za-z0-9]+", str(t).lower()):
+            if w not in STOPWORDS and len(w) > 1:
+                tokens.append(w)
+    seen: Set[str] = set()
+    ordered = [t for t in tokens if not (t in seen or seen.add(t))]
+    return " | ".join(ordered)
+
+
 STOPWORDS = {
     "a", "an", "and", "or", "the", "for", "with", "from", "all", "of", "to", "in", "on", "by", "at",
     "של", "עם", "או", "את", "על", "זה", "אל", "כל", "הוא", "היא", "הם", "הן"
@@ -634,7 +699,12 @@ class SearchService:
         related_k: int,
         company_id: str = "",
     ) -> SearchResponse:
-        query_embedding = embedding_service.embed_text(query)
+        # Cross-lingual: expand Hebrew terms to English so Hebrew queries match
+        # English catalogs via full-text (and augment the embedding text too).
+        english_terms = _expand_english_terms(query)
+        augmented = (str(query or "") + " " + " ".join(english_terms)).strip()
+        query_embedding = embedding_service.embed_text(augmented)
+        ts_query = _build_or_tsquery(query, english_terms) or "zzzznomatchzzzz"
         vendor_filter = vendors if vendors else None
         company_filter = company_id or ""
 
@@ -650,10 +720,10 @@ class SearchService:
         ),
         text_search AS (
             SELECT id, doc_id, product_name, vendor, sku, mpn, catalog_number, url, image_url, description, specs, category,
-                   ts_rank_cd(tsv_content, plainto_tsquery('english', %s)) AS text_rank,
-                   ROW_NUMBER() OVER (ORDER BY ts_rank_cd(tsv_content, plainto_tsquery('english', %s)) DESC) AS rank_text
+                   ts_rank_cd(tsv_content, to_tsquery('english', %s)) AS text_rank,
+                   ROW_NUMBER() OVER (ORDER BY ts_rank_cd(tsv_content, to_tsquery('english', %s)) DESC) AS rank_text
             FROM products
-            WHERE tsv_content @@ plainto_tsquery('english', %s)
+            WHERE tsv_content @@ to_tsquery('english', %s)
               AND (%s::text[] IS NULL OR vendor = ANY(%s::text[]))
               AND (%s = '' OR company_id = %s)
             LIMIT 60
@@ -688,7 +758,7 @@ class SearchService:
                         sql,
                         (
                             query_embedding, query_embedding, vendor_filter, vendor_filter, company_filter, company_filter,
-                            query, query, query, vendor_filter, vendor_filter, company_filter, company_filter,
+                            ts_query, ts_query, ts_query, vendor_filter, vendor_filter, company_filter, company_filter,
                             limit,
                         )
                     )
@@ -785,8 +855,13 @@ class SearchService:
         """High-performance vectorized memory search with inverted index."""
         self._ensure_index_loaded()
 
+        # Cross-lingual: append English equivalents so Hebrew queries hit the
+        # English inverted index too.
+        english_terms = _expand_english_terms(query)
+        search_query = (str(query or "") + " " + " ".join(english_terms)).strip() if english_terms else query
+
         raw_results, raw_related = self.local_index.search(
-            query=query,
+            query=search_query,
             vendors=vendors,
             company_id=company_id or None,
             limit=limit,

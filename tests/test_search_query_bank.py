@@ -92,3 +92,31 @@ def test_company_isolation_no_cross_leak(index: InMemoryCatalogIndex):
 def test_missing_product_returns_empty(index: InMemoryCatalogIndex):
     results, _ = index.search("NONEXISTENT-999", company_id="alpha", limit=5)
     assert results == []
+
+
+def test_hebrew_query_matches_english_only_product(tmp_path):
+    """A Hebrew query should find an English-only catalog entry via HE->EN expansion."""
+    from backend.services.search_service import _expand_english_terms, InMemoryCatalogIndex
+
+    # lexicon sanity
+    assert "lock" in _expand_english_terms("מנעול")
+    assert "flashlight" in _expand_english_terms("פנס")
+
+    root = tmp_path / "out"
+    _write(root, "alpha", "masterlock", [{
+        "doc_id": "alpha-EN1",
+        "vendor": "masterlock",
+        "product_name": "Commercial Safety Padlock",  # English only, no Hebrew
+        "sku": "P-500",
+        "catalog_number": "P-500",
+        "description": "Heavy duty steel padlock lock for industrial use.",
+        "is_product_detail": True,
+        "url": "https://alpha.example/p/P-500",
+    }])
+    idx = InMemoryCatalogIndex()
+    assert idx.build_from_root(str(root)) == 1
+
+    # Hebrew query for "lock" must surface the English-only product.
+    results, _ = idx.search("מנעול lock", company_id="alpha", limit=5)
+    assert results, "Hebrew 'מנעול' should match the English padlock product"
+    assert results[0][0]["catalog_number"] == "P-500"
