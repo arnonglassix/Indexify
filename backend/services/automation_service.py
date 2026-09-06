@@ -486,6 +486,23 @@ class AutomationService:
             self.append_job(cid, {"event": "ingest_failed", "error": str(ingest.get("error"))})
         return ingest
 
+    def _db_product_count(self, cid: str) -> Optional[int]:
+        """Rows already in the DB for a company, or None if the DB is unreachable."""
+        from ..core.database import db_manager
+
+        if not (db_manager.is_connected() or db_manager.connect()):
+            return None
+        try:
+            with db_manager.get_connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT count(*) AS n FROM products WHERE company_id = %s", (cid,))
+                    row = cur.fetchone()
+            if row is None:
+                return 0
+            return int(row["n"] if isinstance(row, dict) else row[0])
+        except Exception:
+            return None
+
     def bootstrap_existing_catalogs(self) -> List[str]:
         from .company_service import company_service
 
@@ -494,8 +511,14 @@ class AutomationService:
             cid = str(company.get("company_id") or "").strip().lower()
             if not cid:
                 continue
-            sched = company_service.get_company_crawl_schedule(cid)
-            if sched.get("mcp_ready_at"):
+            # On a fresh/empty DB (e.g. a new server with restored state), load the
+            # catalog even if the saved schedule claims it was ready before. Only
+            # skip when the DB genuinely already holds this company's products.
+            db_count = self._db_product_count(cid)
+            if db_count is None:
+                if company_service.get_company_crawl_schedule(cid).get("mcp_ready_at"):
+                    continue
+            elif db_count > 0:
                 continue
             ingest = self.ingest_now(cid)
             if ingest.get("ok") and int(ingest.get("ingested") or 0) > 0:

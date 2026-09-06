@@ -40,6 +40,31 @@ python -m uvicorn backend.app:app --host 127.0.0.1 --port 8777
 - `RETRIEVAL_DISABLE_AUTOMATION` — לא מפעיל את עובד הסחיבה/תזמון (צומת קריאה בלבד או אבחון).
 - `RETRIEVAL_DB_CONNECT_ATTEMPTS` / `RETRIEVAL_DB_CONNECT_DELAY` — מכווננים את המתנת החיבור למסד באתחול; הנמכה מונעת חסימה כשאין מסד.
 
+## פריסה לשרת (Docker)
+
+הפרויקט ארוז ל-Docker ומוכן להעברה לשרתים. פרופיל ברירת המחדל מריץ רק את מה שצריך בפרודקשן: `holycow-backend` (כולל הפורטל הצרוב, מוגש ב-`/portal/`) ו-`pgvector`.
+
+1. הגדר סודות ב-`.env` (ראה `.env.example`): `POSTGRES_PASSWORD`, `RETRIEVAL_SUPER_ADMIN_KEYS`, ומומלץ `RETRIEVAL_REQUIRE_API_KEY=true` ו-`RETRIEVAL_CORS_ORIGINS=https://<דומיין-הפורטל>`.
+2. בנייה והרצה:
+   ```bash
+   docker compose up -d --build
+   ```
+   - API + פורטל + MCP: `http://<host>:8777/` (פורטל ב-`/portal/`, בריאות ב-`/health`).
+   - `pgvector/pgvector:pg16` עם `pgvector_data` כ-named volume, `state/` ו-`out_catalogs/` כ-bind mounts.
+3. **אתחול ראשון**: הבקאנד יוצר את הסכימה ואינדקסי ה-HNSW אוטומטית, וטוען את הקטלוגים הקיימים מ-`out_catalogs/` אל מסד ריק (`bootstrap` בודק ספירת שורות בפועל, כך שגם מסד חדש לגמרי מתמלא). אימות מהיר: `curl http://<host>:8777/health` → `pgvector_connected:true`.
+
+פרופילים נוספים:
+
+- סחיבה חד-פעמית: `docker compose --profile crawl run --rm pipeline --mode crawl-sync --out /app/out_catalogs`
+- פורטל dev נפרד (Vite preview ב-3000): `docker compose --profile dev up admin-portal` — לא נדרש בפרודקשן.
+
+### העברה לשרת חדש
+
+1. העבר את `state/` ו-`out_catalogs/` (או שחזר גיבוי — ראה מטה) ואת `.env` לשרת החדש.
+2. `docker compose up -d --build`. המסד ייבנה מחדש וייטען מהקטלוגים באתחול הראשון; לחלופין שחזר `pg_dump` (ראה שחזור).
+
+> הערה: כשל אתחול Docker Desktop במכונת Windows מקומית עם `sailor-ingest.sock ... cannot be accessed` הוא באג של Docker Desktop (AF_UNIX). לרוב מתאזן לאחר reboot (קבצי ה-socket התקועים כבר פונו). שרתי Linux אינם מושפעים מכך.
+
 ## מודל גרסאות הקטלוג
 
 כל סחיבה כותבת לתיקיית גרסה זמנית תחת `out_catalogs/_runs/{uuid}/companies/{cid}`. רק לאחר שהטעינה למסד הצליחה מקודם מצביע פעיל אטומי (`out_catalogs/_active/{cid}.json`) לגרסה החדשה. לכן:

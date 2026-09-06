@@ -31,3 +31,6 @@ venv/
 # OS/editor
 .DS_Store
 Thumbs.db
+
+# Local embedded PostgreSQL data (pgserver)
+.localdb/

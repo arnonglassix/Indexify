@@ -1,0 +1,1 @@
+pgserver>=0.1.4  # embedded PostgreSQL 16 + pgvector for no-Docker local runs (scripts/run_local.py)

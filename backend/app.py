@@ -44,8 +44,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     except Exception as exc:
         logger.warning("Operator key bootstrap skipped: %s", exc)
     from .services.automation_service import automation_service
-    if "pytest" not in sys.modules and not settings.DISABLE_AUTOMATION:
-        automation_service.start()
+    if "pytest" not in sys.modules:
+        # The crawl/schedule worker is gated by DISABLE_AUTOMATION, but loading
+        # existing catalogs into the DB is safe on any node and runs regardless.
+        if not settings.DISABLE_AUTOMATION:
+            automation_service.start()
         try:
             promoted = automation_service.bootstrap_existing_catalogs()
             if promoted:
