@@ -61,7 +61,34 @@ HE_EN_LEXICON: Dict[str, List[str]] = {
     "מדפסת": ["printer"], "סוללה": ["battery"], "מטען": ["charger"],
     "מק\"ט": ["sku", "catalog", "part"], "מקט": ["sku", "part"], "דגם": ["model"],
     "אדום": ["red"], "כחול": ["blue"], "צהוב": ["yellow"], "ירוק": ["green"], "שחור": ["black"],
+    "לבן": ["white"], "כתום": ["orange"], "אפור": ["gray"],
     "ניילון": ["nylon"], "פלדה": ["steel"], "אלומיניום": ["aluminum"], "פלסטיק": ["plastic"],
+    "גומי": ["rubber"], "נחושת": ["brass", "copper"], "פליז": ["brass"],
+    # Safety / LOTO / PPE
+    "בטיחותי": ["safety"], "מגן פנים": ["face", "shield"], "מסוכך": ["shield"],
+    "מחסום": ["barrier"], "גדר": ["fence", "barrier"], "חסימה": ["blocker", "lockout"],
+    "ננעל": ["lockable", "lock"], "hasp": ["hasp"], "האספ": ["hasp"],
+    "שרשרת": ["chain"], "מנעול שילוב": ["combination", "lock"], "מפתח": ["key"],
+    "כובע קשיח": ["hard hat", "helmet"], "אוזניה": ["earmuff"], "מגן שמיעה": ["hearing", "protection"],
+    "נשימה": ["respiratory", "respirator"], "מסנן": ["filter", "cartridge"], "פילטר": ["filter"],
+    "סרבל": ["coverall"], "חלוק": ["gown"], "סינר": ["apron"], "ברך": ["knee", "pad"],
+    "עמידות": ["resistant"], "עמיד למים": ["waterproof"], "נגד אש": ["fire", "resistant", "flame"],
+    "נגד חיתוך": ["cut", "resistant"], "מבודד": ["insulated", "non-conductive"],
+    "לא מוליך": ["non-conductive"], "מתח גבוה": ["high", "voltage"], "חשמל": ["electrical"],
+    "ראשון": ["first"], "עזרה ראשונה": ["first aid"], "ערכה": ["kit"],
+    # Lighting
+    "לד": ["led"], "פנס יד": ["flashlight"], "זרקור": ["floodlight", "spotlight"],
+    "נטען": ["rechargeable"], "עמיד לפיצוץ": ["explosion", "proof", "intrinsically", "safe"],
+    # Electronics / consumer (bug: 3D printers, robotics)
+    "מדפסת תלת מימד": ["3d", "printer"], "תלת מימד": ["3d"], "פילמנט": ["filament"],
+    "שואב": ["vacuum"], "שואב רובוטי": ["robot", "vacuum"], "רובוט": ["robot"],
+    "רחפן": ["drone"], "מצלמה": ["camera"], "כבל": ["cable"], "מתאם": ["adapter"],
+    "חיישן": ["sensor"], "בקר": ["controller"], "לוח": ["board", "panel"],
+    # Generic commerce
+    "מוצר": ["product"], "פריט": ["item"], "ציוד": ["equipment"], "כלי": ["tool"],
+    "כלים": ["tools"], "אביזר": ["accessory"], "אביזרים": ["accessories"],
+    "חלף": ["spare", "part"], "חלפים": ["spare", "parts"], "סט": ["set", "kit"],
+    "גודל": ["size"], "מידה": ["size"], "משקל": ["weight"], "מחיר": ["price"],
 }
 
 
