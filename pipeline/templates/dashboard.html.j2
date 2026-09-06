@@ -1,0 +1,2099 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HolyCrawler Pipeline Monitor</title>
+  <style>
+    :root {
+      --bg: #f6f8f5;
+      --card: #ffffff;
+      --ink: #1a1f1d;
+      --muted: #60706a;
+      --line: #dde4df;
+      --good: #0a7f4f;
+      --bad: #b42318;
+      --accent: #0f766e;
+      --chip: #e7f5f2;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+      background:
+        radial-gradient(circle at 10% 0%, #d8efe8 0%, transparent 35%),
+        radial-gradient(circle at 90% 0%, #f1e7d5 0%, transparent 35%),
+        var(--bg);
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 16px 56px; }
+    .hero {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 16px;
+      align-items: center;
+      background: linear-gradient(120deg, #0f766e 0%, #155e75 100%);
+      color: #f5fffc;
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 12px 30px rgba(15, 118, 110, 0.18);
+    }
+    .hero h1 { margin: 0 0 6px; font-size: 28px; letter-spacing: .2px; }
+    .hero p { margin: 0; opacity: .9; font-size: 14px; }
+    .status {
+      border-radius: 999px;
+      padding: 8px 12px;
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: .6px;
+      background: rgba(255,255,255,.2);
+      border: 1px solid rgba(255,255,255,.4);
+    }
+    .status-good { color: #c9ffe8; }
+    .status-bad { color: #ffd5d0; }
+    .kpis {
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .controls {
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      align-items: center;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px;
+    }
+    .controls p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .control-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .select {
+      border: 1px solid #b9ddd5;
+      background: #f2faf7;
+      color: #1b4e45;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .btn {
+      border: 1px solid #2a7f71;
+      background: #0f766e;
+      color: #f2fffb;
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .btn:disabled {
+      cursor: not-allowed;
+      opacity: .55;
+      filter: grayscale(0.2);
+    }
+    .btn.secondary {
+      background: #f2faf7;
+      color: #1b4e45;
+      border-color: #b9ddd5;
+    }
+    .cmd-box {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border: 1px dashed #b7d2cb;
+      border-radius: 10px;
+      font-size: 12px;
+      font-family: Consolas, monospace;
+      color: #27433a;
+      background: #f7fcfa;
+      word-break: break-all;
+    }
+    .control-note {
+      margin-top: 6px;
+      font-size: 12px;
+      color: #46675e;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: 0 4px 18px rgba(12, 26, 22, 0.05);
+    }
+    .kpi-label { margin: 0; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .8px; }
+    .kpi-value { margin: 8px 0 0; font-size: 28px; font-weight: 700; }
+    .section {
+      margin-top: 14px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .section h2 {
+      margin: 0;
+      font-size: 14px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--line);
+      background: linear-gradient(180deg, #fafdfa, #f2f8f4);
+      letter-spacing: .4px;
+      text-transform: uppercase;
+      color: #27433a;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      padding: 10px 12px;
+      vertical-align: top;
+    }
+    th { color: #325349; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; }
+    tr:last-child td { border-bottom: 0; }
+    .chip {
+      display: inline-block;
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+      background: var(--chip);
+      color: var(--accent);
+      border: 1px solid #cde9e3;
+    }
+    .err { color: var(--bad); white-space: pre-wrap; }
+    .meta {
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 12px;
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .grid-two {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-top: 14px;
+    }
+    .progress-wrap {
+      padding: 14px;
+      display: grid;
+      gap: 12px;
+    }
+    .progress-item {
+      display: grid;
+      gap: 6px;
+    }
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      color: #2f4d44;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+      font-weight: 700;
+    }
+    .progress-track {
+      width: 100%;
+      height: 11px;
+      border-radius: 999px;
+      background: #ecf4f1;
+      border: 1px solid #cfe1db;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #0f766e, #0a7f4f);
+    }
+    .progress-fill.warn {
+      background: linear-gradient(90deg, #b42318, #8a2b0f);
+    }
+    .progress-scale {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .shortcuts-note {
+      padding: 8px 14px 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .link {
+      color: #0b5f86;
+      text-decoration: none;
+      border-bottom: 1px dashed rgba(11, 95, 134, .35);
+    }
+    .link:hover {
+      color: #083f59;
+      border-bottom-color: rgba(8, 63, 89, .6);
+    }
+    .products-tools {
+      display: grid;
+      grid-template-columns: 200px 1fr auto;
+      gap: 10px;
+      padding: 12px 14px 0;
+      align-items: center;
+    }
+    .input, .select-wide {
+      width: 100%;
+      border: 1px solid #c8dad4;
+      background: #fbfefd;
+      color: #223730;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+    .products-meta {
+      padding: 8px 14px 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .products-live-frame-wrap {
+      padding: 0 14px 10px;
+    }
+    .products-live-frame {
+      width: 100%;
+      min-height: 360px;
+      border: 1px solid #d7e6e1;
+      border-radius: 12px;
+      background: #fbfefd;
+    }
+    .json-pre {
+      margin: 6px 0 0;
+      background: #f4faf7;
+      border: 1px solid #d7e6e1;
+      border-radius: 10px;
+      padding: 10px;
+      max-height: 320px;
+      overflow: auto;
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.35;
+      white-space: pre;
+    }
+    .automation-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      padding: 12px;
+    }
+    .automation-form {
+      display: grid;
+      gap: 8px;
+    }
+    .automation-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .status-line {
+      margin-top: 6px;
+      font-size: 12px;
+      color: #27433a;
+      min-height: 18px;
+    }
+    .status-ok {
+      color: #0a7f4f;
+      font-weight: 700;
+    }
+    .status-warn {
+      color: #8a2b0f;
+      font-weight: 700;
+    }
+    .hint {
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .vendors-wrap {
+      display: grid;
+      gap: 8px;
+    }
+    .vendors-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .checkline {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      color: #27433a;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .select-multi {
+      width: 100%;
+      min-height: 130px;
+      border: 1px solid #c8dad4;
+      background: #fbfefd;
+      color: #223730;
+      border-radius: 10px;
+      padding: 6px;
+      font-size: 13px;
+    }
+    .btn.tiny {
+      padding: 6px 10px;
+      font-size: 11px;
+    }
+    .run-log-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .run-log-panel {
+      display: none;
+      margin-top: 8px;
+      border: 1px solid #d7e6e1;
+      border-radius: 10px;
+      background: #f4faf7;
+      overflow: hidden;
+    }
+    .run-log-panel.open {
+      display: block;
+    }
+    .run-log-pre {
+      margin: 0;
+      padding: 10px;
+      max-height: 320px;
+      overflow: auto;
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.35;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: #1f352e;
+    }
+    .textarea {
+      width: 100%;
+      min-height: 84px;
+      border: 1px solid #c8dad4;
+      background: #fbfefd;
+      color: #223730;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 13px;
+      font-family: Consolas, monospace;
+      resize: vertical;
+    }
+    .editor-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .editor-meta {
+      font-size: 12px;
+      color: #46675e;
+      line-height: 1.4;
+    }
+    @media (max-width: 960px) {
+      .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-two { grid-template-columns: 1fr; }
+      .hero { grid-template-columns: 1fr; }
+      .products-tools { grid-template-columns: 1fr; }
+      .products-live-frame { min-height: 300px; }
+      .automation-grid { grid-template-columns: 1fr; }
+      .automation-row { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero">
+      <div>
+        <h1>HolyCrawler Pipeline Monitor</h1>
+        <p>Auto refresh every 20s • Mode: <strong id="mode"></strong> • Run ID: <strong id="run-id"></strong></p>
+      </div>
+      <div id="status-pill" class="status {{ status_class }}">{{ status }}</div>
+    </div>
+
+    <div class="controls">
+      <div>
+        <p>Glassix transfer control for the next run command</p>
+        <div class="cmd-box" id="cmd-preview"></div>
+        <div class="control-note" id="transfer-note"></div>
+      </div>
+      <div class="control-actions">
+        <select class="select" id="transfer-mode" aria-label="Glassix transfer mode">
+          <option value="auto">Automatic (recommended)</option>
+          <option value="on">Force ON</option>
+          <option value="off">Force OFF</option>
+        </select>
+        <button class="btn" id="transfer-state" type="button" disabled>Transfer: ON</button>
+        <button class="btn secondary" id="copy-cmd" type="button">Copy Command</button>
+      </div>
+    </div>
+
+    <section class="section">
+      <h2>Run And Schedule</h2>
+      <div class="automation-grid">
+        <div class="card">
+          <p class="kpi-label">Run Crawl Now</p>
+          <div class="automation-form">
+            <div class="automation-row">
+              <select class="select-wide" id="ctl-mode" aria-label="Run mode">
+                <option value="crawl">crawl</option>
+                <option value="sync">sync</option>
+                <option value="crawl-sync">crawl-sync</option>
+              </select>
+              <select class="select-wide" id="ctl-sync" aria-label="Sync mode">
+                <option value="inherit">Sync from transfer control</option>
+                <option value="on">Force sync ON</option>
+                <option value="off">Force sync OFF (crawl only)</option>
+              </select>
+            </div>
+            <div class="vendors-wrap">
+              <label class="checkline"><input id="ctl-vendors-all" type="checkbox" checked>All brands (from list)</label>
+              <select class="select-multi" id="ctl-vendors-multi" aria-label="Vendor multi select" multiple></select>
+              <div class="vendors-actions">
+                <button class="btn secondary tiny" id="ctl-vendors-select-all" type="button">Select all</button>
+                <button class="btn secondary tiny" id="ctl-vendors-clear" type="button">Clear</button>
+              </div>
+            </div>
+            <div class="hint">When "All brands" is off, choose one or more brands from the list.</div>
+            <label class="checkline"><input id="ctl-ignore-robots" type="checkbox" checked>Ignore robots.txt (authorized)</label>
+            <label class="checkline"><input id="ctl-force-playwright" type="checkbox">Force Playwright (override auto-adaptation)</label>
+            <input class="input" id="ctl-out" type="text" placeholder="Output folder e.g. ./out_catalogs">
+            <div class="automation-row">
+              <input class="input" id="ctl-max-pages" type="number" min="0" placeholder="Max pages (0=default)">
+              <input class="input" id="ctl-max-depth" type="number" min="0" placeholder="Max depth (0=default)">
+            </div>
+            <button class="btn" id="ctl-run-now" type="button">Run Now</button>
+            <div class="status-line" id="ctl-run-status">Run state: waiting for API connection...</div>
+            <div class="run-log-actions">
+              <button class="btn secondary" id="ctl-run-pause" type="button">Pause</button>
+              <button class="btn secondary" id="ctl-run-stop" type="button">Stop</button>
+              <button class="btn secondary" id="ctl-log-toggle" type="button">Show Live Log</button>
+              <button class="btn secondary" id="ctl-log-copy" type="button">Copy Log</button>
+            </div>
+            <div class="hint">Live run log from control API (works for local and Docker dashboard service).</div>
+            <div class="run-log-panel" id="ctl-log-panel">
+              <pre class="run-log-pre" id="ctl-run-log">No logs yet.</pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <p class="kpi-label">Schedule Recurring Crawl</p>
+          <div class="automation-form">
+            <div class="automation-row">
+              <input class="input" id="sch-name" type="text" value="Default" placeholder="Schedule name">
+              <input class="input" id="sch-time" type="time" value="08:00">
+            </div>
+            <div class="automation-row">
+              <select class="select-wide" id="sch-frequency" aria-label="Schedule frequency">
+                <option value="daily">Daily</option>
+                <option value="weekly">Weekly</option>
+                <option value="monthly">Monthly</option>
+              </select>
+              <select class="select-wide" id="sch-weekday" aria-label="Week day">
+                <option value="MON">Monday</option>
+                <option value="TUE">Tuesday</option>
+                <option value="WED">Wednesday</option>
+                <option value="THU">Thursday</option>
+                <option value="FRI">Friday</option>
+                <option value="SAT">Saturday</option>
+                <option value="SUN">Sunday</option>
+              </select>
+            </div>
+            <input class="input" id="sch-monthday" type="number" min="1" max="31" value="1" placeholder="Day of month (for Monthly)">
+            <div class="automation-row">
+              <button class="btn" id="sch-create" type="button">Create/Update Schedule</button>
+              <button class="btn secondary" id="sch-delete" type="button">Delete Schedule</button>
+            </div>
+            <div class="status-line" id="sch-status">Scheduler state: waiting for API connection...</div>
+            <div class="hint" id="ctl-api-status"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Brands Editor</h2>
+      <div class="automation-grid">
+        <div class="card">
+          <p class="kpi-label">Edit Brand Sources</p>
+          <div class="automation-form">
+            <select class="select-wide" id="vendors-editor-select" aria-label="Brand list"></select>
+            <input class="input" id="vendors-editor-name" type="text" placeholder="Brand name (e.g. Brady)">
+            <textarea class="textarea" id="vendors-editor-start-urls" placeholder="Start URLs (one per line)"></textarea>
+            <textarea class="textarea" id="vendors-editor-hosts" placeholder="Allowed hosts (one per line)"></textarea>
+            <label class="checkline"><input id="vendors-editor-playwright" type="checkbox">Use Playwright for this brand</label>
+            <div class="editor-actions">
+              <button class="btn secondary tiny" id="vendors-editor-new" type="button">New</button>
+              <button class="btn secondary tiny" id="vendors-editor-upsert" type="button">Add/Update</button>
+              <button class="btn secondary tiny" id="vendors-editor-delete" type="button">Delete</button>
+              <button class="btn" id="vendors-editor-save" type="button">Save To Server</button>
+              <button class="btn secondary tiny" id="vendors-editor-reload" type="button">Reload</button>
+            </div>
+            <div class="status-line" id="vendors-editor-status">Brands state: waiting for API connection...</div>
+          </div>
+        </div>
+        <div class="card">
+          <p class="kpi-label">How It Works</p>
+          <div class="editor-meta">
+            <div>Use this editor to maintain brand name, start URLs, allowed hosts and Playwright flag.</div>
+            <div>Changes are saved to <code>state/vendors.json</code> (or <code>CATALOG_VENDORS_FILE</code> if defined).</div>
+            <div>Run dropdown uses the saved list after "Save To Server".</div>
+            <div id="vendors-editor-meta">Loaded brands: 0</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="kpis">
+      <div class="card"><p class="kpi-label">Vendors</p><p class="kpi-value" id="k-vendors">0</p></div>
+      <div class="card"><p class="kpi-label">Pages Crawled</p><p class="kpi-value" id="k-pages">0</p></div>
+      <div class="card"><p class="kpi-label">Products Total</p><p class="kpi-value" id="k-products">0</p></div>
+      <div class="card"><p class="kpi-label">Duration (sec)</p><p class="kpi-value" id="k-duration">0</p></div>
+    </div>
+
+    <section class="section">
+      <h2>Progress Scale</h2>
+      <div class="progress-wrap">
+        <div class="progress-item">
+          <div class="progress-label"><span>Overall Processed Vendors</span><span id="progress-overall-text">0%</span></div>
+          <div class="progress-track"><div class="progress-fill" id="progress-overall"></div></div>
+        </div>
+        <div class="progress-item">
+          <div class="progress-label"><span>Successful Crawl Vendors</span><span id="progress-success-text">0%</span></div>
+          <div class="progress-track"><div class="progress-fill" id="progress-success"></div></div>
+        </div>
+        <div class="progress-item">
+          <div class="progress-label"><span>Failed Vendors</span><span id="progress-failed-text">0%</span></div>
+          <div class="progress-track"><div class="progress-fill warn" id="progress-failed"></div></div>
+        </div>
+        <div class="progress-scale"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Folder Shortcuts</h2>
+      <p class="shortcuts-note">Direct links to each vendor folder and output files. QA Search: <a class="link" href="/qa/search" target="_blank" rel="noopener">Open Product Search QA</a></p>
+      <table id="shortcuts-table"></table>
+    </section>
+
+    <div class="grid-two">
+      <section class="section">
+        <h2>Crawl Results</h2>
+        <table id="crawl-table"></table>
+      </section>
+      <section class="section">
+        <h2>Sync Results</h2>
+        <table id="sync-table"></table>
+      </section>
+    </div>
+
+    <section class="section">
+      <h2>Errors</h2>
+      <table id="errors-table"></table>
+    </section>
+
+    <section class="section">
+      <h2>Recent Runs</h2>
+      <table id="history-table"></table>
+    </section>
+
+    <section class="section">
+      <h2>Products (Full Data)</h2>
+      <div class="products-meta" id="products-iframe-status">Live iframe: waiting for API...</div>
+      <div class="products-live-frame-wrap">
+        <iframe class="products-live-frame" id="products-live-frame" title="Live products frame"></iframe>
+      </div>
+      <div class="products-tools">
+        <select class="select-wide" id="product-vendor-filter" aria-label="Filter products by vendor"></select>
+        <input class="input" id="product-search" type="text" placeholder="Search in URL/title/JSON data">
+        <button class="btn secondary" id="product-reset" type="button">Reset</button>
+      </div>
+      <div class="products-meta" id="products-count">0 products</div>
+      <table id="products-table"></table>
+    </section>
+
+    <div class="meta">
+      <span>Summary file: <code>run_summary.json</code></span>
+      <span>Dashboard generated from local data</span>
+    </div>
+  </div>
+
+  <script id="dashboard-summary-json" type="application/json">{{ summary_json | safe }}</script>
+  <script id="dashboard-history-json" type="application/json">{{ history_json | safe }}</script>
+  <script id="dashboard-metrics-json" type="application/json">{{ metrics_json | safe }}</script>
+  <script id="dashboard-products-json" type="application/json">{{ products_json | safe }}</script>
+  <script id="dashboard-vendors-json" type="application/json">{{ available_vendors_json | safe }}</script>
+
+  <script>
+    function parseEmbeddedJson(id, fallback) {
+      const node = document.getElementById(id);
+      if (!node) return fallback;
+      try {
+        const value = JSON.parse(node.textContent || "null");
+        return (value === null || typeof value === "undefined") ? fallback : value;
+      } catch (_err) {
+        return fallback;
+      }
+    }
+
+    const summary = parseEmbeddedJson("dashboard-summary-json", {});
+    const history = parseEmbeddedJson("dashboard-history-json", []);
+    const metrics = parseEmbeddedJson("dashboard-metrics-json", {});
+    const products = parseEmbeddedJson("dashboard-products-json", []);
+    const availableVendors = parseEmbeddedJson("dashboard-vendors-json", []);
+    let runtimeAvailableVendors = Array.isArray(availableVendors) ? [...availableVendors] : [];
+    let vendorDefinitions = runtimeAvailableVendors.map((name) => ({
+      name: String(name),
+      start_urls: [],
+      allowed_hosts: [],
+      use_playwright: false,
+    }));
+    let vendorConfigPath = "";
+    let vendorsEditorDirty = false;
+    const LEGACY_STORAGE_KEY = "gamida_sync_to_glassix";
+    const STORAGE_MODE_KEY = "gamida_transfer_mode";
+    const COMPANY_SCOPE_QUERY_ID = new URLSearchParams(window.location.search || "").get("company_id") || "";
+    const STORAGE_RUN_VENDORS_KEY = `gamida_run_vendors:${COMPANY_SCOPE_QUERY_ID || "global"}`;
+    const IS_CONTROL_SERVER_ORIGIN = (
+      (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost")
+      && window.location.port === "8765"
+    );
+    const PREFERRED_DASHBOARD_URL = "http://127.0.0.1:8765/dashboard.html";
+    const CONTROL_API_BASE = IS_CONTROL_SERVER_ORIGIN ? "" : "http://127.0.0.1:8765";
+    const DEFAULT_TRANSFER = (typeof summary.sync_to_glassix === "boolean") ? summary.sync_to_glassix : true;
+    function toProductsIndex(items) {
+      return (items || []).map((item) => {
+        const vendor = String(item.vendor || "");
+        const data = item.data || {};
+        const searchText = (vendor + " " + JSON.stringify(data)).toLowerCase();
+        return { vendor, data, searchText };
+      });
+    }
+    let productsIndex = toProductsIndex(products || []);
+    let productsLiveTotal = productsIndex.length;
+    let productsLiveRunning = false;
+    let productsLiveTruncated = false;
+    let productsLastRefreshAt = 0;
+    let productsPollInFlight = false;
+    let lastProductsPollAt = 0;
+    let controlApiAvailable = false;
+    let runStatePollTimer = null;
+    let apiHealthTimer = null;
+    let runLogPollTimer = null;
+    let productsFrameTimer = null;
+    let runLogVisible = false;
+    let apiCheckInFlight = false;
+
+    async function tryRedirectToManagedDashboard() {
+      if (IS_CONTROL_SERVER_ORIGIN) {
+        return;
+      }
+      try {
+        const response = await fetch("http://127.0.0.1:8765/api/ping");
+        if (response.ok) {
+          window.location.href = PREFERRED_DASHBOARD_URL;
+        }
+      } catch (_err) {
+        // Keep current page if managed dashboard is unavailable.
+      }
+    }
+
+    function esc(v) {
+      return String(v ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function escAttr(v) {
+      return esc(v).replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+
+    function safeVendorFolder(name) {
+      return String(name || "").replace(/[^\w\-.]+/g, "_").slice(0, 200);
+    }
+
+    function linkHtml(href, label) {
+      return `<a class="link" href="${escAttr(href)}" target="_blank" rel="noopener">${esc(label)}</a>`;
+    }
+
+    function normalizeVendorDefinition(raw) {
+      if (!raw || typeof raw !== "object") return null;
+      const name = String(raw.name || "").trim();
+      if (!name) return null;
+      const startUrls = Array.isArray(raw.start_urls)
+        ? raw.start_urls.map((v) => String(v || "").trim()).filter(Boolean)
+        : [];
+      if (!startUrls.length) return null;
+      const allowedHosts = Array.isArray(raw.allowed_hosts)
+        ? raw.allowed_hosts.map((v) => String(v || "").trim()).filter(Boolean)
+        : [];
+      return {
+        name,
+        start_urls: startUrls,
+        allowed_hosts: allowedHosts,
+        use_playwright: Boolean(raw.use_playwright),
+      };
+    }
+
+    function normalizeVendorDefinitions(list) {
+      if (!Array.isArray(list)) return [];
+      const rows = [];
+      const seen = new Set();
+      for (const item of list) {
+        const normalized = normalizeVendorDefinition(item);
+        if (!normalized) continue;
+        const key = normalized.name.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        rows.push(normalized);
+      }
+      rows.sort((a, b) => a.name.localeCompare(b.name));
+      return rows;
+    }
+
+    function getRunVendorNames() {
+      if (Array.isArray(runtimeAvailableVendors) && runtimeAvailableVendors.length) {
+        return runtimeAvailableVendors.slice().sort((a, b) => a.localeCompare(b));
+      }
+      if (Array.isArray(summary.vendors) && summary.vendors.length) {
+        return summary.vendors.slice().sort((a, b) => a.localeCompare(b));
+      }
+      return [];
+    }
+
+    function restoreRunVendorSelection(allToggle, multi) {
+      if (!allToggle && !multi) return;
+      let stored = null;
+      try {
+        const raw = localStorage.getItem(STORAGE_RUN_VENDORS_KEY);
+        stored = raw ? JSON.parse(raw) : null;
+      } catch (_err) {
+        stored = null;
+      }
+      if (!stored || typeof stored !== "object") return;
+
+      const allEnabled = !Object.prototype.hasOwnProperty.call(stored, "all_enabled")
+        ? true
+        : Boolean(stored.all_enabled);
+      if (allToggle) allToggle.checked = allEnabled;
+
+      if (!multi) return;
+      const selectedRaw = Array.isArray(stored.selected) ? stored.selected : [];
+      const selectedSet = new Set(
+        selectedRaw
+          .map((name) => String(name || "").trim())
+          .filter(Boolean)
+      );
+      Array.from(multi.options || []).forEach((opt) => {
+        const value = String(opt.value || "").trim();
+        opt.selected = selectedSet.has(value);
+      });
+    }
+
+    function persistRunVendorSelection(allToggle, multi) {
+      try {
+        const allEnabled = allToggle ? Boolean(allToggle.checked) : true;
+        const selected = multi
+          ? Array.from(multi.selectedOptions || [])
+              .map((opt) => String(opt.value || "").trim())
+              .filter(Boolean)
+          : [];
+        const payload = {
+          all_enabled: allEnabled,
+          selected,
+          updated_at_epoch_ms: Date.now(),
+        };
+        localStorage.setItem(STORAGE_RUN_VENDORS_KEY, JSON.stringify(payload));
+      } catch (_err) {
+        // Storage may be unavailable in private/incognito mode.
+      }
+    }
+
+    function renderRunVendorOptions(preserveSelection = true) {
+      const ctlVendorsMulti = document.getElementById("ctl-vendors-multi");
+      if (!ctlVendorsMulti) return;
+      const selected = preserveSelection
+        ? new Set(Array.from(ctlVendorsMulti.selectedOptions || []).map((opt) => String(opt.value || "").trim()))
+        : new Set();
+      const names = getRunVendorNames();
+      const options = names.map((name) => {
+        const selectedAttr = selected.has(name) ? " selected" : "";
+        return `<option value="${escAttr(name)}"${selectedAttr}>${esc(name)}</option>`;
+      });
+      ctlVendorsMulti.innerHTML = options.join("");
+    }
+
+    function parseListValue(text) {
+      return String(text || "")
+        .split(/\r?\n|,/g)
+        .map((part) => String(part || "").trim())
+        .filter(Boolean);
+    }
+
+    function currentVendorEditorName() {
+      const select = document.getElementById("vendors-editor-select");
+      if (!select) return "";
+      return String(select.value || "").trim();
+    }
+
+    function fillVendorEditorForm(vendor) {
+      const nameInput = document.getElementById("vendors-editor-name");
+      const urlsInput = document.getElementById("vendors-editor-start-urls");
+      const hostsInput = document.getElementById("vendors-editor-hosts");
+      const playwrightInput = document.getElementById("vendors-editor-playwright");
+      if (nameInput) nameInput.value = vendor ? String(vendor.name || "") : "";
+      if (urlsInput) urlsInput.value = vendor ? String((vendor.start_urls || []).join("\n")) : "";
+      if (hostsInput) hostsInput.value = vendor ? String((vendor.allowed_hosts || []).join("\n")) : "";
+      if (playwrightInput) playwrightInput.checked = vendor ? Boolean(vendor.use_playwright) : false;
+    }
+
+    function clearVendorEditorForm() {
+      fillVendorEditorForm(null);
+      const select = document.getElementById("vendors-editor-select");
+      if (select) select.value = "";
+    }
+
+    function findVendorDefinitionIndex(name) {
+      const key = String(name || "").trim().toLowerCase();
+      if (!key) return -1;
+      for (let i = 0; i < vendorDefinitions.length; i += 1) {
+        const row = vendorDefinitions[i] || {};
+        if (String(row.name || "").trim().toLowerCase() === key) {
+          return i;
+        }
+      }
+      return -1;
+    }
+
+    function renderVendorEditorOptions(preserveSelection = true) {
+      const select = document.getElementById("vendors-editor-select");
+      if (!select) return;
+      const previous = preserveSelection ? String(select.value || "") : "";
+      const options = ['<option value="">Select brand</option>'].concat(
+        vendorDefinitions.map((vendor) => `<option value="${escAttr(vendor.name)}">${esc(vendor.name)}</option>`)
+      );
+      select.innerHTML = options.join("");
+      if (previous && vendorDefinitions.some((item) => item.name === previous)) {
+        select.value = previous;
+      } else {
+        select.value = "";
+      }
+    }
+
+    function setVendorEditorMeta() {
+      const meta = document.getElementById("vendors-editor-meta");
+      if (!meta) return;
+      const suffix = vendorConfigPath ? ` | file: ${vendorConfigPath}` : "";
+      const dirtyText = vendorsEditorDirty ? " | unsaved changes" : "";
+      meta.textContent = `Loaded brands: ${vendorDefinitions.length}${suffix}${dirtyText}`;
+    }
+
+    function setVendorsEditorDirty(dirty) {
+      vendorsEditorDirty = Boolean(dirty);
+      setVendorEditorMeta();
+    }
+
+    function buildVendorDefinitionFromForm() {
+      const nameInput = document.getElementById("vendors-editor-name");
+      const urlsInput = document.getElementById("vendors-editor-start-urls");
+      const hostsInput = document.getElementById("vendors-editor-hosts");
+      const playwrightInput = document.getElementById("vendors-editor-playwright");
+      const name = nameInput ? String(nameInput.value || "").trim() : "";
+      const startUrls = parseListValue(urlsInput ? urlsInput.value : "");
+      const allowedHosts = parseListValue(hostsInput ? hostsInput.value : "");
+      const usePlaywright = playwrightInput ? Boolean(playwrightInput.checked) : false;
+      if (!name) {
+        throw new Error("Brand name is required.");
+      }
+      if (!startUrls.length) {
+        throw new Error("At least one start URL is required.");
+      }
+      return {
+        name,
+        start_urls: startUrls,
+        allowed_hosts: allowedHosts,
+        use_playwright: usePlaywright,
+      };
+    }
+
+    function applyVendorDefinitionsFromApi(rows, configPath = "") {
+      vendorDefinitions = normalizeVendorDefinitions(rows);
+      runtimeAvailableVendors = vendorDefinitions.map((item) => item.name);
+      vendorConfigPath = String(configPath || "");
+      renderRunVendorOptions(true);
+      restoreRunVendorSelection(
+        document.getElementById("ctl-vendors-all"),
+        document.getElementById("ctl-vendors-multi")
+      );
+      persistRunVendorSelection(
+        document.getElementById("ctl-vendors-all"),
+        document.getElementById("ctl-vendors-multi")
+      );
+      renderVendorEditorOptions(false);
+      clearVendorEditorForm();
+      setVendorsEditorDirty(false);
+    }
+
+    async function loadVendorsFromApi(showStatus = true) {
+      if (!controlApiAvailable) {
+        if (showStatus) {
+          setStatusLine("vendors-editor-status", "Brands state: API not connected", "warn");
+        }
+        return false;
+      }
+      try {
+        const payload = await apiJson("/api/vendors");
+        applyVendorDefinitionsFromApi(payload.vendors || [], payload.config_path || "");
+        if (showStatus) {
+          setStatusLine("vendors-editor-status", `Brands loaded: ${vendorDefinitions.length}`, "ok");
+        }
+        return true;
+      } catch (err) {
+        if (showStatus) {
+          setStatusLine("vendors-editor-status", `Brands load failed: ${getErrorText(err)}`, "warn");
+        }
+        return false;
+      }
+    }
+
+    function addOrUpdateVendorLocal() {
+      try {
+        const candidate = buildVendorDefinitionFromForm();
+        const idx = findVendorDefinitionIndex(candidate.name);
+        if (idx >= 0) {
+          vendorDefinitions[idx] = candidate;
+          setStatusLine("vendors-editor-status", `Brand updated locally: ${candidate.name}`, "ok");
+        } else {
+          vendorDefinitions.push(candidate);
+          vendorDefinitions.sort((a, b) => a.name.localeCompare(b.name));
+          setStatusLine("vendors-editor-status", `Brand added locally: ${candidate.name}`, "ok");
+        }
+        renderVendorEditorOptions(true);
+        const select = document.getElementById("vendors-editor-select");
+        if (select) select.value = candidate.name;
+        setVendorsEditorDirty(true);
+      } catch (err) {
+        setStatusLine("vendors-editor-status", `Brand update failed: ${getErrorText(err)}`, "warn");
+      }
+    }
+
+    function deleteVendorLocal() {
+      const name = currentVendorEditorName() || (() => {
+        const input = document.getElementById("vendors-editor-name");
+        return input ? String(input.value || "").trim() : "";
+      })();
+      if (!name) {
+        setStatusLine("vendors-editor-status", "Select or type a brand name to delete.", "warn");
+        return;
+      }
+      const idx = findVendorDefinitionIndex(name);
+      if (idx < 0) {
+        setStatusLine("vendors-editor-status", `Brand not found: ${name}`, "warn");
+        return;
+      }
+      vendorDefinitions.splice(idx, 1);
+      renderVendorEditorOptions(false);
+      clearVendorEditorForm();
+      setVendorsEditorDirty(true);
+      setStatusLine("vendors-editor-status", `Brand deleted locally: ${name}`, "ok");
+    }
+
+    async function saveVendorDefinitionsToApi() {
+      if (!controlApiAvailable) {
+        setStatusLine("vendors-editor-status", "Save failed: API not connected", "warn");
+        return;
+      }
+      try {
+        const payload = await apiJson("/api/vendors/save", { vendors: vendorDefinitions });
+        applyVendorDefinitionsFromApi(payload.vendors || [], payload.config_path || "");
+        setStatusLine("vendors-editor-status", `Brands saved: ${vendorDefinitions.length}`, "ok");
+      } catch (err) {
+        setStatusLine("vendors-editor-status", `Brands save failed: ${getErrorText(err)}`, "warn");
+      }
+    }
+
+    function setText(id, value) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(value ?? "");
+    }
+
+    function setProgress(id, pct) {
+      const el = document.getElementById(id);
+      const safePct = Math.max(0, Math.min(100, Number(pct) || 0));
+      if (el) el.style.width = `${safePct}%`;
+      return safePct;
+    }
+
+    function productVendorsFromData() {
+      const names = Array.from(new Set((productsIndex || []).map((item) => String(item.vendor || "").trim()).filter(Boolean)));
+      names.sort((a, b) => a.localeCompare(b));
+      return names;
+    }
+
+    function refreshProductVendorFilterOptions(preserveSelection = true) {
+      const vendorFilter = document.getElementById("product-vendor-filter");
+      if (!vendorFilter) return;
+      const previous = String(vendorFilter.value || "all");
+      const vendors = productVendorsFromData();
+      const options = ['<option value="all">All vendors</option>'].concat(
+        vendors.map((v) => `<option value="${escAttr(v)}">${esc(v)}</option>`)
+      );
+      vendorFilter.innerHTML = options.join("");
+      const next = preserveSelection && vendors.includes(previous) ? previous : "all";
+      vendorFilter.value = next;
+    }
+
+    function setProductsData(items, totalProducts = null, running = false, truncated = false) {
+      productsIndex = toProductsIndex(items || []);
+      productsLiveTotal = Number.isFinite(Number(totalProducts)) ? Number(totalProducts) : productsIndex.length;
+      productsLiveRunning = Boolean(running);
+      productsLiveTruncated = Boolean(truncated);
+      productsLastRefreshAt = Date.now();
+      refreshProductVendorFilterOptions(true);
+    }
+
+    function formatClock(msEpoch) {
+      if (!msEpoch) return "";
+      const d = new Date(msEpoch);
+      const hh = String(d.getHours()).padStart(2, "0");
+      const mm = String(d.getMinutes()).padStart(2, "0");
+      const ss = String(d.getSeconds()).padStart(2, "0");
+      return `${hh}:${mm}:${ss}`;
+    }
+
+    function inferAutoTransferFlag() {
+      const mode = summary.mode || "crawl-sync";
+      const hasErrors = (summary.errors || []).length > 0 || (metrics.sync_failed || 0) > 0;
+      if (mode === "crawl") return false;
+      if (hasErrors) return false;
+      return DEFAULT_TRANSFER;
+    }
+
+    function inferAutoReason(enabled) {
+      const mode = summary.mode || "crawl-sync";
+      const hasErrors = (summary.errors || []).length > 0 || (metrics.sync_failed || 0) > 0;
+      if (mode === "crawl") return "Auto: mode is crawl, transfer stays OFF.";
+      if (hasErrors) return "Auto: previous run had errors, transfer set to OFF.";
+      if (typeof summary.sync_to_glassix === "boolean") {
+        return `Auto: using previous run setting (${summary.sync_to_glassix ? "ON" : "OFF"}).`;
+      }
+      return enabled ? "Auto: default transfer is ON." : "Auto: default transfer is OFF.";
+    }
+
+    function getTransferMode() {
+      const savedMode = localStorage.getItem(STORAGE_MODE_KEY);
+      if (savedMode === "auto" || savedMode === "on" || savedMode === "off") {
+        return savedMode;
+      }
+      const legacySaved = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (legacySaved === "true") return "on";
+      if (legacySaved === "false") return "off";
+      return "auto";
+    }
+
+    function resolveTransferFlag(mode) {
+      if (mode === "on") return true;
+      if (mode === "off") return false;
+      return inferAutoTransferFlag();
+    }
+
+    function buildSuggestedCommand(enabled) {
+      const mode = summary.mode || "crawl-sync";
+      const flag = enabled ? "--sync-to-glassix" : "--no-sync-to-glassix";
+      return `py -3 .\\catalog_crawler.py --mode ${mode} ${flag}`;
+    }
+
+    function updateTransferUi(transferMode) {
+      const enabled = resolveTransferFlag(transferMode);
+      const modeSelect = document.getElementById("transfer-mode");
+      const stateBtn = document.getElementById("transfer-state");
+      const preview = document.getElementById("cmd-preview");
+      const note = document.getElementById("transfer-note");
+      if (modeSelect) modeSelect.value = transferMode;
+      if (stateBtn) stateBtn.textContent = enabled ? "Transfer: ON" : "Transfer: OFF";
+      if (stateBtn) stateBtn.style.background = enabled ? "#0f766e" : "#8a2b0f";
+      if (preview) preview.textContent = buildSuggestedCommand(enabled);
+      if (note) {
+        if (transferMode === "auto") {
+          note.textContent = inferAutoReason(enabled);
+        } else {
+          note.textContent = transferMode === "on"
+            ? "Manual: transfer is forced ON."
+            : "Manual: transfer is forced OFF.";
+        }
+      }
+    }
+
+    async function copyCommand() {
+      const text = buildSuggestedCommand(resolveTransferFlag(getTransferMode()));
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch (_err) {
+        // Clipboard is optional; ignore if unavailable.
+      }
+    }
+
+    function setStatusLine(id, text, kind) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = text || "";
+      el.className = "status-line";
+      if (kind === "ok") {
+        el.classList.add("status-ok");
+      } else if (kind === "warn") {
+        el.classList.add("status-warn");
+      }
+    }
+
+    function getErrorText(err) {
+      if (err && typeof err === "object" && "message" in err) {
+        return String(err.message || "unknown error");
+      }
+      return String(err || "unknown error");
+    }
+
+    async function apiJson(path, payload) {
+      const url = `${CONTROL_API_BASE}${path}`;
+      const response = await fetch(url, {
+        method: payload ? "POST" : "GET",
+        headers: payload ? { "Content-Type": "application/json" } : undefined,
+        body: payload ? JSON.stringify(payload) : undefined,
+      });
+      let data = {};
+      try {
+        data = await response.json();
+      } catch (_err) {
+        data = {};
+      }
+      if (!response.ok || data.ok === false) {
+        throw new Error(data.error || `HTTP ${response.status}`);
+      }
+      return data;
+    }
+
+    async function refreshProductsLive(force = false, runState = null) {
+      if (!controlApiAvailable) return;
+      const now = Date.now();
+      if (!force) {
+        if (productsPollInFlight) return;
+        if ((now - lastProductsPollAt) < 4000) return;
+      }
+      productsPollInFlight = true;
+      lastProductsPollAt = now;
+      try {
+        const params = new URLSearchParams();
+        params.set("limit", "1200");
+        const selected = selectedVendorsValue();
+        if (selected) params.set("vendors", selected);
+        const data = await apiJson(`/api/products/live?${params.toString()}`);
+        if (Array.isArray(data.products)) {
+          const running = Boolean(runState ? runState.running : data.running);
+          const totalProducts = Number(data.total_products || data.products.length || 0);
+          setProductsData(data.products, totalProducts, running, Boolean(data.truncated));
+          renderProducts();
+          if (runState) {
+            updateLiveKpis(runState, null);
+          }
+        }
+      } catch (_err) {
+        // Keep static snapshot data if live API fails temporarily.
+      } finally {
+        productsPollInFlight = false;
+      }
+    }
+
+    function setProductsIframeStatus(text) {
+      const el = document.getElementById("products-iframe-status");
+      if (!el) return;
+      el.textContent = text;
+    }
+
+    function buildProductsFrameUrl() {
+      const params = new URLSearchParams();
+      params.set("limit", "350");
+      const selected = selectedVendorsValue();
+      if (selected) params.set("vendors", selected);
+      params.set("_ts", String(Date.now()));
+      return `${CONTROL_API_BASE}/live/products?${params.toString()}`;
+    }
+
+    function refreshProductsFrame(force = false) {
+      const frame = document.getElementById("products-live-frame");
+      if (!frame) return;
+      if (!controlApiAvailable && !force) return;
+      frame.src = buildProductsFrameUrl();
+      setProductsIframeStatus(`Live iframe updated: ${formatClock(Date.now())}`);
+    }
+
+    function stopProductsFrameAutoRefresh() {
+      if (productsFrameTimer) {
+        clearInterval(productsFrameTimer);
+        productsFrameTimer = null;
+      }
+    }
+
+    function startProductsFrameAutoRefresh() {
+      stopProductsFrameAutoRefresh();
+      refreshProductsFrame(true);
+      productsFrameTimer = setInterval(() => {
+        refreshProductsFrame();
+      }, 4000);
+    }
+
+    function syncModeValue() {
+      const select = document.getElementById("ctl-sync");
+      const mode = select ? String(select.value || "inherit") : "inherit";
+      if (mode === "on") return true;
+      if (mode === "off") return false;
+      return resolveTransferFlag(getTransferMode());
+    }
+
+    function selectedVendorsValue() {
+      const allToggle = document.getElementById("ctl-vendors-all");
+      const multi = document.getElementById("ctl-vendors-multi");
+      const allEnabled = allToggle ? Boolean(allToggle.checked) : true;
+      if (allEnabled) return "";
+      if (!multi) return "";
+      const selected = Array.from(multi.selectedOptions || []).map((opt) => String(opt.value || "").trim()).filter(Boolean);
+      return selected.join(",");
+    }
+
+    function ensureVendorSelection() {
+      const allToggle = document.getElementById("ctl-vendors-all");
+      const allEnabled = allToggle ? Boolean(allToggle.checked) : true;
+      if (allEnabled) return;
+      const vendors = selectedVendorsValue();
+      if (!vendors) {
+        throw new Error("Select at least one brand or enable All brands.");
+      }
+    }
+
+    function runPayloadFromControls() {
+      const mode = document.getElementById("ctl-mode");
+      const out = document.getElementById("ctl-out");
+      const maxPages = document.getElementById("ctl-max-pages");
+      const maxDepth = document.getElementById("ctl-max-depth");
+      const ignoreRobots = document.getElementById("ctl-ignore-robots");
+      const forcePlaywright = document.getElementById("ctl-force-playwright");
+      const vendorsValue = selectedVendorsValue();
+      return {
+        mode: mode ? String(mode.value || "crawl-sync") : "crawl-sync",
+        vendors: vendorsValue,
+        out: out ? String(out.value || "./out_catalogs").trim() : "./out_catalogs",
+        sync_to_glassix: syncModeValue(),
+        max_pages: maxPages ? Number(maxPages.value || 0) : 0,
+        max_depth: maxDepth ? Number(maxDepth.value || 0) : 0,
+        ignore_robots: ignoreRobots ? Boolean(ignoreRobots.checked) : true,
+        force_playwright: forcePlaywright ? Boolean(forcePlaywright.checked) : false,
+        no_js_fallback: false,
+        dashboard: true,
+      };
+    }
+
+    async function detectControlApi() {
+      if (apiCheckInFlight) {
+        return controlApiAvailable;
+      }
+      apiCheckInFlight = true;
+      const hint = document.getElementById("ctl-api-status");
+      const wasAvailable = controlApiAvailable;
+      try {
+        await apiJson("/api/ping");
+        controlApiAvailable = true;
+        setControlButtonsEnabled(true);
+        if (!wasAvailable) {
+          await loadVendorsFromApi(false);
+        }
+        if (hint) hint.textContent = "Control API connected: Run and Schedule buttons are active.";
+        setStatusLine("sch-status", "Scheduler state: ready", "ok");
+        if (!wasAvailable) {
+          startRunStatePolling();
+        }
+        refreshProductsLive(true);
+        if (!wasAvailable || !productsFrameTimer) {
+          startProductsFrameAutoRefresh();
+        }
+        if (runLogVisible) {
+          startRunLogPolling();
+        }
+        apiCheckInFlight = false;
+        return true;
+      } catch (_err) {
+        controlApiAvailable = false;
+        setControlButtonsEnabled(false);
+        if (hint) hint.textContent = "Control API not connected. Run: .\\start_dashboard.ps1";
+        setStatusLine("ctl-run-status", "Run state: API not connected", "warn");
+        setStatusLine("sch-status", "Scheduler state: API not connected", "warn");
+        setStatusLine("vendors-editor-status", "Brands state: API not connected", "warn");
+        setProductsIframeStatus("Live iframe: API not connected");
+        setRunLogText("Control API not connected.");
+        stopRunLogPolling();
+        stopProductsFrameAutoRefresh();
+        if (wasAvailable) {
+          stopRunStatePolling();
+        }
+        apiCheckInFlight = false;
+        return false;
+      }
+    }
+
+    function updateScheduleFields() {
+      const freq = document.getElementById("sch-frequency");
+      const day = document.getElementById("sch-weekday");
+      const monthDay = document.getElementById("sch-monthday");
+      if (!freq) return;
+      if (day) day.disabled = freq.value !== "weekly";
+      if (monthDay) monthDay.disabled = freq.value !== "monthly";
+    }
+
+    function setControlButtonsEnabled(enabled) {
+      const ids = [
+        "ctl-run-now",
+        "ctl-run-pause",
+        "ctl-run-stop",
+        "sch-create",
+        "sch-delete",
+        "ctl-log-toggle",
+        "ctl-log-copy",
+        "vendors-editor-save",
+        "vendors-editor-reload",
+      ];
+      ids.forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = !enabled;
+      });
+    }
+
+    function stopRunStatePolling() {
+      if (runStatePollTimer) {
+        clearInterval(runStatePollTimer);
+        runStatePollTimer = null;
+      }
+    }
+
+    function stopRunLogPolling() {
+      if (runLogPollTimer) {
+        clearInterval(runLogPollTimer);
+        runLogPollTimer = null;
+      }
+    }
+
+    function setRunLogText(text) {
+      const logEl = document.getElementById("ctl-run-log");
+      if (!logEl) return;
+      const nearBottom = (logEl.scrollTop + logEl.clientHeight + 20) >= logEl.scrollHeight;
+      logEl.textContent = text || "No logs yet.";
+      if (nearBottom) {
+        logEl.scrollTop = logEl.scrollHeight;
+      }
+    }
+
+    async function refreshRunLogs(force = false) {
+      if (!controlApiAvailable) {
+        if (force) setRunLogText("Control API not connected.");
+        return;
+      }
+      if (!runLogVisible && !force) return;
+      try {
+        const logs = await apiJson("/api/run/logs?tail=220");
+        if (logs && logs.text) {
+          setRunLogText(String(logs.text));
+        } else if (logs && logs.running) {
+          setRunLogText("Waiting for first log lines...");
+        } else {
+          setRunLogText("No logs yet.");
+        }
+      } catch (err) {
+        if (force || runLogVisible) {
+          setRunLogText(`Failed reading logs: ${getErrorText(err)}`);
+        }
+      }
+    }
+
+    function startRunLogPolling() {
+      stopRunLogPolling();
+      refreshRunLogs(true);
+      runLogPollTimer = setInterval(() => {
+        refreshRunLogs();
+      }, 2000);
+    }
+
+    function setRunLogPanelOpen(open) {
+      const panel = document.getElementById("ctl-log-panel");
+      const toggle = document.getElementById("ctl-log-toggle");
+      runLogVisible = Boolean(open);
+      if (panel) panel.classList.toggle("open", runLogVisible);
+      if (toggle) toggle.textContent = runLogVisible ? "Hide Live Log" : "Show Live Log";
+      if (runLogVisible) {
+        startRunLogPolling();
+      } else {
+        stopRunLogPolling();
+      }
+    }
+
+    function stopApiHealthPolling() {
+      if (apiHealthTimer) {
+        clearInterval(apiHealthTimer);
+        apiHealthTimer = null;
+      }
+    }
+
+    function startApiHealthPolling() {
+      stopApiHealthPolling();
+      detectControlApi();
+      apiHealthTimer = setInterval(() => {
+        detectControlApi();
+      }, 5000);
+    }
+
+    function parseVendorTotalFromState(state) {
+      const cmd = Array.isArray(state && state.last_command) ? state.last_command : [];
+      const idx = cmd.indexOf("--vendors");
+      if (idx >= 0 && (idx + 1) < cmd.length) {
+        const names = String(cmd[idx + 1] || "")
+          .split(",")
+          .map((part) => String(part || "").trim())
+          .filter(Boolean);
+        if (names.length) return names.length;
+      }
+      if (Array.isArray(runtimeAvailableVendors) && runtimeAvailableVendors.length) return runtimeAvailableVendors.length;
+      return Number(metrics.vendors_total || 0);
+    }
+
+    function parseLivePageProgress(lines) {
+      const rows = Array.isArray(lines) ? lines : [];
+      for (let i = rows.length - 1; i >= 0; i -= 1) {
+        const line = String(rows[i] || "");
+        if (!line.includes("Crawling ")) continue;
+        const match = line.match(/(\d+)\s*\/\s*(\d+)/);
+        if (!match) continue;
+        const done = Number(match[1] || 0);
+        const total = Number(match[2] || 0);
+        if (total <= 0 || done < 0) continue;
+        const vendorMatch = line.match(/Crawling\s+([A-Za-z0-9_.-]+)/);
+        return {
+          done,
+          total,
+          vendor: vendorMatch ? String(vendorMatch[1] || "") : "",
+        };
+      }
+      return { done: 0, total: 0, vendor: "" };
+    }
+
+    function countMatches(text, pattern) {
+      const list = String(text || "").match(pattern);
+      return list ? list.length : 0;
+    }
+
+    function formatDurationValue(secondsValue) {
+      const n = Number(secondsValue || 0);
+      if (!Number.isFinite(n) || n <= 0) return "0";
+      if (n >= 100) return String(Math.round(n));
+      const fixed = n.toFixed(1);
+      return fixed.endsWith(".0") ? fixed.slice(0, -2) : fixed;
+    }
+
+    function updateLiveKpis(state, liveProgress = null) {
+      if (!state || !state.running) {
+        setText("k-vendors", metrics.vendors_count || 0);
+        setText("k-pages", metrics.pages_crawled || 0);
+        setText("k-products", metrics.products_total || 0);
+        setText("k-duration", formatDurationValue(summary.duration_sec || 0));
+        return;
+      }
+
+      const vendorTotal = parseVendorTotalFromState(state) || Number(metrics.vendors_total || metrics.vendors_count || 0);
+      const livePages = Number((liveProgress && liveProgress.live_pages_done) || 0);
+      const liveProducts = Number(productsLiveTotal || 0);
+      const startedAt = Number(state.started_at_epoch || 0);
+      const nowEpoch = Math.floor(Date.now() / 1000);
+      const liveDurationSec = startedAt > 0 ? Math.max(0, nowEpoch - startedAt) : 0;
+
+      setText("k-vendors", vendorTotal || 0);
+      setText("k-pages", livePages);
+      setText("k-products", liveProducts);
+      setText("k-duration", formatDurationValue(liveDurationSec));
+    }
+
+    function buildLiveProgressFromLogs(state, logs) {
+      if (!state || !state.running) return null;
+      const vendorTotal = parseVendorTotalFromState(state);
+      if (vendorTotal <= 0) return null;
+
+      const logsText = String((logs && logs.text) || "");
+      const doneCount = countMatches(logsText, /"event"\s*:\s*"crawl_done"/g);
+      const failCount = countMatches(logsText, /crawl failed vendor=/g);
+      const livePage = parseLivePageProgress(logs ? logs.lines : []);
+      const partialVendor = livePage.total > 0 ? Math.min(1, livePage.done / livePage.total) : 0;
+
+      const safeDone = Math.min(doneCount, vendorTotal);
+      const safeFail = Math.min(failCount, vendorTotal);
+      const processedFloat = Math.min(vendorTotal, safeDone + safeFail + partialVendor);
+      const processedWhole = Math.min(vendorTotal, Math.floor(processedFloat));
+
+      const overallPct = Math.round((processedFloat / vendorTotal) * 100);
+      const successPct = Math.round((safeDone / vendorTotal) * 100);
+      const failedPct = Math.round((safeFail / vendorTotal) * 100);
+      const pageSuffix = livePage.total > 0
+        ? ` | Live pages${livePage.vendor ? ` (${livePage.vendor})` : ""}: ${livePage.done}/${livePage.total}`
+        : "";
+
+      return {
+        overall_pct: overallPct,
+        success_pct: successPct,
+        failed_pct: failedPct,
+        overall_text: `${overallPct}% (${processedWhole}/${vendorTotal})${pageSuffix}`,
+        success_text: `${successPct}% (${safeDone}/${vendorTotal})`,
+        failed_text: `${failedPct}% (${safeFail}/${vendorTotal})`,
+        live_pages_done: livePage.done,
+        live_pages_total: livePage.total,
+      };
+    }
+
+    async function refreshLiveProgressScale(state) {
+      if (!controlApiAvailable || !state || !state.running) {
+        renderProgressScale();
+        return null;
+      }
+      try {
+        const logs = await apiJson("/api/run/logs?tail=280");
+        const live = buildLiveProgressFromLogs(state, logs);
+        if (live) {
+          renderProgressScale(live);
+          return live;
+        }
+      } catch (_err) {
+        // Fall back to summary metrics below.
+      }
+      renderProgressScale();
+      return null;
+    }
+
+    async function refreshRunState() {
+      if (!controlApiAvailable) {
+        setStatusLine("ctl-run-status", "Run state: API not connected", "warn");
+        productsLiveRunning = false;
+        renderProgressScale();
+        updateLiveKpis(null, null);
+        return;
+      }
+      try {
+        const state = await apiJson("/api/run/state");
+        const pauseBtn = document.getElementById("ctl-run-pause");
+        const stopBtn = document.getElementById("ctl-run-stop");
+        const runNowBtn = document.getElementById("ctl-run-now");
+        const pidText = state.pid ? ` PID=${state.pid}` : "";
+        if (state.running) {
+          if (runNowBtn) runNowBtn.disabled = true;
+          if (pauseBtn) {
+            pauseBtn.disabled = false;
+            pauseBtn.textContent = state.pause_requested ? "Resume" : "Pause";
+          }
+          if (stopBtn) stopBtn.disabled = false;
+          if (state.stop_requested) {
+            setStatusLine("ctl-run-status", `Run state: STOP REQUESTED${pidText}`, "warn");
+          } else if (state.pause_requested) {
+            setStatusLine("ctl-run-status", `Run state: PAUSED${pidText}`, "warn");
+          } else {
+            setStatusLine("ctl-run-status", `Run state: RUNNING${pidText}`, "ok");
+          }
+        } else {
+          if (runNowBtn) runNowBtn.disabled = false;
+          if (pauseBtn) {
+            pauseBtn.disabled = true;
+            pauseBtn.textContent = "Pause";
+          }
+          if (stopBtn) stopBtn.disabled = true;
+          if (state.exit_code === null || typeof state.exit_code === "undefined" || state.exit_code === 0) {
+            setStatusLine("ctl-run-status", "Run state: IDLE", "ok");
+          } else {
+            setStatusLine("ctl-run-status", `Run state: IDLE (exit=${state.exit_code})`, "warn");
+          }
+        }
+        const liveProgress = await refreshLiveProgressScale(state);
+        await refreshProductsLive(false, state);
+        updateLiveKpis(state, liveProgress);
+        if (runLogVisible) {
+          refreshRunLogs();
+        }
+      } catch (err) {
+        setStatusLine("ctl-run-status", `Run state read failed: ${getErrorText(err)}`, "warn");
+      }
+    }
+
+    function startRunStatePolling() {
+      stopRunStatePolling();
+      refreshRunState();
+      runStatePollTimer = setInterval(() => {
+        refreshRunState();
+      }, 2500);
+    }
+
+    async function handleRunNow() {
+      if (!controlApiAvailable) {
+        const available = await detectControlApi();
+        if (!available) {
+          setStatusLine("ctl-run-status", "Run failed: API not connected (start .\start_dashboard.ps1)", "warn");
+          return;
+        }
+      }
+      try {
+        ensureVendorSelection();
+        setStatusLine("ctl-run-status", "Submitting run request...", "ok");
+        const result = await apiJson("/api/run", runPayloadFromControls());
+        const pid = result.pid ? `PID ${result.pid}` : "started";
+        setStatusLine("ctl-run-status", `Run started: ${pid}`, "ok");
+        startRunStatePolling();
+        refreshProductsLive(true);
+        if (runLogVisible) {
+          startRunLogPolling();
+        }
+      } catch (err) {
+        setStatusLine("ctl-run-status", `Run failed: ${getErrorText(err)}`, "warn");
+        return;
+      }
+    }
+
+    async function handleRunPauseResume() {
+      if (!controlApiAvailable) {
+        const available = await detectControlApi();
+        if (!available) {
+          setStatusLine("ctl-run-status", "Pause/Resume failed: API not connected", "warn");
+          return;
+        }
+      }
+      const pauseBtn = document.getElementById("ctl-run-pause");
+      const wantResume = pauseBtn ? String(pauseBtn.textContent || "").toLowerCase().includes("resume") : false;
+      const endpoint = wantResume ? "/api/run/resume" : "/api/run/pause";
+      try {
+        setStatusLine("ctl-run-status", wantResume ? "Submitting resume request..." : "Submitting pause request...", "ok");
+        await apiJson(endpoint, {});
+        await refreshRunState();
+      } catch (err) {
+        setStatusLine("ctl-run-status", `Pause/Resume failed: ${getErrorText(err)}`, "warn");
+      }
+    }
+
+    async function handleRunStop() {
+      if (!controlApiAvailable) {
+        const available = await detectControlApi();
+        if (!available) {
+          setStatusLine("ctl-run-status", "Stop failed: API not connected", "warn");
+          return;
+        }
+      }
+      try {
+        setStatusLine("ctl-run-status", "Submitting stop request...", "warn");
+        await apiJson("/api/run/stop", { force: false });
+        await refreshRunState();
+      } catch (err) {
+        setStatusLine("ctl-run-status", `Stop failed: ${getErrorText(err)}`, "warn");
+      }
+    }
+
+    async function handleScheduleCreate() {
+      const name = document.getElementById("sch-name");
+      const frequency = document.getElementById("sch-frequency");
+      const time = document.getElementById("sch-time");
+      const weekday = document.getElementById("sch-weekday");
+      const monthDay = document.getElementById("sch-monthday");
+      const payload = {
+        ...runPayloadFromControls(),
+        name: name ? String(name.value || "Default").trim() : "Default",
+        frequency: frequency ? String(frequency.value || "daily") : "daily",
+        time: time ? String(time.value || "08:00") : "08:00",
+        weekly_day: weekday ? String(weekday.value || "MON") : "MON",
+        month_day: monthDay ? Number(monthDay.value || 1) : 1,
+      };
+      try {
+        ensureVendorSelection();
+        setStatusLine("sch-status", "Submitting schedule request...", "ok");
+        const result = await apiJson("/api/schedule/create", payload);
+        setStatusLine("sch-status", `Schedule saved: ${result.task_name}`, "ok");
+      } catch (err) {
+        setStatusLine("sch-status", `Schedule failed: ${getErrorText(err)}`, "warn");
+      }
+    }
+
+    async function handleScheduleDelete() {
+      const name = document.getElementById("sch-name");
+      const payload = { name: name ? String(name.value || "Default").trim() : "Default" };
+      try {
+        setStatusLine("sch-status", "Submitting delete request...", "ok");
+        const result = await apiJson("/api/schedule/delete", payload);
+        setStatusLine("sch-status", `Schedule deleted: ${result.task_name}`, "ok");
+      } catch (err) {
+        setStatusLine("sch-status", `Delete failed: ${getErrorText(err)}`, "warn");
+      }
+    }
+
+    function renderTable(id, headers, rows) {
+      const table = document.getElementById(id);
+      if (!table) return;
+      const head = "<tr>" + headers.map(h => `<th>${esc(h)}</th>`).join("") + "</tr>";
+      if (!rows.length) {
+        table.innerHTML = head + `<tr><td colspan="${headers.length}"><span class="chip">No data</span></td></tr>`;
+        return;
+      }
+      const body = rows.map(row => "<tr>" + row.map(cell => `<td>${cell}</td>`).join("") + "</tr>").join("");
+      table.innerHTML = head + body;
+    }
+
+    function renderProgressScale(override = null) {
+      const overallInput = (override && typeof override.overall_pct === "number")
+        ? override.overall_pct
+        : (metrics.progress_pct || 0);
+      const successInput = (override && typeof override.success_pct === "number")
+        ? override.success_pct
+        : (metrics.success_pct || 0);
+      const failedInput = (override && typeof override.failed_pct === "number")
+        ? override.failed_pct
+        : (metrics.failure_pct || 0);
+
+      const overall = setProgress("progress-overall", overallInput);
+      const success = setProgress("progress-success", successInput);
+      const failed = setProgress("progress-failed", failedInput);
+
+      const defaultOverallText = `${overall}% (${metrics.vendors_processed || 0}/${metrics.vendors_total || 0})`;
+      const defaultSuccessText = `${success}% (${metrics.vendors_completed || 0}/${metrics.vendors_total || 0})`;
+      const defaultFailedText = `${failed}% (${metrics.vendors_failed || 0}/${metrics.vendors_total || 0})`;
+
+      setText("progress-overall-text", (override && override.overall_text) ? override.overall_text : defaultOverallText);
+      setText("progress-success-text", (override && override.success_text) ? override.success_text : defaultSuccessText);
+      setText("progress-failed-text", (override && override.failed_text) ? override.failed_text : defaultFailedText);
+    }
+
+    function renderShortcuts() {
+      const vendors = summary.vendors || [];
+      const rows = vendors.map(vendor => {
+        const folder = safeVendorFolder(vendor);
+        const base = `./${folder}`;
+        return [
+          `<span class="chip">${esc(vendor)}</span>`,
+          linkHtml(`${base}/`, "Open"),
+          linkHtml(`${base}/products.jsonl`, "products.jsonl"),
+          linkHtml(`${base}/downloads/`, "downloads"),
+          linkHtml(`${base}/html/`, "html"),
+          linkHtml(`${base}/report.json`, "report.json"),
+        ];
+      });
+      renderTable("shortcuts-table", ["Vendor", "Folder", "Products", "Downloads", "HTML", "Report"], rows);
+    }
+
+    function productTitle(productData) {
+      const title = String(productData.title || "").trim();
+      const h1 = String(productData.h1 || "").trim();
+      if (title && h1) return `${title} / ${h1}`;
+      return title || h1 || "-";
+    }
+
+    function renderProducts() {
+      const vendorFilter = document.getElementById("product-vendor-filter");
+      const queryInput = document.getElementById("product-search");
+
+      const selectedVendor = vendorFilter ? vendorFilter.value : "all";
+      const query = queryInput ? String(queryInput.value || "").trim().toLowerCase() : "";
+
+      const filtered = productsIndex.filter(item => {
+        if (selectedVendor !== "all" && item.vendor !== selectedVendor) return false;
+        if (query && !item.searchText.includes(query)) return false;
+        return true;
+      });
+
+      const total = Math.max(productsIndex.length, Number(productsLiveTotal || 0));
+      let suffix = "";
+      if (productsLiveRunning) suffix += " (live)";
+      if (productsLiveTruncated) suffix += " [partial]";
+      const refreshText = formatClock(productsLastRefreshAt);
+      const refreshSuffix = refreshText ? ` - updated ${refreshText}` : "";
+      setText("products-count", `${filtered.length} / ${total} products${suffix}${refreshSuffix}`);
+
+      const rows = filtered.map(item => {
+        const data = item.data || {};
+        const url = String(data.url || "").trim();
+        const fullData = JSON.stringify(data, null, 2);
+        return [
+          `<span class="chip">${esc(item.vendor || "-")}</span>`,
+          url ? linkHtml(url, url) : "-",
+          esc(productTitle(data)),
+          `<details><summary>Open full product JSON</summary><pre class="json-pre">${esc(fullData)}</pre></details>`,
+        ];
+      });
+
+      renderTable("products-table", ["Vendor", "URL", "Title / H1", "Full Product Data"], rows);
+    }
+
+    function render() {
+      const currentMode = getTransferMode();
+      updateTransferUi(currentMode);
+
+      const modeSelect = document.getElementById("transfer-mode");
+      if (modeSelect) {
+        modeSelect.onchange = () => {
+          const nextMode = modeSelect.value === "on" || modeSelect.value === "off" ? modeSelect.value : "auto";
+          localStorage.setItem(STORAGE_MODE_KEY, nextMode);
+          if (nextMode === "on") localStorage.setItem(LEGACY_STORAGE_KEY, "true");
+          if (nextMode === "off") localStorage.setItem(LEGACY_STORAGE_KEY, "false");
+          if (nextMode === "auto") localStorage.removeItem(LEGACY_STORAGE_KEY);
+          updateTransferUi(nextMode);
+        };
+      }
+
+      const copyBtn = document.getElementById("copy-cmd");
+      if (copyBtn) {
+        copyBtn.onclick = () => {
+          copyCommand();
+        };
+      }
+
+      const ctlMode = document.getElementById("ctl-mode");
+      if (ctlMode) ctlMode.value = summary.mode || "crawl-sync";
+
+      const ctlSync = document.getElementById("ctl-sync");
+      if (ctlSync) ctlSync.value = "off";
+
+      const ctlVendorsAll = document.getElementById("ctl-vendors-all");
+      const ctlVendorsMulti = document.getElementById("ctl-vendors-multi");
+      const ctlVendorsSelectAll = document.getElementById("ctl-vendors-select-all");
+      const ctlVendorsClear = document.getElementById("ctl-vendors-clear");
+      renderRunVendorOptions(false);
+      const syncVendorsUi = () => {
+        const allEnabled = ctlVendorsAll ? Boolean(ctlVendorsAll.checked) : true;
+        if (ctlVendorsMulti) ctlVendorsMulti.disabled = allEnabled;
+        if (ctlVendorsSelectAll) ctlVendorsSelectAll.disabled = allEnabled;
+        if (ctlVendorsClear) ctlVendorsClear.disabled = allEnabled;
+      };
+      if (ctlVendorsAll) {
+        ctlVendorsAll.onchange = () => {
+          persistRunVendorSelection(ctlVendorsAll, ctlVendorsMulti);
+          syncVendorsUi();
+          refreshProductsFrame(true);
+          refreshProductsLive(true);
+        };
+      }
+      if (ctlVendorsSelectAll) {
+        ctlVendorsSelectAll.onclick = () => {
+          if (!ctlVendorsMulti) return;
+          Array.from(ctlVendorsMulti.options).forEach((opt) => {
+            opt.selected = true;
+          });
+          persistRunVendorSelection(ctlVendorsAll, ctlVendorsMulti);
+          refreshProductsFrame(true);
+          refreshProductsLive(true);
+        };
+      }
+      if (ctlVendorsClear) {
+        ctlVendorsClear.onclick = () => {
+          if (!ctlVendorsMulti) return;
+          Array.from(ctlVendorsMulti.options).forEach((opt) => {
+            opt.selected = false;
+          });
+          persistRunVendorSelection(ctlVendorsAll, ctlVendorsMulti);
+          refreshProductsFrame(true);
+          refreshProductsLive(true);
+        };
+      }
+      if (ctlVendorsMulti) {
+        ctlVendorsMulti.onchange = () => {
+          persistRunVendorSelection(ctlVendorsAll, ctlVendorsMulti);
+          refreshProductsFrame(true);
+          refreshProductsLive(true);
+        };
+      }
+      restoreRunVendorSelection(ctlVendorsAll, ctlVendorsMulti);
+      persistRunVendorSelection(ctlVendorsAll, ctlVendorsMulti);
+      syncVendorsUi();
+
+      const ctlOut = document.getElementById("ctl-out");
+      if (ctlOut) ctlOut.value = "./out_catalogs";
+      const ctlIgnoreRobots = document.getElementById("ctl-ignore-robots");
+      if (ctlIgnoreRobots) ctlIgnoreRobots.checked = true;
+      const ctlForcePlaywright = document.getElementById("ctl-force-playwright");
+      if (ctlForcePlaywright) ctlForcePlaywright.checked = false;
+
+      const runNowBtn = document.getElementById("ctl-run-now");
+      if (runNowBtn) runNowBtn.onclick = () => handleRunNow();
+      const runPauseBtn = document.getElementById("ctl-run-pause");
+      if (runPauseBtn) runPauseBtn.onclick = () => handleRunPauseResume();
+      const runStopBtn = document.getElementById("ctl-run-stop");
+      if (runStopBtn) runStopBtn.onclick = () => handleRunStop();
+
+      const runLogToggle = document.getElementById("ctl-log-toggle");
+      if (runLogToggle) {
+        runLogToggle.onclick = () => {
+          setRunLogPanelOpen(!runLogVisible);
+        };
+      }
+
+      const runLogCopy = document.getElementById("ctl-log-copy");
+      if (runLogCopy) {
+        runLogCopy.onclick = async () => {
+          const logEl = document.getElementById("ctl-run-log");
+          const text = logEl ? String(logEl.textContent || "") : "";
+          if (!text) return;
+          try {
+            await navigator.clipboard.writeText(text);
+          } catch (_err) {
+            // Clipboard is optional; ignore if unavailable.
+          }
+        };
+      }
+
+      const vendorsEditorSelect = document.getElementById("vendors-editor-select");
+      const vendorsEditorNew = document.getElementById("vendors-editor-new");
+      const vendorsEditorUpsert = document.getElementById("vendors-editor-upsert");
+      const vendorsEditorDelete = document.getElementById("vendors-editor-delete");
+      const vendorsEditorSave = document.getElementById("vendors-editor-save");
+      const vendorsEditorReload = document.getElementById("vendors-editor-reload");
+
+      renderVendorEditorOptions(false);
+      setVendorEditorMeta();
+      if (vendorsEditorSelect) {
+        vendorsEditorSelect.onchange = () => {
+          const selectedName = currentVendorEditorName();
+          if (!selectedName) {
+            clearVendorEditorForm();
+            return;
+          }
+          const idx = findVendorDefinitionIndex(selectedName);
+          const row = idx >= 0 ? vendorDefinitions[idx] : null;
+          fillVendorEditorForm(row);
+        };
+      }
+      if (vendorsEditorNew) {
+        vendorsEditorNew.onclick = () => {
+          clearVendorEditorForm();
+          setStatusLine("vendors-editor-status", "New brand form is ready.", "ok");
+        };
+      }
+      if (vendorsEditorUpsert) {
+        vendorsEditorUpsert.onclick = () => {
+          addOrUpdateVendorLocal();
+        };
+      }
+      if (vendorsEditorDelete) {
+        vendorsEditorDelete.onclick = () => {
+          deleteVendorLocal();
+        };
+      }
+      if (vendorsEditorSave) {
+        vendorsEditorSave.onclick = () => {
+          saveVendorDefinitionsToApi();
+        };
+      }
+      if (vendorsEditorReload) {
+        vendorsEditorReload.onclick = () => {
+          loadVendorsFromApi(true);
+        };
+      }
+
+      setRunLogPanelOpen(false);
+      setRunLogText("No logs yet.");
+
+      const schFreq = document.getElementById("sch-frequency");
+      if (schFreq) {
+        schFreq.onchange = () => updateScheduleFields();
+        updateScheduleFields();
+      }
+
+      const schCreate = document.getElementById("sch-create");
+      if (schCreate) schCreate.onclick = () => handleScheduleCreate();
+
+      const schDelete = document.getElementById("sch-delete");
+      if (schDelete) schDelete.onclick = () => handleScheduleDelete();
+
+      setControlButtonsEnabled(false);
+      startApiHealthPolling();
+
+      setText("mode", summary.mode || "-");
+      setText("run-id", summary.run_id || "-");
+      setText("k-vendors", metrics.vendors_count || 0);
+      setText("k-pages", metrics.pages_crawled || 0);
+      setText("k-products", metrics.products_total || 0);
+      setText("k-duration", formatDurationValue(summary.duration_sec || 0));
+      renderProgressScale();
+      renderShortcuts();
+
+      const crawlRows = (summary.crawl_results || []).map(item => [
+        `<span class="chip">${esc(item.vendor)}</span>`,
+        esc(item.pages_crawled || 0),
+        esc(item.products_total || 0),
+        esc(item.downloads || 0),
+        esc(item.resumed ? "yes" : "no")
+      ]);
+      renderTable("crawl-table", ["Vendor", "Pages", "Products", "Downloads", "Resumed"], crawlRows);
+
+      const syncRows = (summary.sync_results || []).map(item => [
+        `<span class="chip">${esc(item.vendor)}</span>`,
+        esc(item.created || 0),
+        esc(item.updated || 0),
+        esc(item.skipped || 0),
+        `<span class="${(item.failed || 0) > 0 ? "err" : ""}">${esc(item.failed || 0)}</span>`
+      ]);
+      renderTable("sync-table", ["Vendor", "Created", "Updated", "Skipped", "Failed"], syncRows);
+
+      const errRows = (summary.errors || []).map(message => [`<span class="err">${esc(message)}</span>`]);
+      renderTable("errors-table", ["Error message"], errRows);
+
+      const historyRows = (history || []).map(run => [
+        esc(run.run_id || "-"),
+        esc(run.mode || "-"),
+        esc((run.vendors || []).length),
+        esc(run.duration_sec || 0),
+        esc((run.errors || []).length),
+        esc(run.finished_at_epoch || "-")
+      ]);
+      renderTable("history-table", ["Run ID", "Mode", "Vendors", "Duration", "Errors", "Finished epoch"], historyRows);
+
+      const vendorFilter = document.getElementById("product-vendor-filter");
+      if (vendorFilter) {
+        vendorFilter.onchange = () => renderProducts();
+      }
+      refreshProductVendorFilterOptions(false);
+
+      const queryInput = document.getElementById("product-search");
+      if (queryInput) {
+        queryInput.oninput = () => renderProducts();
+      }
+
+      const resetBtn = document.getElementById("product-reset");
+      if (resetBtn) {
+        resetBtn.onclick = () => {
+          if (vendorFilter) vendorFilter.value = "all";
+          if (queryInput) queryInput.value = "";
+          renderProducts();
+        };
+      }
+
+      renderProducts();
+    }
+
+    tryRedirectToManagedDashboard();
+    window.addEventListener("beforeunload", () => {
+      stopRunLogPolling();
+      stopRunStatePolling();
+      stopApiHealthPolling();
+      stopProductsFrameAutoRefresh();
+    });
+    render();
+  </script>
+</body>
+</html>
+

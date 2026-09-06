@@ -1,0 +1,186 @@
+import { useEffect, useState } from 'react';
+import type { ApiKeys, AutomationStatus, Company, CompanyIndex } from '../types';
+import { useI18n } from '../i18n';
+import { CompanyCrawlScheduler } from './CompanyCrawlScheduler';
+import * as api from '../api';
+
+interface CompanyOverviewProps {
+    company: Company;
+    role: string;
+    keys?: ApiKeys;
+    onToast?: (msg: string, type: 'info' | 'success' | 'error') => void;
+    onOpenIndexes?: () => void;
+    onOpenCrawl?: () => void;
+}
+
+function formatEpoch(epoch?: number | null, lang: string = 'he') {
+    if (!epoch) return lang === 'he' ? 'טרם נקבע' : 'Not scheduled';
+    return new Date(epoch * 1000).toLocaleString(lang === 'he' ? 'he-IL' : 'en-US', {
+        hour12: false,
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
+}
+
+function indexChipLabel(item: string | CompanyIndex): string {
+    if (typeof item === 'string') return item;
+    const coverage = item.catalog_coverage_pct;
+    const name = coverage != null ? `${item.name} ${Math.round(coverage)}%` : item.name;
+    return item.last_run_status ? `${name} · ${item.last_run_status}` : name;
+}
+
+export function CompanyOverview({ company, role, keys, onToast, onOpenIndexes, onOpenCrawl }: CompanyOverviewProps) {
+    const { t, lang, dir } = useI18n();
+    const [automation, setAutomation] = useState<AutomationStatus | null>(null);
+    const [crawling, setCrawling] = useState(false);
+    const emptyKeys: ApiKeys = keys || { apiKey: '', companyEndpointKey: '', superAdminKey: '', companyAdminKey: '' };
+
+    useEffect(() => {
+        let cancelled = false;
+        const load = () => {
+            api.loadCompanyAutomation(emptyKeys, company.company_id)
+                .then((data) => { if (!cancelled) setAutomation(data); })
+                .catch(() => undefined);
+        };
+        load();
+        const timer = window.setInterval(load, 20_000);
+        return () => {
+            cancelled = true;
+            window.clearInterval(timer);
+        };
+    }, [company.company_id, emptyKeys.apiKey, emptyKeys.superAdminKey, emptyKeys.companyAdminKey]);
+
+    const queuePos = automation?.queue.position;
+    const health = automation?.indexes;
+    const coveragePct = automation?.quality?.catalog_coverage_pct ?? 0;
+    const mcpReadyAt = automation?.mcp_ready_at;
+
+    async function handleCrawlNow() {
+        setCrawling(true);
+        try {
+            const res = await api.triggerCompanyCrawl(emptyKeys, company.company_id);
+            onToast?.(res.message, 'success');
+            const data = await api.loadCompanyAutomation(emptyKeys, company.company_id);
+            setAutomation(data);
+        } catch (err: unknown) {
+            const message = err instanceof Error ? err.message : (lang === 'he' ? 'הפעלת סחיבה נכשלה' : 'Crawl trigger failed');
+            onToast?.(message, 'error');
+        } finally {
+            setCrawling(false);
+        }
+    }
+
+    return (
+        <div style={{ direction: dir, padding: '10px 0' }}>
+            <div className="section-title">
+                {lang === 'he' ? `מרכז אוטומציה: ${company.name}` : `Automation: ${company.name}`}
+            </div>
+            <p style={{ color: 'var(--muted)', marginBottom: 16 }}>
+                {company.company_id} · {t.role}: {role}
+            </p>
+            <div className="inline" style={{ gap: 8, marginBottom: 16 }}>
+                {onOpenIndexes ? (
+                    <button className="btn" onClick={onOpenIndexes}>
+                        {lang === 'he' ? 'פתח אינדקסים' : 'Open indexes'}
+                    </button>
+                ) : null}
+                {onOpenCrawl ? (
+                    <button className="btn ghost" onClick={onOpenCrawl}>
+                        {lang === 'he' ? 'סחיבה חיה' : 'Live crawl'}
+                    </button>
+                ) : null}
+                <button className="btn" onClick={handleCrawlNow} disabled={crawling}>
+                    {crawling
+                        ? (lang === 'he' ? 'מפעיל סחיבה...' : 'Triggering...')
+                        : (lang === 'he' ? 'סחוב עכשיו' : 'Crawl now')}
+                </button>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 16 }}>
+                <div className="card" style={{ marginBottom: 0 }}>
+                    <div className="label">{lang === 'he' ? 'כיסוי קטלוג' : 'Catalog coverage'}</div>
+                    <div style={{ fontSize: 22, fontWeight: 800 }}>{Math.round(coveragePct)}%</div>
+                </div>
+                <div className="card" style={{ marginBottom: 0 }}>
+                    <div className="label">{lang === 'he' ? 'MCP מוכן' : 'MCP ready'}</div>
+                    <div style={{ fontWeight: 700 }}>
+                        {mcpReadyAt
+                            ? formatEpoch(mcpReadyAt, lang)
+                            : (lang === 'he' ? 'לא מוכן' : 'Not ready')}
+                    </div>
+                </div>
+                <div className="card" style={{ marginBottom: 0 }}>
+                    <div className="label">{t.queuePosition}</div>
+                    <div style={{ fontSize: 22, fontWeight: 800 }}>
+                        {queuePos === 0 ? (lang === 'he' ? 'רץ עכשיו' : 'Running') : queuePos == null ? (lang === 'he' ? 'לא בתור' : 'Idle') : `#${queuePos}`}
+                    </div>
+                </div>
+                <div className="card" style={{ marginBottom: 0 }}>
+                    <div className="label">{t.nextRunLabel}</div>
+                    <div style={{ fontWeight: 700 }}>{formatEpoch(automation?.schedule?.next_run_at, lang)}</div>
+                </div>
+                <div className="card" style={{ marginBottom: 0 }}>
+                    <div className="label">{t.lastRunLabel}</div>
+                    <div style={{ fontWeight: 700 }}>{automation?.schedule?.last_run_status || 'idle'}</div>
+                    <div style={{ fontSize: 12, color: 'var(--muted)' }}>{formatEpoch(automation?.schedule?.last_run_at, lang)}</div>
+                </div>
+                <div className="card" style={{ marginBottom: 0 }}>
+                    <div className="label">{t.indexesHealth}</div>
+                    <div style={{ fontWeight: 700 }}>
+                        {health ? `${health.enabled}/${health.total}` : (company.vendors || []).length} {lang === 'he' ? 'פעילים' : 'enabled'}
+                    </div>
+                    {health && health.failed > 0 && (
+                        <div style={{ color: 'var(--bad)', fontSize: 12 }}>{health.failed} {lang === 'he' ? 'נכשלו' : 'failed'}</div>
+                    )}
+                </div>
+            </div>
+
+            <CompanyCrawlScheduler
+                companyId={company.company_id}
+                companyName={company.name}
+                keys={emptyKeys}
+                onToast={onToast || (() => undefined)}
+            />
+
+            <div className="card">
+                <div className="label">{lang === 'he' ? 'אינדקסים' : 'Indexes'}</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                    {(health?.indexes || company.vendors || []).map((item) => {
+                        const name = typeof item === 'string' ? item : item.name;
+                        const enabled = typeof item === 'string' ? true : item.enabled !== false;
+                        return (
+                            <span key={name} className="chip" style={{ opacity: enabled ? 1 : 0.5 }}>
+                                {indexChipLabel(item)}
+                            </span>
+                        );
+                    })}
+                </div>
+                {onOpenIndexes ? (
+                    <button className="btn ghost btn-xs" style={{ marginTop: 10 }} onClick={onOpenIndexes}>
+                        {lang === 'he' ? 'ניהול אינדקסים' : 'Manage indexes'}
+                    </button>
+                ) : null}
+            </div>
+
+            {(automation?.recent_jobs || []).length > 0 && (
+                <div className="card">
+                    <div className="label">{lang === 'he' ? 'יומן אוטומציה' : 'Automation log'}</div>
+                    <ul style={{ margin: '8px 0 0', paddingInlineStart: 18, color: 'var(--ink)', fontSize: 13 }}>
+                        {(automation?.recent_jobs || []).slice(0, 8).map((job, idx) => {
+                            const event = String(job.event || job.status || 'event');
+                            const when = typeof job.ts === 'number' ? formatEpoch(job.ts, lang) : '';
+                            return (
+                                <li key={`${event}-${idx}`}>
+                                    <strong>{event}</strong>
+                                    {when ? ` · ${when}` : ''}
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </div>
+            )}
+        </div>
+    );
+}

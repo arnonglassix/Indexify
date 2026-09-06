@@ -1,0 +1,831 @@
+"""Hybrid Search & PGVector Service for HOLYCOW INDEX (Dense Vector + Full-Text RRF).
+
+High-Performance Edition with In-Memory Vector Matrix & Inverted Index Cache.
+"""
+
+from collections import defaultdict
+from functools import lru_cache
+import hashlib
+import json
+import logging
+import math
+import os
+from pathlib import Path
+import re
+import time
+from typing import Any, Dict, List, Optional, Set, Tuple
+
+try:
+    import numpy as np
+    HAS_NUMPY = True
+except ImportError:
+    np = None
+    HAS_NUMPY = False
+
+import psycopg
+from psycopg.rows import dict_row
+
+from ..core.config import settings
+from ..core.database import db_manager
+from ..schemas.search import ProductItem, SearchRequest, SearchResponse
+from .embedding_service import embedding_service
+from .domain_reasoner import domain_reasoner
+from .catalog_quality import filter_ingestible, is_ingestible_product
+from .catalog_storage import catalog_files
+from pipeline.crawler.parse import _is_plausible_catalog_number
+
+logger = logging.getLogger("holycow.search_service")
+
+STOPWORDS = {
+    "a", "an", "and", "or", "the", "for", "with", "from", "all", "of", "to", "in", "on", "by", "at",
+    "של", "עם", "או", "את", "על", "זה", "אל", "כל", "הוא", "היא", "הם", "הן"
+}
+
+
+def _catalog_number(row: Dict[str, Any]) -> str:
+    for key in ("catalog_number", "sku", "mpn"):
+        val = str(row.get(key) or "").strip()
+        if _is_plausible_catalog_number(val):
+            return val
+    return ""
+
+
+def _pg_price(value: Any) -> Optional[float]:
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    text = str(value).strip().replace(",", "").replace("₪", "").replace("$", "").replace("€", "").strip()
+    if not text:
+        return None
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def _pg_doc_id(row: Dict[str, Any]) -> str:
+    raw = str(row.get("doc_id") or row.get("url") or row.get("sku") or "").strip()
+    if not raw:
+        return ""
+    cid = str(row.get("company_id") or "").strip().lower()
+    if cid:
+        return f"{cid}:{hashlib.sha256(raw.encode('utf-8')).hexdigest()}"
+    if len(raw) <= 512:
+        return raw
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _clip(value: Any, limit: int) -> str:
+    return str(value or "")[:limit]
+
+
+def _to_product_item(
+    row: Dict[str, Any],
+    score: float,
+    matched: Optional[List[str]] = None,
+    snippet: Optional[str] = None,
+) -> ProductItem:
+    cat = _catalog_number(row)
+    sku = str(row.get("sku") or "").strip()
+    desc = str(row.get("product_description") or row.get("description") or "")
+    raw_specs = row.get("specs") or row.get("specifications_text") or {}
+    specs_dict = raw_specs if isinstance(raw_specs, dict) else ({"details": str(raw_specs)} if raw_specs else {})
+    return ProductItem(
+        doc_id=str(row.get("doc_id") or row.get("url") or ""),
+        product_name=str(row.get("product_name") or row.get("title") or "Unnamed Product"),
+        vendor=str(row.get("vendor") or "unknown"),
+        catalog_number=cat or None,
+        sku=sku or cat or None,
+        mpn=str(row.get("mpn") or "") or None,
+        gtin=str(row.get("gtin") or "") or None,
+        url=str(row.get("url") or "") or None,
+        image_url=str(row.get("image_url") or (row.get("image_urls") or [""])[0] or "") or None,
+        description=desc or None,
+        snippet=snippet if snippet is not None else (desc[:240] if desc else None),
+        specs=specs_dict,
+        category=str(row.get("category") or "") or None,
+        score=score,
+        matched_fields=matched,
+    )
+
+
+def _infer_company_id(products_file: Path, root: Path) -> str:
+    try:
+        rel = products_file.resolve().relative_to(Path(root).resolve())
+        parts = rel.parts
+        if "companies" in parts:
+            index = parts.index("companies")
+            if len(parts) > index + 2:
+                return str(parts[index + 1]).strip().lower()
+    except Exception:
+        pass
+    return ""
+
+
+def _norm(val: Any) -> str:
+    if isinstance(val, list):
+        return " ".join(_norm(x) for x in val if x)
+    if isinstance(val, dict):
+        return " ".join(f"{k}:{v}" for k, v in val.items() if v)
+    return str(val or "").strip()
+
+
+def _tokenize(text: str) -> List[str]:
+    tokens = re.findall(r"[\w\d]+", str(text or "").lower())
+    return [t for t in tokens if len(t) > 1 and t not in STOPWORDS]
+
+
+def _dot_product(vec_a: List[float], vec_b: List[float]) -> float:
+    return sum(a * b for a, b in zip(vec_a, vec_b))
+
+
+class InMemoryCatalogIndex:
+    """Ultra-fast in-memory vector matrix and inverted index for sub-millisecond local search."""
+
+    def __init__(self) -> None:
+        self.products: List[Dict[str, Any]] = []
+        self.doc_ids: List[str] = []
+        self.embeddings: Any = None
+        self.raw_embeddings: List[List[float]] = []
+        self.inverted_index: Dict[str, Set[int]] = defaultdict(set)
+        self.vendor_index: Dict[str, Set[int]] = defaultdict(set)
+        self.company_index: Dict[str, Set[int]] = defaultdict(set)
+        self.last_loaded_time: float = 0.0
+        self.total_products: int = 0
+
+    def clear(self) -> None:
+        self.products.clear()
+        self.doc_ids.clear()
+        self.embeddings = None
+        self.raw_embeddings.clear()
+        self.inverted_index.clear()
+        self.vendor_index.clear()
+        self.company_index.clear()
+        self.total_products = 0
+
+    def build_from_root(self, out_root: Optional[str] = None) -> int:
+        root = Path(out_root or str(settings.OUT_ROOT))
+        if not root.exists():
+            return 0
+
+        self.clear()
+        discovered_files = list(catalog_files(root))
+
+        all_rows = []
+        all_vecs = []
+
+        for p_file in discovered_files:
+            vendor_dir = p_file.parent.name
+            if vendor_dir.startswith("_"):
+                continue
+            inferred_company = _infer_company_id(p_file, root)
+
+            try:
+                with open(p_file, "r", encoding="utf-8", errors="replace") as f:
+                    for line in f:
+                        line = line.strip()
+                        if not line:
+                            continue
+                        try:
+                            row = json.loads(line)
+                            row["vendor"] = str(row.get("vendor") or row.get("brand") or vendor_dir or "unknown").strip()
+                            row["company_id"] = str(inferred_company or row.get("company_id") or "").strip().lower()
+                            if not is_ingestible_product(row):
+                                continue
+                            all_rows.append(row)
+                        except Exception:
+                            continue
+            except Exception as exc:
+                logger.warning("Error reading catalog file %s: %s", p_file, exc)
+
+        if not all_rows:
+            return 0
+
+        for idx, row in enumerate(all_rows):
+            doc_id = str(row.get("doc_id") or row.get("url") or f"doc_{idx}")
+            vendor = str(row.get("vendor") or "unknown").lower()
+            name = str(row.get("product_name") or row.get("title") or "")
+            sku = str(row.get("sku") or "").strip()
+            catalog_number = _catalog_number(row)
+            if catalog_number and not str(row.get("catalog_number") or "").strip():
+                row["catalog_number"] = catalog_number
+            identity = sku or catalog_number
+            desc = str(row.get("product_description") or row.get("description") or "")
+            specs = _norm(row.get("specs") or row.get("specifications_text") or {})
+
+            # Embedding
+            emb = row.get("embedding")
+            if not emb or len(emb) != 384:
+                full_text = f"{vendor} {name} {identity} {desc[:300]} {specs[:200]}"
+                emb = embedding_service.embed_text(full_text)
+                row["embedding"] = emb
+
+            all_vecs.append(emb)
+            self.products.append(row)
+            self.doc_ids.append(doc_id)
+            self.vendor_index[vendor].add(idx)
+            company_id = str(row.get("company_id") or "").strip().lower()
+            if company_id:
+                self.company_index[company_id].add(idx)
+
+            # Inverted index tokens
+            tokens = _tokenize(f"{name} {identity} {desc} {specs} {vendor}")
+            for tok in tokens:
+                self.inverted_index[tok].add(idx)
+            if identity:
+                for clean_sku in re.findall(r"[\w\d]+", identity.lower()):
+                    self.inverted_index[clean_sku].add(idx)
+
+        self.raw_embeddings = all_vecs
+        if all_vecs and HAS_NUMPY:
+            self.embeddings = np.array(all_vecs, dtype=np.float32)
+            norms = np.linalg.norm(self.embeddings, axis=1, keepdims=True)
+            norms[norms == 0] = 1e-9
+            self.embeddings = self.embeddings / norms
+
+        self.total_products = len(self.products)
+        self.last_loaded_time = time.time()
+        logger.info("InMemoryCatalogIndex built with %d products in %.3fs", self.total_products, time.time() - self.last_loaded_time)
+        return self.total_products
+
+    def search(
+        self,
+        query: str,
+        vendors: Optional[List[str]] = None,
+        company_id: Optional[str] = None,
+        limit: int = 10,
+        include_related: bool = True,
+        related_k: int = 5,
+    ) -> Tuple[List[Tuple[Dict[str, Any], float, List[str]]], List[Dict[str, Any]]]:
+        """Sub-millisecond vectorized vector search + fast inverted index RRF."""
+        if self.total_products == 0:
+            return [], []
+
+        target_indices: Optional[Set[int]] = None
+        cid = str(company_id or "").strip().lower()
+        if cid:
+            target_indices = set(self.company_index.get(cid, set()))
+            if not target_indices:
+                return [], []
+        if vendors:
+            vendor_indices: Set[int] = set()
+            for v in vendors:
+                vendor_indices.update(self.vendor_index.get(v.lower(), set()))
+            target_indices = vendor_indices if target_indices is None else (target_indices & vendor_indices)
+            if not target_indices:
+                return [], []
+
+        q = query.strip()
+        if not q:
+            # Return recent items
+            slice_indices = list(target_indices or range(self.total_products))[:limit]
+            results = [(self.products[i], 100.0, ["Catalog Item"]) for i in slice_indices]
+            return results, []
+
+        # Multi-Domain Intent & Symptom Reasoning
+        reasoning = domain_reasoner.reason_query(q)
+        expanded_terms = reasoning.expanded_keywords or []
+        detected_entities = reasoning.detected_entities or []
+
+        q_tokens = _tokenize(q)
+        for term in expanded_terms:
+            for tok in _tokenize(term):
+                if tok not in q_tokens:
+                    q_tokens.append(tok)
+
+        # Build compound semantic query with domain expansion
+        full_semantic_text = f"{q} {' '.join(detected_entities)} {' '.join(expanded_terms[:4])}".strip()
+        q_vec_list = embedding_service.embed_text(full_semantic_text)
+
+        # 1. Vector Cosine Similarities
+        if HAS_NUMPY and self.embeddings is not None:
+            q_vec = np.array(q_vec_list, dtype=np.float32)
+            q_norm = np.linalg.norm(q_vec)
+            if q_norm > 0:
+                q_vec = q_vec / q_norm
+            sims = np.dot(self.embeddings, q_vec)
+        else:
+            sims = [_dot_product(emb, q_vec_list) for emb in self.raw_embeddings]
+
+        # 2. Text Keyword Matching
+        text_scores = [0.0] * self.total_products
+        matched_tokens_by_idx: Dict[int, List[str]] = defaultdict(list)
+
+        # Direct Query tokens (weight: 2.0)
+        direct_tokens = _tokenize(q)
+        for tok in direct_tokens:
+            posting = self.inverted_index.get(tok, set())
+            for idx in posting:
+                text_scores[idx] += 2.0
+                matched_tokens_by_idx[idx].append(tok)
+
+        # Domain expanded entities (weight: 1.5)
+        for ent in detected_entities:
+            for tok in _tokenize(ent):
+                posting = self.inverted_index.get(tok, set())
+                for idx in posting:
+                    text_scores[idx] += 1.5
+                    matched_tokens_by_idx[idx].append(f"Domain Match ({ent})")
+
+        # General expanded tokens (weight: 0.8)
+        for tok in q_tokens:
+            if tok not in direct_tokens:
+                posting = self.inverted_index.get(tok, set())
+                for idx in posting:
+                    text_scores[idx] += 0.8
+                    matched_tokens_by_idx[idx].append(tok)
+
+        # Exact / Substring SKU check
+        sku_clean = re.sub(r"[^\w\d]", "", q.lower())
+        if len(sku_clean) >= 3:
+            for idx, p in enumerate(self.products):
+                p_sku = re.sub(r"[^\w\d]", "", str(p.get("sku") or p.get("catalog_number") or p.get("mpn") or "").lower())
+                if p_sku and sku_clean in p_sku:
+                    text_scores[idx] += 6.0
+                    matched_tokens_by_idx[idx].append("Exact SKU Match")
+
+        # 3. Hybrid Scoring (60% Vector, 40% Text)
+        valid_indices = target_indices if target_indices is not None else range(self.total_products)
+        scored_items: List[Tuple[int, float]] = []
+
+        for idx in valid_indices:
+            v_sim = max(0.0, float(sims[idx]))
+            t_score = float(text_scores[idx])
+
+            combined_score = (v_sim * 0.65 + min(t_score, 4.0) / 4.0 * 0.35) * 100.0
+            # Same-company rows can still rank on weak cosine. Require a lexical hit
+            # or a clearly strong vector match so "Globex" does not surface Acme SKUs.
+            if t_score <= 0 and v_sim < 0.38:
+                continue
+            if combined_score > 0.5 or t_score > 0:
+                scored_items.append((idx, combined_score))
+
+        # Sort descending
+        scored_items.sort(key=lambda x: x[1], reverse=True)
+        top_items = scored_items[:limit]
+
+        final_results = []
+        for idx, score in top_items:
+            prod = self.products[idx]
+            match_labels = []
+            sim_pct = int(float(sims[idx]) * 100)
+            if sim_pct > 30:
+                match_labels.append(f"Vector Similarity ({sim_pct}%)")
+            if matched_tokens_by_idx[idx]:
+                match_labels.append(f"Matched: {', '.join(set(matched_tokens_by_idx[idx]))}")
+            final_results.append((prod, round(score, 2), match_labels))
+
+        # Related items
+        related = []
+        if include_related and final_results:
+            top_vendor = str(final_results[0][0].get("vendor") or "").lower()
+            top_doc_id = str(final_results[0][0].get("doc_id") or "")
+            top_company = str(final_results[0][0].get("company_id") or "").lower()
+            count = 0
+            for idx in self.vendor_index.get(top_vendor, set()):
+                p = self.products[idx]
+                if str(p.get("doc_id") or "") == top_doc_id:
+                    continue
+                if top_company and str(p.get("company_id") or "").lower() != top_company:
+                    continue
+                related.append(p)
+                count += 1
+                if count >= related_k:
+                    break
+
+        return final_results, related
+
+
+class SearchService:
+    def __init__(self) -> None:
+        self.local_index = InMemoryCatalogIndex()
+        self._ensure_index_loaded()
+
+    def _ensure_index_loaded(self) -> None:
+        if self.local_index.total_products == 0:
+            self.local_index.build_from_root()
+
+    def reload_index(self) -> int:
+        replacement = InMemoryCatalogIndex()
+        count = replacement.build_from_root()
+        self.local_index = replacement
+        return count
+
+    def _generate_snippet(self, description: str, query: str, max_len: int = 240) -> str:
+        body = re.sub(r"\s+", " ", str(description or "")).strip()
+        if not body:
+            return ""
+        if len(body) <= max_len:
+            return body
+
+        q = query.lower().strip()
+        if not q:
+            return body[:max_len - 3] + "..."
+
+        idx = body.lower().find(q)
+        if idx < 0:
+            tokens = _tokenize(q)
+            for t in tokens:
+                idx = body.lower().find(t)
+                if idx >= 0:
+                    break
+
+        if idx < 0:
+            return body[:max_len - 3] + "..."
+
+        half = max_len // 2
+        start = max(0, idx - half)
+        end = min(len(body), start + max_len)
+        snippet = body[start:end]
+        if start > 0:
+            snippet = "..." + snippet
+        if end < len(body):
+            snippet = snippet + "..."
+        return snippet
+
+    def ingest_from_out(self, out_root: Optional[str] = None, company_id: Optional[str] = None, *, refresh_local: bool = True) -> Dict[str, Any]:
+        root = out_root or str(settings.OUT_ROOT)
+        if not os.path.exists(root):
+            return {"ok": False, "ingested": 0, "error": f"Path not found: {root}"}
+
+        all_rows = []
+        errors = []
+        cid = str(company_id or "").strip().lower()
+        root_path = Path(root)
+
+        discovered_files = list(catalog_files(root_path, cid or None))
+
+        for products_file_path in discovered_files:
+            vendor_dir = products_file_path.parent.name
+            if vendor_dir.startswith("_"):
+                continue
+
+            batch_rows = []
+            try:
+                with open(products_file_path, "r", encoding="utf-8") as f:
+                    for line_number, line in enumerate(f, 1):
+                        line = line.strip()
+                        if not line:
+                            continue
+                        try:
+                            row = json.loads(line)
+                            if not isinstance(row, dict):
+                                raise ValueError("Product must be an object")
+                            row["vendor"] = str(row.get("vendor") or vendor_dir)
+                            batch_rows.append(row)
+                        except (ValueError, TypeError) as exc:
+                            errors.append(f"{vendor_dir}/products.jsonl:{line_number}: {exc}")
+
+                inferred = cid or _infer_company_id(products_file_path, root_path)
+                batch_rows = filter_ingestible(batch_rows, company_id=inferred)
+                all_rows.extend(batch_rows)
+            except Exception as exc:
+                logger.error("Failed to ingest %s: %s (catalog files left in place)", products_file_path, exc)
+                errors.append(f"{vendor_dir}: {exc}")
+
+        if cid:
+            all_rows = filter_ingestible(all_rows, company_id=cid)
+        result = {"ok": False, "ingested": 0, "candidate_products": len(all_rows),
+                  "vendors": sorted({str(row.get("vendor") or "unknown") for row in all_rows}),
+                  "in_memory_index_size": self.local_index.total_products, "pgvector_active": False}
+        if errors:
+            return {**result, "error": "; ".join(errors[:5]), "errors": errors, "rejected": len(errors)}
+        if not all_rows:
+            return {**result, "error": "No valid products to ingest"}
+        is_pg_ready = db_manager.is_connected() or db_manager.connect()
+        if not is_pg_ready:
+            return {**result, "error": "PostgreSQL is unavailable; previous searchable catalog was preserved"}
+        try:
+            count = self.ingest_products(all_rows, is_pg_ready=True, replace_company=cid or None)
+        except Exception as exc:
+            logger.error("Catalog transaction failed: %s", exc)
+            return {**result, "pgvector_active": True, "error": str(exc)}
+        if count != len(all_rows):
+            return {**result, "pgvector_active": True, "ingested": count, "error": "Incomplete catalog ingestion"}
+        result.update(ok=True, ingested=count, pgvector_active=True)
+        if refresh_local:
+            try:
+                replacement = InMemoryCatalogIndex()
+                replacement.build_from_root(root)
+                self.local_index = replacement
+                result["in_memory_index_size"] = replacement.total_products
+            except Exception as exc:
+                logger.error("In-memory index rebuild failed: %s", exc)
+                result["warning"] = f"Local index refresh failed: {exc}"
+        return result
+
+    def ingest_products(self, rows: List[Dict[str, Any]], is_pg_ready: bool = False, *, replace_company: Optional[str] = None) -> int:
+        if not rows:
+            return 0
+
+        if not is_pg_ready:
+            return 0
+        if is_pg_ready:
+            try:
+                with db_manager.get_connection() as conn:
+                    conn.autocommit = False
+                    with conn.cursor() as cur:
+                        if replace_company:
+                            if any(str(row.get("company_id") or "").lower() != replace_company for row in rows):
+                                raise ValueError("Cross-company rows cannot be ingested")
+                            cur.execute("DELETE FROM products WHERE company_id = %s", (replace_company,))
+                        insert_sql = """
+                        INSERT INTO products (
+                            doc_id, company_id, vendor, product_name, sku, mpn, gtin,
+                            catalog_number, price, price_currency, availability,
+                            url, image_url, description, specs, category,
+                            pdf_urls, embedding, raw_data, updated_at
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                        ON CONFLICT (doc_id) DO UPDATE SET
+                            company_id = EXCLUDED.company_id,
+                            product_name = EXCLUDED.product_name,
+                            sku = EXCLUDED.sku,
+                            mpn = EXCLUDED.mpn,
+                            catalog_number = EXCLUDED.catalog_number,
+                            price = EXCLUDED.price,
+                            price_currency = EXCLUDED.price_currency,
+                            availability = EXCLUDED.availability,
+                            url = EXCLUDED.url,
+                            image_url = EXCLUDED.image_url,
+                            description = EXCLUDED.description,
+                            specs = EXCLUDED.specs,
+                            category = EXCLUDED.category,
+                            pdf_urls = EXCLUDED.pdf_urls,
+                            embedding = EXCLUDED.embedding,
+                            raw_data = EXCLUDED.raw_data,
+                            updated_at = NOW();
+                        """
+                        for row in rows:
+                            try:
+                                doc_id = _pg_doc_id(row)
+                                if not doc_id:
+                                    raise ValueError("Product has no persistent source identity")
+
+                                vendor = _clip(row.get("vendor") or "unknown", 100)
+                                row_company = _clip(str(row.get("company_id") or "").strip().lower(), 100)
+                                name = str(row.get("product_name") or row.get("title") or "")
+                                sku = _clip(row.get("sku") or "", 100)
+                                mpn = _clip(row.get("mpn") or "", 100)
+                                gtin = _clip(row.get("gtin") or "", 32)
+                                cat_num = _clip(_catalog_number(row), 120)
+                                price = _pg_price(row.get("price"))
+                                curr = _clip(row.get("price_currency") or "ILS", 12)
+                                avail = _clip(row.get("availability") or "In Stock", 120)
+                                url = str(row.get("url") or "")
+                                img = str(row.get("image_url") or (row.get("image_urls") or [""])[0] or "")
+                                desc = str(row.get("product_description") or row.get("description") or "")
+                                specs = row.get("specs") or row.get("specifications_text") or {}
+                                if isinstance(specs, str):
+                                    specs = {"details": specs}
+                                cat = _clip(row.get("category") or "", 255)
+
+                                emb = row.get("embedding")
+                                if not emb or len(emb) != 384:
+                                    full_text = f"{vendor} {name} {sku} {desc[:300]} {_norm(specs)[:200]}"
+                                    emb = embedding_service.embed_text(full_text)
+
+                                cur.execute(
+                                    insert_sql,
+                                    (
+                                        doc_id, row_company, vendor, name, sku, mpn, gtin,
+                                        cat_num, price, curr, avail,
+                                        url, img, desc, json.dumps(specs), cat,
+                                        row.get("pdf_urls") or [],
+                                        emb,
+                                        json.dumps(row, default=str),
+                                    )
+                                )
+                            except Exception as row_exc:
+                                raise ValueError(f"Product ingestion failed for {_pg_doc_id(row)[:80]}: {row_exc}") from row_exc
+            except Exception as exc:
+                logger.error("PGVector batch insert error: %s", exc)
+                raise
+
+        return len(rows)
+
+    def search(self, req: SearchRequest, allowed_vendors: Optional[List[str]] = None) -> SearchResponse:
+        q = (req.query or req.q or "").strip()
+        limit = max(1, min(req.limit, 100))
+        company_id = str(req.company_id or "").strip().lower()
+        brand_vendors = list(req.vendors or [])
+        if req.brand_hint and not brand_vendors:
+            brand_vendors = [str(req.brand_hint)]
+        if company_id:
+            target_vendors = brand_vendors
+        else:
+            target_vendors = brand_vendors or list(allowed_vendors or [])
+
+        is_pg_ready = db_manager.is_connected() or db_manager.connect()
+
+        if is_pg_ready and q:
+            return self._pgvector_hybrid_search(q, target_vendors, limit, req.include_related, req.related_k, company_id=company_id)
+        elif is_pg_ready and not q:
+            return self._pgvector_recent_products(target_vendors, limit, company_id=company_id)
+        else:
+            return self._fast_inmemory_search(q, target_vendors, limit, req.include_related, req.related_k, company_id=company_id)
+
+    def _pgvector_hybrid_search(
+        self,
+        query: str,
+        vendors: List[str],
+        limit: int,
+        include_related: bool,
+        related_k: int,
+        company_id: str = "",
+    ) -> SearchResponse:
+        query_embedding = embedding_service.embed_text(query)
+        vendor_filter = vendors if vendors else None
+        company_filter = company_id or ""
+
+        sql = """
+        WITH semantic_search AS (
+            SELECT id, doc_id, product_name, vendor, sku, mpn, catalog_number, url, image_url, description, specs, category,
+                   1 - (embedding <=> %s::vector) AS vector_similarity,
+                   ROW_NUMBER() OVER (ORDER BY embedding <=> %s::vector) AS rank_semantic
+            FROM products
+            WHERE (%s::text[] IS NULL OR vendor = ANY(%s::text[]))
+              AND (%s = '' OR company_id = %s)
+            LIMIT 60
+        ),
+        text_search AS (
+            SELECT id, doc_id, product_name, vendor, sku, mpn, catalog_number, url, image_url, description, specs, category,
+                   ts_rank_cd(tsv_content, plainto_tsquery('english', %s)) AS text_rank,
+                   ROW_NUMBER() OVER (ORDER BY ts_rank_cd(tsv_content, plainto_tsquery('english', %s)) DESC) AS rank_text
+            FROM products
+            WHERE tsv_content @@ plainto_tsquery('english', %s)
+              AND (%s::text[] IS NULL OR vendor = ANY(%s::text[]))
+              AND (%s = '' OR company_id = %s)
+            LIMIT 60
+        )
+        SELECT 
+            coalesce(s.id, t.id) AS id,
+            coalesce(s.doc_id, t.doc_id) AS doc_id,
+            coalesce(s.product_name, t.product_name) AS product_name,
+            coalesce(s.vendor, t.vendor) AS vendor,
+            coalesce(s.sku, t.sku) AS sku,
+            coalesce(s.mpn, t.mpn) AS mpn,
+            coalesce(s.catalog_number, t.catalog_number) AS catalog_number,
+            coalesce(s.url, t.url) AS url,
+            coalesce(s.image_url, t.image_url) AS image_url,
+            coalesce(s.description, t.description) AS description,
+            coalesce(s.specs, t.specs) AS specs,
+            coalesce(s.category, t.category) AS category,
+            coalesce(s.vector_similarity, 0.0) AS vector_similarity,
+            coalesce(t.text_rank, 0.0) AS text_rank,
+            (coalesce(1.0 / (60 + s.rank_semantic), 0.0) + coalesce(1.0 / (60 + t.rank_text), 0.0)) AS rrf_score
+        FROM semantic_search s
+        FULL OUTER JOIN text_search t ON s.id = t.id
+        ORDER BY rrf_score DESC
+        LIMIT %s;
+        """
+
+        results: List[ProductItem] = []
+        try:
+            with db_manager.get_connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        sql,
+                        (
+                            query_embedding, query_embedding, vendor_filter, vendor_filter, company_filter, company_filter,
+                            query, query, query, vendor_filter, vendor_filter, company_filter, company_filter,
+                            limit,
+                        )
+                    )
+                    rows = cur.fetchall()
+                    for r in rows:
+                        sim = float(r.get("vector_similarity") or 0.0)
+                        txt = float(r.get("text_rank") or 0.0)
+                        rrf = float(r.get("rrf_score") or 0.0)
+                        if txt <= 0 and sim < 0.38:
+                            continue
+                        score = round((sim * 0.6 + txt * 0.4) * 100, 2)
+                        if score == 0:
+                            score = round(rrf * 500, 2)
+
+                        matched = []
+                        if sim > 0.4:
+                            matched.append(f"PGVector Semantic ({int(sim*100)}%)")
+                        if txt > 0.01:
+                            matched.append("Full-Text GIN Match")
+
+                        results.append(_to_product_item(
+                            r,
+                            score,
+                            matched,
+                            snippet=self._generate_snippet(r.get("description") or "", query),
+                        ))
+        except Exception as exc:
+            logger.warning("PGVector Hybrid Search execution failed, using fast in-memory fallback: %s", exc)
+            return self._fast_inmemory_search(query, vendors, limit, include_related, related_k, company_id=company_id)
+
+        related: List[ProductItem] = []
+        if include_related and results:
+            first_vendor = results[0].vendor
+            try:
+                with db_manager.get_connection() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            "SELECT * FROM products WHERE vendor = %s AND doc_id != %s AND (%s = '' OR company_id = %s) LIMIT %s;",
+                            (first_vendor, results[0].doc_id, company_id or "", company_id or "", related_k)
+                        )
+                        for r in cur.fetchall():
+                            related.append(_to_product_item(
+                                r,
+                                30.0,
+                                ["Vendor Related"],
+                                snippet=self._generate_snippet(r.get("description") or "", query),
+                            ))
+            except Exception:
+                pass
+
+        return SearchResponse(
+            ok=True,
+            count=len(results),
+            total=len(results),
+            results=results,
+            related=related,
+            vendors_searched=vendors,
+            query=query,
+        )
+
+    def _pgvector_recent_products(self, vendors: List[str], limit: int, company_id: str = "") -> SearchResponse:
+        results: List[ProductItem] = []
+        vendor_filter = vendors if vendors else None
+        company_filter = company_id or ""
+        try:
+            with db_manager.get_connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT * FROM products WHERE (%s::text[] IS NULL OR vendor = ANY(%s::text[])) AND (%s = '' OR company_id = %s) ORDER BY updated_at DESC LIMIT %s;",
+                        (vendor_filter, vendor_filter, company_filter, company_filter, limit)
+                    )
+                    for r in cur.fetchall():
+                        results.append(_to_product_item(
+                            r,
+                            100.0,
+                            ["Recent Catalog Items"],
+                            snippet=self._generate_snippet(r.get("description") or "", ""),
+                        ))
+        except Exception as exc:
+            logger.warning("Failed to fetch recent products from PG: %s", exc)
+            return self._fast_inmemory_search("", vendors, limit, False, 0, company_id=company_id)
+
+        return SearchResponse(ok=True, count=len(results), total=len(results), results=results, query="")
+
+    def _fast_inmemory_search(
+        self,
+        query: str,
+        vendors: List[str],
+        limit: int,
+        include_related: bool,
+        related_k: int,
+        company_id: str = "",
+    ) -> SearchResponse:
+        """High-performance vectorized memory search with inverted index."""
+        self._ensure_index_loaded()
+
+        raw_results, raw_related = self.local_index.search(
+            query=query,
+            vendors=vendors,
+            company_id=company_id or None,
+            limit=limit,
+            include_related=include_related,
+            related_k=related_k,
+        )
+
+        results: List[ProductItem] = []
+        for r, score, matched in raw_results:
+            results.append(
+                _to_product_item(
+                    r,
+                    score,
+                    matched,
+                    snippet=self._generate_snippet(r.get("product_description") or r.get("description") or "", query),
+                )
+            )
+
+        related: List[ProductItem] = []
+        if include_related:
+            for r in raw_related:
+                related.append(
+                    _to_product_item(
+                        r,
+                        30.0,
+                        ["Vendor Related"],
+                        snippet=self._generate_snippet(r.get("product_description") or r.get("description") or "", query),
+                    )
+                )
+
+        return SearchResponse(
+            ok=True,
+            count=len(results),
+            total=len(results),
+            results=results,
+            related=related,
+            vendors_searched=vendors,
+            query=query,
+        )
+
+
+search_service = SearchService()

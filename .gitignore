@@ -1,0 +1,33 @@
+﻿# Python cache
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Test/cache artifacts
+.pytest_cache/
+.coverage
+*.log
+
+# Runtime output
+out_*/
+out_catalogs/
+state/
+runtime_backups/
+artifacts/
+
+# JavaScript/Frontend build artifacts
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+
+# Local envs
+.env
+.venv/
+venv/
+
+# OS/editor
+.DS_Store
+Thumbs.db

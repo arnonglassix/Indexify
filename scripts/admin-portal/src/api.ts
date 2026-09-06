@@ -1,0 +1,722 @@
+import type {
+    ApiKeys,
+    CompaniesResponse,
+    Company,
+    CompanySecurityConfig,
+    SearchResponse,
+    SecurityConfig,
+    WorkspaceResponse,
+    AiModelOption,
+    CompanyAiConfig,
+    CompanyAiConfigSavePayload,
+    AiTestConnectionResponse,
+    AiProvider,
+} from './types';
+
+function buildHeaders(keys: ApiKeys, companyId?: string): Record<string, string> {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (keys.apiKey) headers['x-api-key'] = keys.apiKey;
+    if (keys.companyEndpointKey) headers['x-company-api-key'] = keys.companyEndpointKey;
+    if (keys.superAdminKey) headers['x-super-admin-key'] = keys.superAdminKey;
+    if (keys.companyAdminKey) headers['x-company-admin-key'] = keys.companyAdminKey;
+    if (companyId) headers['x-company-id'] = companyId;
+    return headers;
+}
+
+async function handleResponse<T>(resp: Response): Promise<T> {
+    const data = await resp.json();
+    if (!resp.ok) {
+        const msg = data?.error?.message ?? data?.detail ?? `HTTP ${resp.status}`;
+        throw new Error(String(msg));
+    }
+    return data as T;
+}
+
+async function handleCrawlerResponse<T>(resp: Response): Promise<T> {
+    const raw = await resp.text();
+    let data: any = {};
+    try {
+        data = raw ? JSON.parse(raw) : {};
+    } catch {
+        data = { ok: false, error: raw || `HTTP ${resp.status}` };
+    }
+    if (!resp.ok || data?.ok === false) {
+        const msg = data?.error?.message ?? data?.error ?? data?.detail ?? `HTTP ${resp.status}`;
+        throw new Error(String(msg));
+    }
+    return data as T;
+}
+
+function buildCrawlerHeaders(keys: ApiKeys, companyId: string): Record<string, string> {
+    const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'x-company-id': companyId,
+    };
+    if (keys.apiKey) headers['x-api-key'] = keys.apiKey;
+    if (keys.superAdminKey) headers['x-super-admin-key'] = keys.superAdminKey;
+    if (keys.companyAdminKey) headers['x-company-admin-key'] = keys.companyAdminKey;
+    if (keys.companyEndpointKey) headers['x-company-api-key'] = keys.companyEndpointKey;
+    return headers;
+}
+
+export interface CrawlerVendorDef {
+    name: string;
+}
+
+export interface CrawlerVendorsResponse {
+    ok: boolean;
+    vendors: CrawlerVendorDef[];
+    count: number;
+    scoped_by_company?: boolean;
+    company_id?: string;
+    company_name?: string;
+    company_vendors?: string[];
+}
+
+export interface CrawlerRunStateResponse {
+    running: boolean;
+    pid?: number;
+    started_at_epoch?: number;
+    exit_code?: number | null;
+    pause_requested?: boolean;
+    stop_requested?: boolean;
+    log_path?: string;
+    control_dir?: string;
+}
+
+export interface CrawlerLogsResponse {
+    ok: boolean;
+    text?: string;
+    lines?: string[];
+    line_count?: number;
+}
+
+export interface CrawlerProductLiveRow {
+    vendor: string;
+    data: Record<string, unknown>;
+}
+
+export interface CrawlerProductsResponse {
+    ok: boolean;
+    products: CrawlerProductLiveRow[];
+    total_products: number;
+    selected_vendors: string[];
+    running?: boolean;
+}
+
+export interface CrawlerRunResponse {
+    ok: boolean;
+    command_text?: string;
+    selected_vendors?: string[];
+    running?: boolean;
+}
+
+export interface VendorDefinition {
+    name: string;
+    start_urls: string[];
+    allowed_hosts: string[];
+    use_playwright?: boolean;
+    max_pages?: number;
+    max_depth?: number;
+}
+
+export interface VendorDefinitionsResponse {
+    ok: boolean;
+    vendors: VendorDefinition[];
+    count: number;
+    config_path?: string;
+}
+
+export async function loadCrawlerVendors(keys: ApiKeys, companyId: string): Promise<CrawlerVendorsResponse> {
+    const q = new URLSearchParams({ company_id: companyId });
+    const resp = await fetch(`/api/vendors?${q.toString()}`, { method: 'GET', headers: buildCrawlerHeaders(keys, companyId) });
+    return handleCrawlerResponse<CrawlerVendorsResponse>(resp);
+}
+
+export async function loadCrawlerRunState(keys: ApiKeys, companyId: string): Promise<CrawlerRunStateResponse> {
+    const q = new URLSearchParams({ company_id: companyId });
+    const resp = await fetch(`/api/run/state?${q.toString()}`, { method: 'GET', headers: buildCrawlerHeaders(keys, companyId) });
+    return handleCrawlerResponse<CrawlerRunStateResponse>(resp);
+}
+
+export async function loadCrawlerLogs(keys: ApiKeys, companyId: string, tail = 220): Promise<CrawlerLogsResponse> {
+    const q = new URLSearchParams({ company_id: companyId, tail: String(tail) });
+    const resp = await fetch(`/api/run/logs?${q.toString()}`, { method: 'GET', headers: buildCrawlerHeaders(keys, companyId) });
+    return handleCrawlerResponse<CrawlerLogsResponse>(resp);
+}
+
+export async function loadCrawlerProducts(keys: ApiKeys, companyId: string, limit = 150): Promise<CrawlerProductsResponse> {
+    const q = new URLSearchParams({ company_id: companyId, limit: String(limit) });
+    const resp = await fetch(`/api/products/live?${q.toString()}`, { method: 'GET', headers: buildCrawlerHeaders(keys, companyId) });
+    return handleCrawlerResponse<CrawlerProductsResponse>(resp);
+}
+
+export async function startCrawlerRun(
+    keys: ApiKeys,
+    companyId: string,
+    body: {
+        mode: string;
+        out: string;
+        vendors: string;
+        sync_to_glassix: boolean;
+        max_pages: number;
+        max_depth: number;
+        dashboard: boolean;
+        ignore_robots: boolean;
+        force_playwright: boolean;
+        no_js_fallback: boolean;
+        save_html_snapshots: boolean;
+        company_id: string;
+    }
+): Promise<CrawlerRunResponse> {
+    const q = new URLSearchParams({ company_id: companyId });
+    const resp = await fetch(`/api/run?${q.toString()}`, {
+        method: 'POST',
+        headers: buildCrawlerHeaders(keys, companyId),
+        body: JSON.stringify(body),
+    });
+    return handleCrawlerResponse<CrawlerRunResponse>(resp);
+}
+
+export async function pauseCrawlerRun(keys: ApiKeys, companyId: string): Promise<CrawlerRunResponse> {
+    const q = new URLSearchParams({ company_id: companyId });
+    const resp = await fetch(`/api/run/pause?${q.toString()}`, {
+        method: 'POST',
+        headers: buildCrawlerHeaders(keys, companyId),
+        body: JSON.stringify({ company_id: companyId }),
+    });
+    return handleCrawlerResponse<CrawlerRunResponse>(resp);
+}
+
+export async function resumeCrawlerRun(keys: ApiKeys, companyId: string): Promise<CrawlerRunResponse> {
+    const q = new URLSearchParams({ company_id: companyId });
+    const resp = await fetch(`/api/run/resume?${q.toString()}`, {
+        method: 'POST',
+        headers: buildCrawlerHeaders(keys, companyId),
+        body: JSON.stringify({ company_id: companyId }),
+    });
+    return handleCrawlerResponse<CrawlerRunResponse>(resp);
+}
+
+export async function stopCrawlerRun(keys: ApiKeys, companyId: string, force = false): Promise<CrawlerRunResponse> {
+    const q = new URLSearchParams({ company_id: companyId });
+    const resp = await fetch(`/api/run/stop?${q.toString()}`, {
+        method: 'POST',
+        headers: buildCrawlerHeaders(keys, companyId),
+        body: JSON.stringify({ company_id: companyId, force }),
+    });
+    return handleCrawlerResponse<CrawlerRunResponse>(resp);
+}
+
+export async function loadVendorDefinitions(keys: ApiKeys, companyId?: string): Promise<VendorDefinitionsResponse> {
+    const q = companyId ? `?company_id=${encodeURIComponent(companyId)}` : '';
+    const headers = companyId ? buildCrawlerHeaders(keys, companyId) : buildHeaders(keys);
+    const resp = await fetch(`/api/vendors${q}`, { method: 'GET', headers });
+    return handleCrawlerResponse<VendorDefinitionsResponse>(resp);
+}
+
+export async function loadCompanies(keys: ApiKeys, companyId?: string): Promise<CompaniesResponse> {
+    const q = companyId ? `?company_id=${encodeURIComponent(companyId)}` : '';
+    const resp = await fetch(`/v1/admin/companies${q}`, { method: 'GET', headers: buildHeaders(keys, companyId) });
+    return handleResponse<CompaniesResponse>(resp);
+}
+
+export async function saveCompany(
+    keys: ApiKeys,
+    body: {
+        company_id?: string | null;
+        name: string;
+        domain_type?: string;
+        description?: string;
+        contact_email?: string;
+        vendors?: string | null;
+        admin_keys?: string | null;
+        active: boolean;
+    }
+): Promise<{ company: Company }> {
+    const resp = await fetch('/v1/admin/companies', { method: 'POST', headers: buildHeaders(keys), body: JSON.stringify(body) });
+    return handleResponse<{ company: Company }>(resp);
+}
+
+export async function deleteCompany(keys: ApiKeys, companyId: string): Promise<void> {
+    const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}`, { method: 'DELETE', headers: buildHeaders(keys) });
+    await handleResponse<unknown>(resp);
+}
+
+export async function generateCompanyApiKey(keys: ApiKeys, companyId: string, keyType: 'live' | 'admin' = 'live'): Promise<{
+    ok: boolean;
+    company_id: string;
+    key_type: string;
+    api_key: string;
+    api_keys: string[];
+    admin_keys: string[];
+}> {
+    const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}/generate-key?key_type=${keyType}`, {
+        method: 'POST',
+        headers: buildHeaders(keys),
+    });
+    return handleResponse(resp);
+}
+
+export interface SessionBootstrapResponse {
+    ok: boolean;
+    global: {
+        api_key: string;
+        super_admin_key: string;
+        api_key_source?: string;
+        super_admin_source?: string;
+    };
+    company?: {
+        company_id: string;
+        company_endpoint_key: string;
+        company_admin_key: string;
+        rotated?: boolean;
+    } | null;
+}
+
+export async function bootstrapSession(keys: ApiKeys, companyId?: string, rotateCompany = false): Promise<SessionBootstrapResponse> {
+    const q = new URLSearchParams();
+    if (companyId) q.set('company_id', companyId);
+    if (rotateCompany) q.set('rotate_company', 'true');
+    const suffix = q.toString() ? `?${q.toString()}` : '';
+    const resp = await fetch(`/v1/admin/session/bootstrap${suffix}`, { method: 'GET', headers: buildHeaders(keys, companyId) });
+    return handleResponse<SessionBootstrapResponse>(resp);
+}
+
+export async function openWorkspace(keys: ApiKeys, companyId: string): Promise<WorkspaceResponse> {
+    const resp = await fetch(`/v1/admin/company/workspace?company_id=${encodeURIComponent(companyId)}`, { method: 'GET', headers: buildHeaders(keys, companyId) });
+    return handleResponse<WorkspaceResponse>(resp);
+}
+
+export interface CompanyEndpointsResponse {
+    ok: boolean;
+    company_id: string;
+    company_name: string;
+    domain_type: string;
+    endpoints: {
+        glassix_mcp_url: string;
+        search_api_url: string;
+        catalog_ingest_url: string;
+        agent_search_url: string;
+        admin_workspace_url: string;
+    };
+    glassix_config: {
+        server_url: string;
+        headers: Record<string, string>;
+        transport: string;
+        tool_name: string;
+        direction?: string;
+    };
+    issued_keys?: {
+        company_endpoint_key?: string;
+        company_admin_key?: string;
+    };
+    curl_search_example: string;
+    curl_ingest_example: string;
+}
+
+export async function loadCompanyEndpoints(keys: ApiKeys, companyId: string): Promise<CompanyEndpointsResponse> {
+    const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}/endpoints`, {
+        method: 'GET',
+        headers: buildHeaders(keys, companyId),
+    });
+    return handleResponse<CompanyEndpointsResponse>(resp);
+}
+
+export async function ingestCompanyCatalog(keys: ApiKeys, companyId: string, items: any[]): Promise<{ ok: boolean; message: string; ingested_count: number }> {
+    const resp = await fetch(`/v1/catalogs/ingest?company_id=${encodeURIComponent(companyId)}`, {
+        method: 'POST',
+        headers: buildHeaders(keys, companyId),
+        body: JSON.stringify({ items }),
+    });
+    return handleResponse<{ ok: boolean; message: string; ingested_count: number }>(resp);
+}
+
+export async function loadGlobalSecurity(keys: ApiKeys): Promise<SecurityConfig> {
+    const resp = await fetch('/v1/admin/security', { method: 'GET', headers: buildHeaders(keys) });
+    return handleResponse<SecurityConfig>(resp);
+}
+
+export async function saveVendorDefinitions(keys: ApiKeys, vendors: VendorDefinition[], companyId?: string): Promise<VendorDefinitionsResponse> {
+    const q = companyId ? `?company_id=${encodeURIComponent(companyId)}` : '';
+    const headers = companyId ? buildCrawlerHeaders(keys, companyId) : buildHeaders(keys);
+    const resp = await fetch(`/api/vendors/save${q}`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(companyId ? { vendors, company_id: companyId } : { vendors }),
+    });
+    return handleCrawlerResponse<VendorDefinitionsResponse>(resp);
+}
+
+export async function saveGlobalSecurity(
+    keys: ApiKeys,
+    body: { ip_allowlist_enabled: boolean; ip_allowlist: string | null }
+): Promise<SecurityConfig> {
+    const resp = await fetch('/v1/admin/security', { method: 'POST', headers: buildHeaders(keys), body: JSON.stringify(body) });
+    return handleResponse<SecurityConfig>(resp);
+}
+
+export async function loadCompanySecurity(keys: ApiKeys, companyId: string): Promise<CompanySecurityConfig> {
+    const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}/security`, { method: 'GET', headers: buildHeaders(keys, companyId) });
+    return handleResponse<CompanySecurityConfig>(resp);
+}
+
+
+export async function saveCompanySecurity(
+    keys: ApiKeys,
+    companyId: string,
+    body: { api_keys?: string | null; ip_allowlist_enabled: boolean; ip_allowlist?: string | null }
+): Promise<CompanySecurityConfig> {
+    const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}/security`, { method: 'POST', headers: buildHeaders(keys, companyId), body: JSON.stringify(body) });
+    return handleResponse<CompanySecurityConfig>(resp);
+}
+
+export async function runSearch(
+    keys: ApiKeys,
+    companyId: string,
+    mode: 'recommend' | 'agent',
+    query: string,
+    brandHint: string,
+    topK: number,
+    relatedK: number
+): Promise<{ data: SearchResponse; requestId: string }> {
+    const ce = encodeURIComponent(companyId);
+    let resp: Response;
+    if (mode === 'agent') {
+        resp = await fetch(`/v1/company/${ce}/agent/search`, {
+            method: 'POST',
+            headers: buildHeaders(keys, companyId),
+            body: JSON.stringify({ query, brand_hint: brandHint || null, limit: topK, include_related: true, related_k: relatedK }),
+        });
+    } else {
+        resp = await fetch(`/v1/company/${ce}/recommend`, {
+            method: 'POST',
+            headers: buildHeaders(keys, companyId),
+            body: JSON.stringify({ query, brand_hint: brandHint || null, top_k: topK, related_k: relatedK }),
+        });
+    }
+    const requestId = resp.headers.get('x-request-id') ?? '';
+    const data = await handleResponse<SearchResponse>(resp);
+    return { data, requestId };
+}
+
+// ── AI Smart Crawler & Google Gemini ───────────────────────────────────────
+
+export interface AiConfigData {
+    ok: boolean;
+    is_configured: boolean;
+    masked_key: string;
+    gemini_model: string;
+    auto_heal_enabled: boolean;
+}
+
+export interface AiDiagnosisResult {
+    ok: boolean;
+    vendor: string;
+    target_url: string;
+    diagnosis: {
+        analysis: string;
+        is_product_detail_page: boolean;
+        use_playwright: boolean;
+        recommended_start_urls: string[];
+        product_keywords: string[];
+        custom_selectors: {
+            product_name?: string;
+            sku?: string;
+            price?: string;
+            image_url?: string;
+            description?: string;
+            specs_table?: string;
+        };
+        sample_extracted_data?: {
+            product_name?: string;
+            sku?: string;
+            price?: string;
+            image_url?: string;
+        };
+    };
+}
+
+export async function getAiConfig(): Promise<AiConfigData> {
+    const resp = await fetch('/v1/admin/ai/config', { method: 'GET' });
+    return handleResponse<AiConfigData>(resp);
+}
+
+export async function saveAiConfig(data: {
+    gemini_api_key: string;
+    gemini_model?: string;
+    auto_heal_enabled?: boolean;
+}): Promise<{ ok: boolean; message: string }> {
+    const resp = await fetch('/v1/admin/ai/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+    });
+    return handleResponse<{ ok: boolean; message: string }>(resp);
+}
+
+export async function testGeminiKey(data?: {
+    gemini_api_key?: string;
+    gemini_model?: string;
+}): Promise<{ ok: boolean; error?: string; latency_ms?: number; model?: string; response?: string }> {
+    const resp = await fetch('/v1/admin/ai/test-key', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data || {}),
+    });
+    return handleResponse<{ ok: boolean; error?: string; latency_ms?: number; model?: string; response?: string }>(resp);
+}
+
+export async function diagnoseUrlWithGemini(data: {
+    vendor_name: string;
+    url: string;
+    gemini_api_key?: string;
+}): Promise<AiDiagnosisResult> {
+    const resp = await fetch('/v1/admin/ai/diagnose-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+    });
+    return handleResponse<AiDiagnosisResult>(resp);
+}
+
+export async function applyHealedVendorRules(data: {
+    vendor_name: string;
+    start_urls?: string[];
+    use_playwright?: boolean;
+    product_keywords?: string[];
+    custom_selectors?: Record<string, string>;
+    company_id?: string;
+}): Promise<{ ok: boolean; message: string; vendor_name: string }> {
+    const resp = await fetch('/v1/admin/ai/heal-vendor', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+    });
+    return handleResponse<{ ok: boolean; message: string; vendor_name: string }>(resp);
+}
+
+export interface AuthConfigPayload {
+    auth_mode?: string;
+    login_url?: string;
+    username?: string;
+    password?: string;
+    username_selector?: string;
+    password_selector?: string;
+    submit_selector?: string;
+}
+
+export interface SiteRecipeData {
+    vendor_name: string;
+    target_url: string;
+    domain_type: string;
+    requires_auth: boolean;
+    pagination_type: string;
+    pagination_selector?: string;
+    pagination_pattern?: string;
+    product_link_patterns: string[];
+    extraction_selectors: Record<string, string>;
+    stealth_settings: Record<string, any>;
+    sample_extracted_record?: Record<string, any>;
+    ai_recommendations: string;
+}
+
+export async function preCrawlProbeSite(keys: ApiKeys, data: {
+    url: string;
+    vendor_name: string;
+    domain_type?: string;
+    auth_config?: AuthConfigPayload;
+    gemini_api_key?: string;
+    company_id?: string;
+}): Promise<{ ok: boolean; recipe: SiteRecipeData }> {
+    const resp = await fetch('/v1/admin/ai/pre-crawl-probe', {
+        method: 'POST',
+        headers: buildHeaders(keys, data.company_id),
+        body: JSON.stringify(data),
+    });
+    return handleResponse<{ ok: boolean; recipe: SiteRecipeData }>(resp);
+}
+
+export async function testSiteLogin(data: {
+    vendor_name: string;
+    auth_config: AuthConfigPayload;
+}): Promise<{ ok: boolean; message: string; final_url?: string; cookies_count?: number }> {
+    const resp = await fetch('/v1/admin/ai/test-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+    });
+    return handleResponse<{ ok: boolean; message: string; final_url?: string; cookies_count?: number }>(resp);
+}
+
+export async function applySiteRecipe(keys: ApiKeys, data: {
+    vendor_name: string;
+    target_url: string;
+    recipe: SiteRecipeData;
+    company_id?: string;
+}): Promise<{ ok: boolean; message: string; vendor_name: string }> {
+    const resp = await fetch('/v1/admin/ai/apply-recipe', {
+        method: 'POST',
+        headers: buildHeaders(keys, data.company_id),
+        body: JSON.stringify(data),
+    });
+    return handleResponse<{ ok: boolean; message: string; vendor_name: string }>(resp);
+}
+
+export async function loadCompanyUsers(keys: ApiKeys, companyId: string): Promise<{ ok: boolean; company_id: string; users: any[]; total: number }> {
+    const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}/users`, {
+        method: 'GET',
+        headers: buildHeaders(keys, companyId),
+    });
+    return handleResponse<{ ok: boolean; company_id: string; users: any[]; total: number }>(resp);
+}
+
+export async function createCompanyUser(keys: ApiKeys, companyId: string, data: any): Promise<{ ok: boolean; user: any }> {
+    const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}/users`, {
+        method: 'POST',
+        headers: buildHeaders(keys, companyId),
+        body: JSON.stringify(data),
+    });
+    return handleResponse<{ ok: boolean; user: any }>(resp);
+}
+
+export async function updateCompanyUser(keys: ApiKeys, companyId: string, userId: string, data: any): Promise<{ ok: boolean; user: any }> {
+    const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}/users/${encodeURIComponent(userId)}`, {
+        method: 'PUT',
+        headers: buildHeaders(keys, companyId),
+        body: JSON.stringify(data),
+    });
+    return handleResponse<{ ok: boolean; user: any }>(resp);
+}
+
+export async function deleteCompanyUser(keys: ApiKeys, companyId: string, userId: string): Promise<{ ok: boolean; user_id: string }> {
+    const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}/users/${encodeURIComponent(userId)}`, {
+        method: 'DELETE',
+        headers: buildHeaders(keys, companyId),
+    });
+    return handleResponse<{ ok: boolean; user_id: string }>(resp);
+}
+
+// ===== MULTI-PROVIDER AI GATEWAY APIS =====
+
+export async function loadAiModels(keys: ApiKeys): Promise<AiModelOption[]> {
+    const resp = await fetch('/v1/admin/ai/models', {
+        method: 'GET',
+        headers: buildHeaders(keys),
+    });
+    return handleResponse<AiModelOption[]>(resp);
+}
+
+export async function loadCompanyAiConfig(keys: ApiKeys, companyId: string): Promise<CompanyAiConfig> {
+    const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}/ai-config`, {
+        method: 'GET',
+        headers: buildHeaders(keys, companyId),
+    });
+    return handleResponse<CompanyAiConfig>(resp);
+}
+
+export async function saveCompanyAiConfig(
+    keys: ApiKeys,
+    companyId: string,
+    payload: CompanyAiConfigSavePayload
+): Promise<CompanyAiConfig> {
+    const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}/ai-config`, {
+        method: 'POST',
+        headers: buildHeaders(keys, companyId),
+        body: JSON.stringify(payload),
+    });
+    return handleResponse<CompanyAiConfig>(resp);
+}
+
+export async function testAiConnection(
+    keys: ApiKeys,
+    payload: {
+        provider: AiProvider;
+        model: string;
+        api_key?: string | null;
+        company_id?: string | null;
+    }
+): Promise<AiTestConnectionResponse> {
+    const resp = await fetch('/v1/admin/ai/test-connection', {
+        method: 'POST',
+        headers: buildHeaders(keys, payload.company_id || undefined),
+        body: JSON.stringify(payload),
+    });
+    return handleResponse<AiTestConnectionResponse>(resp);
+}
+
+export async function loadCompanyFeatures(
+    keys: ApiKeys,
+    companyId: string
+): Promise<{ ok: boolean; company_id: string; features: import('./types').CompanyFeatureFlags }> {
+    const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}/features`, {
+        method: 'GET',
+        headers: buildHeaders(keys, companyId),
+    });
+    return handleResponse(resp);
+}
+
+export async function saveCompanyFeatures(
+    keys: ApiKeys,
+    companyId: string,
+    features: Partial<import('./types').CompanyFeatureFlags>
+): Promise<{ ok: boolean; company_id: string; features: import('./types').CompanyFeatureFlags }> {
+    const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}/features`, {
+        method: 'POST',
+        headers: buildHeaders(keys, companyId),
+        body: JSON.stringify(features),
+    });
+    return handleResponse(resp);
+}
+
+export async function loadCompanyCrawlSchedule(
+    keys: ApiKeys,
+    companyId: string
+): Promise<{ ok: boolean } & import('./types').CompanyCrawlSchedule> {
+    const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}/crawl-schedule`, {
+        method: 'GET',
+        headers: buildHeaders(keys, companyId),
+    });
+    return handleResponse(resp);
+}
+
+export async function saveCompanyCrawlSchedule(
+    keys: ApiKeys,
+    companyId: string,
+    payload: Partial<import('./types').CompanyCrawlSchedule>
+): Promise<{ ok: boolean } & import('./types').CompanyCrawlSchedule> {
+    const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}/crawl-schedule`, {
+        method: 'POST',
+        headers: buildHeaders(keys, companyId),
+        body: JSON.stringify(payload),
+    });
+    return handleResponse(resp);
+}
+
+export async function triggerCompanyCrawl(
+    keys: ApiKeys,
+    companyId: string
+): Promise<import('./types').CompanyCrawlTriggerResponse> {
+    const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}/crawl-schedule/trigger`, {
+        method: 'POST',
+        headers: buildHeaders(keys, companyId),
+    });
+    return handleResponse(resp);
+}
+
+export async function loadCompanyAutomation(
+    keys: ApiKeys,
+    companyId: string
+): Promise<import('./types').AutomationStatus> {
+    const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}/automation`, {
+        method: 'GET',
+        headers: buildHeaders(keys, companyId),
+    });
+    return handleResponse(resp);
+}
+
+export async function loadIndexTemplates(keys: ApiKeys, companyId?: string): Promise<{ ok: boolean; templates: import('./types').CompanyIndex[]; count: number }> {
+    const resp = await fetch('/api/v1/index-templates', { method: 'GET', headers: buildHeaders(keys, companyId) });
+    return handleCrawlerResponse(resp);
+}
+

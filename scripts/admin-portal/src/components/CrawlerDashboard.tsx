@@ -1,0 +1,361 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { ApiKeys, Company } from '../types';
+import * as api from '../api';
+import { useI18n } from '../i18n';
+import { PageHeader } from './PageHeader';
+import { ProductResultsTable } from './ProductResultsTable';
+
+interface CrawlerDashboardProps {
+    company: Company;
+    keys: ApiKeys;
+    onToast: (msg: string, type: 'info' | 'success' | 'error') => void;
+    onOpenVendorSources: () => void;
+    onOpenSmartAi?: () => void;
+}
+
+function text(v: unknown): string {
+    return String(v ?? '').trim();
+}
+
+function toLocalDate(epoch?: number): string {
+    if (!epoch) return '-';
+    try {
+        return new Date(epoch * 1000).toLocaleString();
+    } catch {
+        return '-';
+    }
+}
+
+export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, onOpenSmartAi }: CrawlerDashboardProps) {
+    const [vendors, setVendors] = useState<string[]>([]);
+    const [selectedVendors, setSelectedVendors] = useState<string[]>([]);
+    const [selectionTouched, setSelectionTouched] = useState(false);
+    const [running, setRunning] = useState(false);
+    const [pauseRequested, setPauseRequested] = useState(false);
+    const [pid, setPid] = useState<number | undefined>(undefined);
+    const [startedAt, setStartedAt] = useState<number | undefined>(undefined);
+    const [exitCode, setExitCode] = useState<number | null | undefined>(undefined);
+    const [logText, setLogText] = useState('');
+    const [products, setProducts] = useState<api.CrawlerProductLiveRow[]>([]);
+    const [totalProducts, setTotalProducts] = useState(0);
+    const [mode, setMode] = useState<'crawl' | 'crawl-sync'>('crawl');
+    const [maxPages, setMaxPages] = useState(1200);
+    const [maxDepth, setMaxDepth] = useState(4);
+    const [forcePlaywright, setForcePlaywright] = useState(false);
+    const [syncToGlassix, setSyncToGlassix] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [query, setQuery] = useState('');
+    const [productVendor, setProductVendor] = useState('all');
+
+    const companyId = company.company_id;
+
+    const loadVendors = useCallback(async () => {
+        const data = await api.loadCrawlerVendors(keys, companyId);
+        const nextVendors = (data.vendors || []).map((item) => text(item.name)).filter(Boolean);
+        setVendors(nextVendors);
+        setSelectedVendors((prev) => {
+            if (!selectionTouched) return nextVendors;
+            const selectedMap = new Set(prev.map((item) => item.toLowerCase()));
+            return nextVendors.filter((item) => selectedMap.has(item.toLowerCase()));
+        });
+    }, [keys, companyId, selectionTouched]);
+
+    useEffect(() => {
+        setSelectionTouched(false);
+        setSelectedVendors([]);
+        setProductVendor('all');
+    }, [companyId]);
+
+    const refreshRuntime = useCallback(async () => {
+        const [state, logs, live] = await Promise.all([
+            api.loadCrawlerRunState(keys, companyId),
+            api.loadCrawlerLogs(keys, companyId, 220),
+            api.loadCrawlerProducts(keys, companyId, 300),
+        ]);
+        setRunning(Boolean(state.running));
+        setPauseRequested(Boolean(state.pause_requested));
+        setPid(state.pid);
+        setStartedAt(state.started_at_epoch);
+        setExitCode(state.exit_code);
+        setLogText(text(logs.text));
+        setProducts(Array.isArray(live.products) ? live.products : []);
+        setTotalProducts(Number(live.total_products || 0));
+    }, [keys, companyId]);
+
+    const refreshAll = useCallback(async (toast = false) => {
+        setBusy(true);
+        try {
+            await Promise.all([loadVendors(), refreshRuntime()]);
+            if (toast) onToast(`Crawler refreshed for ${company.name}`, 'success');
+        } catch (err) {
+            onToast(`Crawler refresh failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+        } finally {
+            setBusy(false);
+        }
+    }, [company.name, loadVendors, onToast, refreshRuntime]);
+
+    useEffect(() => {
+        refreshAll(false);
+    }, [refreshAll]);
+
+    useEffect(() => {
+        const interval = setInterval(() => { refreshRuntime().catch(() => undefined); }, running ? 2500 : 5000);
+        return () => clearInterval(interval);
+    }, [refreshRuntime, running]);
+
+    const runPayload = useMemo(() => ({
+        mode,
+        out: './out_catalogs',
+        vendors: selectedVendors.join(','),
+        sync_to_glassix: syncToGlassix,
+        max_pages: maxPages,
+        max_depth: maxDepth,
+        dashboard: true,
+        ignore_robots: true,
+        force_playwright: forcePlaywright,
+        no_js_fallback: false,
+        save_html_snapshots: false,
+        company_id: companyId,
+    }), [mode, selectedVendors, syncToGlassix, maxPages, maxDepth, forcePlaywright, companyId]);
+
+    const startRun = async () => {
+        setBusy(true);
+        try {
+            await api.startCrawlerRun(keys, companyId, runPayload);
+            onToast(`Crawler started for ${company.name}`, 'success');
+            await refreshRuntime();
+        } catch (err) {
+            onToast(`Start failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const pauseOrResume = async () => {
+        setBusy(true);
+        try {
+            if (pauseRequested) {
+                await api.resumeCrawlerRun(keys, companyId);
+                onToast('Crawler resumed', 'success');
+            } else {
+                await api.pauseCrawlerRun(keys, companyId);
+                onToast('Crawler paused', 'success');
+            }
+            await refreshRuntime();
+        } catch (err) {
+            onToast(`Pause/Resume failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const stopRun = async () => {
+        setBusy(true);
+        try {
+            await api.stopCrawlerRun(keys, companyId, false);
+            onToast('Crawler stop requested', 'info');
+            await refreshRuntime();
+        } catch (err) {
+            onToast(`Stop failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const filteredProducts = useMemo(() => {
+        const q = query.trim().toLowerCase();
+        return products.filter((item) => {
+            const vendor = text(item.vendor);
+            if (productVendor !== 'all' && vendor !== productVendor) return false;
+            if (!q) return true;
+            const data = item.data || {};
+            const merged = `${vendor} ${JSON.stringify(data)}`.toLowerCase();
+            return merged.includes(q);
+        });
+    }, [products, query, productVendor]);
+
+    const selectedVendorMap = useMemo(() => {
+        return new Set(selectedVendors.map((item) => item.toLowerCase()));
+    }, [selectedVendors]);
+
+    const selectOnlyVendor = (vendorName: string) => {
+        setSelectionTouched(true);
+        setSelectedVendors([vendorName]);
+        setProductVendor(vendorName);
+    };
+
+    const toggleVendor = (vendorName: string) => {
+        setSelectionTouched(true);
+        setSelectedVendors((prev) => {
+            const key = vendorName.toLowerCase();
+            const map = new Set(prev.map((item) => item.toLowerCase()));
+            if (map.has(key)) map.delete(key);
+            else map.add(key);
+            return vendors.filter((item) => map.has(item.toLowerCase()));
+        });
+    };
+
+    const selectAllVendors = () => {
+        setSelectionTouched(true);
+        setSelectedVendors(vendors);
+    };
+
+    const clearVendorSelection = () => {
+        setSelectionTouched(true);
+        setSelectedVendors([]);
+    };
+
+    const { t, lang, dir } = useI18n();
+
+    return (
+
+        <div style={{ direction: dir }}>
+            <PageHeader
+                kicker={company.name}
+                title={lang === 'he' ? 'סחיבה חיה' : 'Live crawl'}
+                subtitle={lang === 'he'
+                    ? 'הרצה, יומן, וטבלת מוצרים עם תמונות מוקטנות וכל שדות הקטלוג.'
+                    : 'Run control, logs, and a product table with thumbnails and full catalog fields.'}
+                actions={
+                    <div className="inline" style={{ gap: 8 }}>
+                        {onOpenSmartAi && (
+                            <button className="btn" onClick={onOpenSmartAi}>
+                                {lang === 'he' ? 'כיול AI' : 'AI calibrate'}
+                            </button>
+                        )}
+                        <button className="btn ghost" onClick={() => refreshAll(true)} disabled={busy}>
+                            {t.btnRefresh}
+                        </button>
+                    </div>
+                }
+            />
+
+            <div className="dashboard-toolbar">
+                <div className="inline" style={{ gap: '8px' }}>
+                    <span className="chip">{lang === 'he' ? 'חברה' : 'Company'}: {companyId}</span>
+                    <span className="chip">{lang === 'he' ? 'אינדקסים שנבחרו' : 'Selected'}: {selectedVendors.length}</span>
+                    <span className="chip">{lang === 'he' ? 'מוצרים' : 'Products'}: {totalProducts}</span>
+                    <span className={`chip ${running ? 'ok' : ''}`}>{running ? (lang === 'he' ? 'רץ' : 'Running') : (lang === 'he' ? 'מושהה' : 'Idle')}</span>
+                </div>
+            </div>
+
+            <div className="crawler-grid">
+                <div className="card">
+                    <div className="label">{lang === 'he' ? 'בקרת הרצה' : 'Run Control'}</div>
+                    <div className="form-grid">
+                        <div>
+                            <div className="label">{lang === 'he' ? 'מצב סחיבה' : 'Mode'}</div>
+                            <select className="select" value={mode} onChange={(e) => setMode(e.target.value as 'crawl' | 'crawl-sync')}>
+                                <option value="crawl">crawl</option>
+                                <option value="crawl-sync">crawl-sync</option>
+                            </select>
+                        </div>
+                        <div>
+                            <div className="label">{lang === 'he' ? 'מקסימום עמודים' : 'Max Pages'}</div>
+                            <input className="input" type="number" min={1} max={5000} value={maxPages} onChange={(e) => setMaxPages(Number(e.target.value || 1200))} />
+                        </div>
+                        <div>
+                            <div className="label">{lang === 'he' ? 'עומק מקסימלי' : 'Max Depth'}</div>
+                            <input className="input" type="number" min={1} max={20} value={maxDepth} onChange={(e) => setMaxDepth(Number(e.target.value || 4))} />
+                        </div>
+                        <div className="inline" style={{ marginTop: 20 }}>
+                            <input id="crawler-force-pw" className="check" type="checkbox" checked={forcePlaywright} onChange={(e) => setForcePlaywright(e.target.checked)} />
+                            <label htmlFor="crawler-force-pw">{lang === 'he' ? 'דפדפן מלא (Playwright)' : 'Force Playwright'}</label>
+                        </div>
+                        <div className="inline" style={{ marginTop: 20 }}>
+                            <input id="crawler-sync-glassix" className="check" type="checkbox" checked={syncToGlassix} onChange={(e) => setSyncToGlassix(e.target.checked)} />
+                            <label htmlFor="crawler-sync-glassix">{lang === 'he' ? 'דחיפת KB ל-Glassix (אופציונלי, לא MCP)' : 'Optional Glassix KB push (not MCP)'}</label>
+                        </div>
+                    </div>
+                    <div className="inline" style={{ marginTop: 12, gap: '8px' }}>
+                        <button className="btn" onClick={startRun} disabled={busy || running || selectedVendors.length === 0}>
+                            {busy ? '...' : (lang === 'he' ? '🚀 הפעל זחלן' : 'Start')}
+                        </button>
+                        <button className="btn ghost" onClick={pauseOrResume} disabled={busy || !running}>
+                            {pauseRequested ? (lang === 'he' ? 'המשך' : 'Resume') : (lang === 'he' ? 'השהה' : 'Pause')}
+                        </button>
+                        <button className="btn danger" onClick={stopRun} disabled={busy || !running}>
+                            {lang === 'he' ? 'עצור' : 'Stop'}
+                        </button>
+                    </div>
+                    <div className="meta">
+                        PID: {pid ?? '-'} | {lang === 'he' ? 'התחיל:' : 'Started:'} {toLocalDate(startedAt)} | {lang === 'he' ? 'קוד סיום:' : 'Exit:'} {exitCode ?? '-'}
+                    </div>
+                </div>
+
+                <div className="card">
+                    <div className="label">{lang === 'he' ? 'ספקים עבור ריצה זו' : 'Brands For This Run'}</div>
+                    <div className="inline" style={{ marginBottom: 10, gap: '6px' }}>
+                        <button className="btn ghost btn-xs" onClick={selectAllVendors} disabled={busy || vendors.length === 0}>
+                            {lang === 'he' ? 'בחר הכל' : 'Select all'}
+                        </button>
+                        <button className="btn ghost btn-xs" onClick={clearVendorSelection} disabled={busy || vendors.length === 0}>
+                            {lang === 'he' ? 'נקה' : 'Clear'}
+                        </button>
+                        <button
+                            className="btn ghost btn-xs"
+                            onClick={() => {
+                                onOpenVendorSources();
+                                onToast('Edit start URLs in Vendor Sources', 'info');
+                            }}
+                        >
+                            {lang === 'he' ? 'ערוך אינדקסים' : 'Edit indexes'}
+                        </button>
+                        <span className="meta" style={{ marginTop: 0 }}>
+                            {lang === 'he' ? `נבחרו ${selectedVendors.length} מתוך ${vendors.length}` : `Selected ${selectedVendors.length} / ${vendors.length}`}
+                        </span>
+                    </div>
+                    <div className="crawler-vendors-list">
+                        {vendors.length === 0 ? (
+                            <span className="meta">{lang === 'he' ? 'אין ספקים מוגדרים עבור חברה זו' : 'No vendors for this company'}</span>
+                        ) : vendors.map((name) => (
+                            <label className={`crawler-vendor-item ${selectedVendorMap.has(name.toLowerCase()) ? 'active' : ''}`} key={name}>
+                                <input
+                                    className="check"
+                                    type="checkbox"
+                                    checked={selectedVendorMap.has(name.toLowerCase())}
+                                    onChange={() => toggleVendor(name)}
+                                />
+                                <span style={{ fontWeight: selectedVendorMap.has(name.toLowerCase()) ? 700 : 400 }}>{name}</span>
+                                <button
+                                    type="button"
+                                    className="btn ghost btn-xs"
+                                    style={{ marginLeft: 'auto', padding: '1px 6px', fontSize: 10 }}
+                                    onClick={(e) => {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        selectOnlyVendor(name);
+                                    }}
+                                >
+                                    {lang === 'he' ? 'רק זה' : 'Only'}
+                                </button>
+                            </label>
+                        ))}
+                    </div>
+                </div>
+            </div>
+
+            <div className="card section">
+                <div className="label">{lang === 'he' ? 'יומן ריצה (Run Logs)' : 'Run Logs'}</div>
+                <pre className="crawler-logs">{logText || (lang === 'he' ? 'אין יומני ריצה כרגע.' : 'No logs yet.')}</pre>
+            </div>
+
+            <div className="card section">
+                <div className="label">{lang === 'he' ? 'מוצרים שחולצו' : 'Extracted products'}</div>
+                <div className="inline" style={{ marginBottom: 10 }}>
+                    <select className="select" style={{ maxWidth: 220 }} value={productVendor} onChange={(e) => setProductVendor(e.target.value)}>
+                        <option value="all">{lang === 'he' ? 'כל האינדקסים' : 'All indexes'}</option>
+                        {vendors.map((name) => <option key={name} value={name}>{name}</option>)}
+                    </select>
+                    <input className="input" style={{ maxWidth: 360 }} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={lang === 'he' ? 'סינון לפי שם, מק״ט, תיאור...' : 'Filter by name, SKU, description...'} />
+                </div>
+                <div className="meta">{lang === 'he' ? `מוצגים ${filteredProducts.length} מתוך ${products.length}` : `Showing ${filteredProducts.length} / ${products.length}`}</div>
+                <ProductResultsTable
+                    rows={filteredProducts.map((item) => ({ vendor: item.vendor, data: item.data || {} }))}
+                    emptyLabel={lang === 'he' ? 'אין מוצרים עדיין. הפעילו סחיבה או בחרו אינדקס.' : 'No products yet. Start a crawl or pick an index.'}
+                />
+            </div>
+        </div>
+    );
+}
+

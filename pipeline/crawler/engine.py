@@ -1,0 +1,724 @@
+"""Crawl engine: BFS crawl loop, checkpointing, pause/stop control, and CrawlResult."""
+
+import logging
+import os
+import shutil
+import time
+from collections import deque
+from contextlib import ExitStack
+from dataclasses import dataclass
+from typing import Any, Deque, Dict, List, Set, Tuple
+
+import requests
+from tqdm import tqdm
+
+from ..config import SiteConfig
+from ..storage import load_checkpoint, load_jsonl, log_event, remove_checkpoint, save_checkpoint, write_json, write_jsonl, write_jsonl_fresh
+from .fetch import (
+    PLAYWRIGHT_AVAILABLE,
+    PlaywrightSession,
+    download_file,
+    fetch,
+    RobotsCache,
+)
+from .parse import (
+    looks_like_js_shell,
+    needs_js_enrichment,
+    product_row_quality_score,
+    extract_links,
+    extract_links_from_embedded_data,
+    parse_product_page,
+    ensure_catalog_number,
+)
+from .utils import (
+    BINARY_MIME_HINTS,
+    canonicalize_url,
+    guess_is_catalog_page,
+    guess_is_productish,
+    is_download_link,
+    norm_url,
+    safe_filename,
+    same_host,
+    sleep_polite,
+    url_hash,
+)
+from .zendesk import discover_links_via_zendesk_api, is_cloudflare_challenge_html, is_cloudflare_challenge_response
+
+PRODUCT_ROWS_FLUSH_SIZE = 1
+
+
+@dataclass
+class CrawlResult:
+    vendor: str
+    pages_crawled: int
+    catalog_pages: int
+    downloads: int
+    products_total: int
+    products_new: int
+    resumed: bool
+    stopped: bool
+    checkpoint_path: str
+    elapsed_sec: float
+    catalog_missing: int = 0
+    catalog_coverage_pct: float = 0.0
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "vendor": self.vendor,
+            "pages_crawled": self.pages_crawled,
+            "catalog_pages": self.catalog_pages,
+            "downloads": self.downloads,
+            "products_total": self.products_total,
+            "products_new": self.products_new,
+            "resumed": self.resumed,
+            "stopped": self.stopped,
+            "checkpoint_path": self.checkpoint_path,
+            "elapsed_sec": round(self.elapsed_sec, 3),
+            "catalog_missing": self.catalog_missing,
+            "catalog_coverage_pct": round(self.catalog_coverage_pct, 2),
+        }
+
+
+def _event(run_id: str, event: str, **fields: Any) -> None:
+    log_event(run_id, event, **fields)
+
+
+def _checkpoint_payload(
+    queue: Deque[Tuple[str, int]],
+    seen: Set[str],
+    enqueued: Set[str],
+    parsed_product_urls: Set[str],
+    parsed_catalog_urls: Set[str],
+    catalog_links: Set[str],
+    download_links: Set[str],
+    downloaded_urls: Set[str],
+    pages_crawled: int,
+) -> Dict[str, Any]:
+    return {
+        "queue": [[url, depth] for url, depth in queue],
+        "seen": sorted(seen),
+        "enqueued": sorted(enqueued),
+        "parsed_product_urls": sorted(parsed_product_urls),
+        "parsed_catalog_urls": sorted(parsed_catalog_urls),
+        "catalog_links": sorted(catalog_links),
+        "download_links": sorted(download_links),
+        "downloaded_urls": sorted(downloaded_urls),
+        "pages_crawled": pages_crawled,
+        "updated_at": int(time.time()),
+    }
+
+
+def _control_file_paths(control_dir: str) -> Tuple[str, str]:
+    return (
+        os.path.join(control_dir, "pause.flag"),
+        os.path.join(control_dir, "stop.flag"),
+    )
+
+
+def _enqueue_discovered_links(
+    discovered_links: List[str],
+    cfg: SiteConfig,
+    *,
+    depth: int,
+    queue: Deque[Tuple[str, int]],
+    seen: Set[str],
+    enqueued: Set[str],
+    catalog_links: Set[str],
+    download_links: Set[str],
+) -> None:
+    for link in list(dict.fromkeys(discovered_links)):
+        normalized = canonicalize_url(link)
+        if normalized in seen or normalized in enqueued:
+            continue
+        if not same_host(normalized, cfg.allowed_hosts):
+            continue
+        enqueued.add(normalized)
+        if is_download_link(normalized):
+            download_links.add(normalized)
+        if guess_is_catalog_page(normalized, cfg):
+            catalog_links.add(normalized)
+            queue.appendleft((normalized, depth + 1))
+        elif guess_is_productish(normalized, cfg):
+            queue.appendleft((normalized, depth + 1))
+        else:
+            queue.append((normalized, depth + 1))
+
+
+def _stop_requested(stop_flag_path: str) -> bool:
+    return bool(stop_flag_path) and os.path.exists(stop_flag_path)
+
+
+def _wait_if_paused(pause_flag_path: str, stop_flag_path: str, vendor: str) -> bool:
+    was_paused = False
+    while pause_flag_path and os.path.exists(pause_flag_path):
+        if _stop_requested(stop_flag_path):
+            return True
+        if not was_paused:
+            logging.info("crawl paused vendor=%s (pause flag detected)", vendor)
+            was_paused = True
+        time.sleep(1.0)
+    if was_paused:
+        logging.info("crawl resumed vendor=%s", vendor)
+    return _stop_requested(stop_flag_path)
+
+
+def crawl_site(
+    cfg: SiteConfig,
+    out_root: str,
+    run_id: str,
+    resume: bool = False,
+    checkpoint_every: int = 20,
+    ignore_robots: bool = False,
+    control_dir: str = "",
+    save_html_snapshots: bool = False,
+) -> CrawlResult:
+    started = time.time()
+
+    site_dir = os.path.join(out_root, safe_filename(cfg.name))
+    html_dir = os.path.join(site_dir, "html")
+    downloads_dir = os.path.join(site_dir, "downloads")
+    checkpoint_path = os.path.join(site_dir, "checkpoint.json")
+    products_path = os.path.join(site_dir, "products.jsonl")
+    catalog_entries_path = os.path.join(site_dir, "catalog_entries.jsonl")
+    report_path = os.path.join(site_dir, "report.json")
+
+    os.makedirs(site_dir, exist_ok=True)
+    if save_html_snapshots:
+        os.makedirs(html_dir, exist_ok=True)
+    elif os.path.isdir(html_dir):
+        shutil.rmtree(html_dir, ignore_errors=True)
+    os.makedirs(downloads_dir, exist_ok=True)
+
+    queue: Deque[Tuple[str, int]] = deque()
+    seen: Set[str] = set()
+    enqueued: Set[str] = set()
+
+    parsed_product_urls: Set[str] = set()
+    parsed_catalog_urls: Set[str] = set()
+    catalog_links: Set[str] = set()
+    download_links: Set[str] = set()
+    downloaded_urls: Set[str] = set()
+
+    if resume and os.path.exists(products_path):
+        for row in load_jsonl(products_path):
+            existing_url = canonicalize_url(str(row.get("url", "")).strip())
+            if existing_url:
+                parsed_product_urls.add(existing_url)
+    if resume and os.path.exists(catalog_entries_path):
+        for row in load_jsonl(catalog_entries_path):
+            existing_url = canonicalize_url(str(row.get("url", "")).strip())
+            if existing_url:
+                parsed_catalog_urls.add(existing_url)
+
+    # On fresh (non-resume) runs, truncate the products file so stale data
+    # does not persist. We intentionally do not seed dedup from prior output
+    # in this mode, so products discovered again are re-written to the fresh file.
+    if not resume and os.path.exists(products_path):
+        write_jsonl_fresh(products_path, [])
+    if not resume and os.path.exists(catalog_entries_path):
+        write_jsonl_fresh(catalog_entries_path, [])
+
+    pages_crawled = 0
+    resumed = False
+    stopped = False
+    control_dir = os.path.abspath(control_dir) if str(control_dir or "").strip() else ""
+    pause_flag_path = ""
+    stop_flag_path = ""
+    if control_dir:
+        os.makedirs(control_dir, exist_ok=True)
+        pause_flag_path, stop_flag_path = _control_file_paths(control_dir)
+
+    if resume:
+        checkpoint = load_checkpoint(checkpoint_path)
+        if checkpoint:
+            queue = deque((str(item[0]), int(item[1])) for item in checkpoint.get("queue", []))
+            queue = deque((canonicalize_url(url), depth) for url, depth in queue)
+            seen = {canonicalize_url(url) for url in checkpoint.get("seen", [])}
+            enqueued = {canonicalize_url(url) for url in checkpoint.get("enqueued", [])}
+            parsed_product_urls.update({canonicalize_url(url) for url in checkpoint.get("parsed_product_urls", [])})
+            parsed_catalog_urls.update({canonicalize_url(url) for url in checkpoint.get("parsed_catalog_urls", [])})
+            catalog_links = {canonicalize_url(url) for url in checkpoint.get("catalog_links", [])}
+            download_links = {canonicalize_url(url) for url in checkpoint.get("download_links", [])}
+            downloaded_urls = {canonicalize_url(url) for url in checkpoint.get("downloaded_urls", [])}
+            pages_crawled = int(checkpoint.get("pages_crawled", 0))
+            resumed = True
+
+    if not queue:
+        for start_url in cfg.start_urls:
+            normalized = canonicalize_url(norm_url(start_url))
+            queue.append((normalized, 0))
+            enqueued.add(normalized)
+
+    _event(run_id, "crawl_start", vendor=cfg.name, resume=resume, resumed=resumed)
+
+    session = requests.Session()
+    robots = RobotsCache()
+    product_rows: List[Dict[str, Any]] = []
+    catalog_rows: List[Dict[str, Any]] = []
+    products_before = len(parsed_product_urls)
+
+    use_playwright_primary = cfg.use_playwright
+    use_playwright_fallback = bool(cfg.js_fallback)
+    adaptive_force_playwright = use_playwright_primary
+    requests_pages_seen = 0
+    requests_js_shell_hits = 0
+    zendesk_api_seed_done = False
+    playwright_enabled = PLAYWRIGHT_AVAILABLE and (use_playwright_primary or use_playwright_fallback)
+    if (use_playwright_primary or use_playwright_fallback) and not PLAYWRIGHT_AVAILABLE:
+        logging.warning("Playwright requested for %s but not installed. Falling back to requests.", cfg.name)
+        playwright_enabled = False
+
+    progress = tqdm(total=max(cfg.max_pages, 1), desc=f"Crawling {cfg.name}", unit="page", initial=min(pages_crawled, cfg.max_pages))
+
+    with ExitStack() as stack:
+        playwright_session = None
+        if playwright_enabled:
+            try:
+                playwright_session = stack.enter_context(PlaywrightSession())
+            except Exception as exc:
+                logging.warning(
+                    "Playwright initialization failed for %s: %s. Falling back to requests.",
+                    cfg.name,
+                    exc,
+                )
+                playwright_session = None
+        while queue and pages_crawled < cfg.max_pages:
+            if _wait_if_paused(pause_flag_path, stop_flag_path, cfg.name):
+                stopped = True
+                _event(run_id, "crawl_stop_requested", vendor=cfg.name, pages_crawled=pages_crawled)
+                save_checkpoint(
+                    checkpoint_path,
+                    _checkpoint_payload(
+                        queue,
+                        seen,
+                        enqueued,
+                        parsed_product_urls,
+                        parsed_catalog_urls,
+                        catalog_links,
+                        download_links,
+                        downloaded_urls,
+                        pages_crawled,
+                    ),
+                )
+                break
+
+            url, depth = queue.popleft()
+            url = canonicalize_url(url)
+            if url in seen:
+                continue
+            seen.add(url)
+
+            if depth > cfg.max_depth or not same_host(url, cfg.allowed_hosts):
+                continue
+            if (not ignore_robots) and (not robots.allowed(session, url)):
+                continue
+
+            if not zendesk_api_seed_done:
+                try:
+                    zendesk_links = discover_links_via_zendesk_api(session, url, cfg.allowed_hosts)
+                except Exception as exc:
+                    logging.warning("zendesk api seed failed %s: %s", url, exc)
+                    zendesk_links = []
+                if zendesk_links:
+                    zendesk_api_seed_done = True
+                    logging.info(
+                        "zendesk api seed vendor=%s url=%s links=%s",
+                        cfg.name,
+                        url,
+                        len(zendesk_links),
+                    )
+                    _enqueue_discovered_links(
+                        zendesk_links,
+                        cfg,
+                        depth=depth,
+                        queue=queue,
+                        seen=seen,
+                        enqueued=enqueued,
+                        catalog_links=catalog_links,
+                        download_links=download_links,
+                    )
+                    pages_crawled += 1
+                    progress.update(1)
+                    continue
+
+            if is_download_link(url):
+                download_links.add(url)
+                if url not in downloaded_urls:
+                    saved = download_file(session, url, downloads_dir)
+                    if saved:
+                        downloaded_urls.add(url)
+                pages_crawled += 1
+                progress.update(1)
+                if checkpoint_every > 0 and pages_crawled % checkpoint_every == 0:
+                    save_checkpoint(
+                        checkpoint_path,
+                        _checkpoint_payload(
+                            queue,
+                            seen,
+                            enqueued,
+                            parsed_product_urls,
+                            parsed_catalog_urls,
+                            catalog_links,
+                            download_links,
+                            downloaded_urls,
+                            pages_crawled,
+                        ),
+                    )
+                sleep_polite(cfg)
+                continue
+
+            try:
+                html = ""
+                fetched_by_playwright = False
+                lower_url = url.lower()
+                force_requests_for_binary_candidate = is_download_link(lower_url) or "/article_attachments/" in lower_url
+                if adaptive_force_playwright and playwright_session is not None and not force_requests_for_binary_candidate:
+                    try:
+                        html = playwright_session.fetch_html(url)
+                        fetched_by_playwright = True
+                    except Exception as exc:
+                        logging.warning("playwright fetch failed %s: %s; falling back to requests", url, exc)
+
+                if not fetched_by_playwright:
+                    response = fetch(session, url)
+                    requests_pages_seen += 1
+                    content_type = (response.headers.get("Content-Type") or "").lower()
+                    if response.status_code >= 400:
+                        if is_cloudflare_challenge_response(response.status_code, response.text):
+                            try:
+                                api_links = discover_links_via_zendesk_api(session, response.url or url, cfg.allowed_hosts)
+                            except Exception as exc:
+                                logging.warning("zendesk api fallback failed %s: %s", url, exc)
+                                api_links = []
+                            if api_links:
+                                zendesk_api_seed_done = True
+                                logging.info(
+                                    "zendesk api fallback vendor=%s url=%s links=%s",
+                                    cfg.name,
+                                    url,
+                                    len(api_links),
+                                )
+                                _enqueue_discovered_links(
+                                    api_links,
+                                    cfg,
+                                    depth=depth,
+                                    queue=queue,
+                                    seen=seen,
+                                    enqueued=enqueued,
+                                    catalog_links=catalog_links,
+                                    download_links=download_links,
+                                )
+                        pages_crawled += 1
+                        progress.update(1)
+                        continue
+                    if any(mime in content_type for mime in BINARY_MIME_HINTS):
+                        download_links.add(url)
+                        if url not in downloaded_urls:
+                            saved = download_file(session, url, downloads_dir)
+                            if saved:
+                                downloaded_urls.add(url)
+                        pages_crawled += 1
+                        progress.update(1)
+                        sleep_polite(cfg)
+                        continue
+                    html = response.text
+                    is_js_shell = looks_like_js_shell(html)
+                    if is_js_shell:
+                        requests_js_shell_hits += 1
+                    if playwright_session is not None and use_playwright_fallback and is_js_shell:
+                        try:
+                            html = playwright_session.fetch_html(url)
+                        except Exception as exc:
+                            logging.warning("playwright fallback failed %s: %s", url, exc)
+                    if (
+                        playwright_session is not None
+                        and not adaptive_force_playwright
+                        and requests_pages_seen >= 6
+                        and requests_js_shell_hits >= 3
+                    ):
+                        adaptive_force_playwright = True
+                        logging.info(
+                            "Adaptive mode enabled Playwright primary for vendor=%s (requests_pages=%s js_shell_hits=%s)",
+                            cfg.name,
+                            requests_pages_seen,
+                            requests_js_shell_hits,
+                        )
+            except Exception as exc:
+                logging.warning("fetch failed %s: %s", url, exc)
+                pages_crawled += 1
+                progress.update(1)
+                sleep_polite(cfg)
+                continue
+
+            if is_cloudflare_challenge_html(html):
+                try:
+                    api_links = discover_links_via_zendesk_api(session, url, cfg.allowed_hosts)
+                except Exception as exc:
+                    logging.warning("zendesk api fallback failed %s: %s", url, exc)
+                    api_links = []
+                if api_links:
+                    zendesk_api_seed_done = True
+                    logging.info(
+                        "zendesk api fallback vendor=%s url=%s links=%s",
+                        cfg.name,
+                        url,
+                        len(api_links),
+                    )
+                    _enqueue_discovered_links(
+                        api_links,
+                        cfg,
+                        depth=depth,
+                        queue=queue,
+                        seen=seen,
+                        enqueued=enqueued,
+                        catalog_links=catalog_links,
+                        download_links=download_links,
+                    )
+                    pages_crawled += 1
+                    progress.update(1)
+                    continue
+
+            if save_html_snapshots:
+                snapshot_path = os.path.join(html_dir, f"{url_hash(url)}.html")
+                with open(snapshot_path, "w", encoding="utf-8", errors="ignore") as file:
+                    file.write(html)
+
+            if guess_is_catalog_page(url, cfg):
+                catalog_links.add(url)
+
+            if guess_is_productish(url, cfg) and url not in parsed_product_urls and url not in parsed_catalog_urls:
+                parsed_row = parse_product_page(url, html, getattr(cfg, "custom_selectors", None))
+                ensure_catalog_number(parsed_row)
+                if (
+                    playwright_session is not None
+                    and use_playwright_fallback
+                    and not fetched_by_playwright
+                    and needs_js_enrichment(parsed_row)
+                ):
+                    try:
+                        rendered_html = playwright_session.fetch_html(url)
+                        rendered_row = parse_product_page(url, rendered_html, getattr(cfg, "custom_selectors", None))
+                        ensure_catalog_number(rendered_row)
+                        if product_row_quality_score(rendered_row) >= product_row_quality_score(parsed_row):
+                            parsed_row = rendered_row
+                            html = rendered_html
+                            logging.info("js enrichment applied vendor=%s url=%s", cfg.name, url)
+                    except Exception as exc:
+                        logging.warning("js enrichment failed %s: %s", url, exc)
+                if str(parsed_row.get("content_type", "")).strip().lower() == "interactive_catalog":
+                    parsed_catalog_urls.add(url)
+                    catalog_rows.append(parsed_row)
+                    if len(catalog_rows) >= PRODUCT_ROWS_FLUSH_SIZE:
+                        write_jsonl(catalog_entries_path, catalog_rows)
+                        catalog_rows = []
+                    logging.info("capture interactive catalog page vendor=%s url=%s", cfg.name, url)
+                elif not bool(parsed_row.get("is_product_detail", True)):
+                    logging.info("skip listing-like page vendor=%s url=%s", cfg.name, url)
+                else:
+                    parsed_product_urls.add(url)
+                    product_rows.append(parsed_row)
+                    # Batch product writes to reduce disk I/O during long crawls.
+                    if len(product_rows) >= PRODUCT_ROWS_FLUSH_SIZE:
+                        write_jsonl(products_path, product_rows)
+                        product_rows = []
+
+            discovered_links = extract_links(url, html)
+            discovered_links.extend(extract_links_from_embedded_data(url, html, cfg))
+            _enqueue_discovered_links(
+                discovered_links,
+                cfg,
+                depth=depth,
+                queue=queue,
+                seen=seen,
+                enqueued=enqueued,
+                catalog_links=catalog_links,
+                download_links=download_links,
+            )
+
+            pages_crawled += 1
+            progress.update(1)
+
+            if checkpoint_every > 0 and pages_crawled % checkpoint_every == 0:
+                save_checkpoint(
+                    checkpoint_path,
+                    _checkpoint_payload(
+                        queue,
+                        seen,
+                        enqueued,
+                        parsed_product_urls,
+                        parsed_catalog_urls,
+                        catalog_links,
+                        download_links,
+                        downloaded_urls,
+                        pages_crawled,
+                    ),
+                )
+
+            sleep_polite(cfg)
+
+    progress.close()
+
+    if product_rows:
+        write_jsonl(products_path, product_rows)
+    if catalog_rows:
+        write_jsonl(catalog_entries_path, catalog_rows)
+
+    with open(os.path.join(site_dir, "catalog_links.txt"), "w", encoding="utf-8") as file:
+        for link in sorted(catalog_links):
+            file.write(link + "\n")
+
+    with open(os.path.join(site_dir, "download_links.txt"), "w", encoding="utf-8") as file:
+        for link in sorted(download_links):
+            file.write(link + "\n")
+
+    if not stopped:
+        for link in tqdm(sorted(download_links), desc=f"Downloading binaries {cfg.name}", unit="file"):
+            if _wait_if_paused(pause_flag_path, stop_flag_path, cfg.name):
+                stopped = True
+                _event(run_id, "crawl_stop_requested", vendor=cfg.name, pages_crawled=pages_crawled)
+                break
+            if link not in downloaded_urls:
+                saved = download_file(session, link, downloads_dir)
+                if saved:
+                    downloaded_urls.add(link)
+            sleep_polite(cfg)
+
+    if stopped:
+        save_checkpoint(
+            checkpoint_path,
+            _checkpoint_payload(
+                queue,
+                seen,
+                enqueued,
+                parsed_product_urls,
+                parsed_catalog_urls,
+                catalog_links,
+                download_links,
+                downloaded_urls,
+                pages_crawled,
+            ),
+        )
+    else:
+        remove_checkpoint(checkpoint_path)
+
+    catalog_total = len(parsed_product_urls)
+    catalog_missing = 0
+    if os.path.exists(products_path):
+        try:
+            rows = load_jsonl(products_path)
+            catalog_total = len(rows)
+            catalog_missing = sum(1 for row in rows if not str(row.get("catalog_number", "")).strip())
+        except Exception:
+            catalog_missing = 0
+    catalog_coverage_pct = 0.0 if catalog_total <= 0 else ((catalog_total - catalog_missing) / catalog_total) * 100.0
+
+    # Auto-Heal: 0 products or weak catalog-number coverage, if Gemini is configured
+    if not stopped and pages_crawled > 0 and (catalog_total == 0 or catalog_coverage_pct < 60.0):
+        _auto_heal_vendor_if_needed(cfg, seen, html_dir)
+
+    result = CrawlResult(
+        vendor=cfg.name,
+        pages_crawled=pages_crawled,
+        catalog_pages=len(catalog_links),
+        downloads=len(download_links),
+        products_total=catalog_total,
+        products_new=max(0, len(parsed_product_urls) - products_before),
+        resumed=resumed,
+        stopped=stopped,
+        checkpoint_path=checkpoint_path,
+        elapsed_sec=time.time() - started,
+        catalog_missing=catalog_missing,
+        catalog_coverage_pct=catalog_coverage_pct,
+    )
+    write_json(report_path, result.to_dict())
+    _event(run_id, "crawl_done", **result.to_dict())
+    return result
+
+
+def _persist_healed_vendor_rules(cfg: SiteConfig, diag: Dict[str, Any]) -> None:
+    """Write healed selectors to the active company indexes file, not the global template catalog."""
+    vendors_file = str(os.environ.get("CATALOG_VENDORS_FILE") or "").strip()
+    normalized = vendors_file.replace("\\", "/")
+    if vendors_file and "company_indexes" in normalized:
+        try:
+            from pathlib import Path
+            from backend.services.index_service import index_service
+
+            company_id = Path(vendors_file).stem
+            index_service.apply_heal_diagnosis(company_id, cfg.name, diag)
+            logging.info("Saved AI-healed rules for %s to company indexes %s", cfg.name, company_id)
+            return
+        except Exception as exc:
+            logging.warning("Could not persist company-scoped heal for %s: %s", cfg.name, exc)
+            return
+    try:
+        from backend.services.vendor_service import vendor_service
+
+        all_vendors = vendor_service.get_all_vendors()
+        for vendor in all_vendors:
+            if str(vendor.get("name") or "").lower() != cfg.name.lower():
+                continue
+            if diag.get("recommended_start_urls"):
+                vendor["start_urls"] = diag["recommended_start_urls"]
+            if diag.get("use_playwright") is not None:
+                vendor["use_playwright"] = bool(diag.get("use_playwright"))
+            if diag.get("product_keywords"):
+                vendor["product_keywords"] = diag["product_keywords"]
+            if diag.get("custom_selectors"):
+                vendor["custom_selectors"] = diag["custom_selectors"]
+            break
+        vendor_service.save_vendors(all_vendors)
+        logging.info("Saved AI-healed rules for vendor %s to global vendors.json", cfg.name)
+    except Exception as exc:
+        logging.warning("Could not persist global heal for %s: %s", cfg.name, exc)
+
+
+def _auto_heal_vendor_if_needed(cfg: SiteConfig, seen_urls: Set[str], html_dir: str) -> None:
+    """If Gemini Auto-Healing is configured and enabled, diagnose failed vendor and persist new rules."""
+    try:
+        from backend.core.config import settings
+        from backend.services.gemini_service import gemini_service
+
+        ai_cfg = settings.load_ai_config()
+        if not ai_cfg.get("gemini_api_key") or not ai_cfg.get("auto_heal_enabled", True):
+            return
+
+        sample_html = ""
+        sample_url = ""
+        for url in seen_urls:
+            snap = os.path.join(html_dir, f"{url_hash(url)}.html")
+            if os.path.exists(snap):
+                try:
+                    with open(snap, "r", encoding="utf-8", errors="ignore") as f:
+                        sample_html = f.read()
+                        sample_url = url
+                        if len(sample_html) > 1000:
+                            break
+                except Exception:
+                    pass
+
+        if not sample_html and cfg.start_urls:
+            sample_url = cfg.start_urls[0]
+            try:
+                resp = requests.get(sample_url, timeout=12)
+                sample_html = resp.text
+            except Exception:
+                pass
+
+        if not sample_html:
+            return
+
+        logging.info("Triggering Gemini AI Auto-Healing diagnosis for vendor: %s (url=%s)", cfg.name, sample_url)
+        diagnosis_res = gemini_service.diagnose_and_heal_vendor(
+            vendor_name=cfg.name,
+            target_url=sample_url,
+            raw_html=sample_html,
+            sample_links=list(seen_urls)[:30],
+        )
+
+        if diagnosis_res.get("ok"):
+            diag = diagnosis_res.get("diagnosis", {})
+            logging.info("Gemini AI Auto-Healing succeeded for %s: %s", cfg.name, diag.get("analysis", ""))
+            _persist_healed_vendor_rules(cfg, diag)
+    except Exception as exc:
+        logging.warning("AI Auto-Healing hook encountered error (non-fatal): %s", exc)

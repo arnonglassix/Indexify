@@ -1,0 +1,166 @@
+"""Crawler control router (supporting legacy endpoints + modern /api/v1/crawler)."""
+
+import json
+import os
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi.responses import PlainTextResponse
+
+from ..core.config import settings
+from ..schemas.crawler import CrawlerControlRequest, CrawlerLogResponse, CrawlerRunRequest, CrawlerStatusResponse
+from ..services.crawler_service import crawler_service
+from ..services.company_service import company_service
+
+router = APIRouter(tags=["Crawler Control"])
+
+
+@router.post("/api/run")
+@router.post("/api/v1/crawler/run")
+def run_crawler(req: CrawlerRunRequest):
+    try:
+        res = crawler_service.start_crawl(req)
+        if req.company_id:
+            from ..services.automation_service import automation_service
+            adopted = automation_service.adopt_running_crawl(str(req.company_id), reason="live")
+            res = {**res, **adopted}
+        return {"ok": True, **res}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/api/stop")
+@router.post("/api/run/stop")
+@router.post("/api/v1/crawler/stop")
+def stop_crawler(req: Optional[CrawlerControlRequest] = None):
+    res = crawler_service.stop_crawl()
+    return {"ok": True, **res}
+
+
+@router.post("/api/pause")
+@router.post("/api/run/pause")
+@router.post("/api/v1/crawler/pause")
+def pause_crawler(req: Optional[CrawlerControlRequest] = None):
+    res = crawler_service.pause_crawl()
+    return {"ok": True, **res}
+
+
+@router.post("/api/resume")
+@router.post("/api/run/resume")
+@router.post("/api/v1/crawler/resume")
+def resume_crawler(req: Optional[CrawlerControlRequest] = None):
+    res = crawler_service.resume_crawl()
+    return {"ok": True, **res}
+
+
+@router.get("/api/run/state")
+@router.get("/api/status", response_model=CrawlerStatusResponse)
+@router.get("/api/v1/crawler/status", response_model=CrawlerStatusResponse)
+def get_crawler_status(
+    tail_lines: int = Query(default=100, ge=0, le=1000),
+    company_id: Optional[str] = Query(default=None),
+):
+    status = crawler_service.get_status(tail_lines=tail_lines)
+    return {
+        "ok": True,
+        "running": status.running,
+        "paused": status.paused,
+        "stopped": status.stopped,
+        "active_company_id": status.active_company_id,
+        "started_at": status.started_at,
+        "started_at_epoch": status.started_at,
+        "elapsed_sec": status.elapsed_sec,
+        "exit_code": status.last_exit_code,
+        "last_exit_code": status.last_exit_code,
+        "last_command": status.last_command,
+        "log_path": status.log_path,
+        "log_tail": status.log_tail,
+        "pause_requested": status.paused,
+        "stop_requested": status.stopped,
+    }
+
+
+@router.get("/api/run/logs")
+@router.get("/api/logs")
+@router.get("/api/v1/crawler/logs")
+def get_crawler_logs(
+    tail: int = Query(default=220, ge=1, le=5000),
+    limit: int = Query(default=500, ge=1, le=5000),
+    company_id: Optional[str] = Query(default=None),
+):
+    num_lines = tail if tail else limit
+    lines = crawler_service.get_logs(limit=num_lines)
+    return {
+        "ok": True,
+        "lines": lines,
+        "line_count": len(lines),
+        "text": "\n".join(lines),
+    }
+
+
+@router.get("/api/products/live")
+def get_live_products(
+    company_id: Optional[str] = Query(default=None),
+    vendor: Optional[str] = Query(default=None),
+    limit: int = Query(default=300, ge=1, le=2000),
+):
+    """Retrieve recently extracted products for the company workspace or global."""
+    products: List[Dict[str, Any]] = []
+    vendors_found: List[str] = []
+
+    # Check company out dir first
+    search_dirs = []
+    if company_id:
+        search_dirs.append(settings.OUT_ROOT / "companies" / company_id)
+    else:
+        search_dirs.append(settings.OUT_ROOT)
+
+    for base_dir in search_dirs:
+        if not base_dir.exists():
+            continue
+        p_files = list(base_dir.glob("**/products.jsonl"))
+        # Sort files so roborock or the requested vendor comes first if relevant
+        if vendor:
+            p_files.sort(key=lambda p: 0 if p.parent.name.lower() == vendor.lower() else 1)
+
+        for p_file in p_files:
+            v_name = p_file.parent.name
+            if v_name.startswith("_"):
+                continue
+            if v_name not in vendors_found:
+                vendors_found.append(v_name)
+            if vendor and v_name.lower() != vendor.lower():
+                continue
+            try:
+                with open(p_file, "r", encoding="utf-8", errors="replace") as f:
+                    for line in f:
+                        line = line.strip()
+                        if not line:
+                            continue
+                        try:
+                            row = json.loads(line)
+                            products.append({"vendor": v_name, "data": row})
+                        except Exception:
+                            continue
+            except Exception:
+                continue
+        if products:
+            break
+
+    status = crawler_service.get_status(tail_lines=0)
+    return {
+        "ok": True,
+        "products": products[:limit],
+        "total_products": len(products),
+        "selected_vendors": vendors_found,
+        "running": status.running,
+    }
+
+
+@router.get("/api/logs/raw", response_class=PlainTextResponse)
+def get_raw_crawler_logs():
+    status = crawler_service.get_status(tail_lines=0)
+    if status.log_path and os.path.exists(status.log_path):
+        with open(status.log_path, "r", encoding="utf-8", errors="replace") as f:
+            return f.read()
+    return "\n".join(crawler_service.get_logs(limit=1000))

@@ -1,0 +1,119 @@
+services:
+  holycow-backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: holycow-backend:local
+    command: ["uvicorn", "backend.app:app", "--host", "0.0.0.0", "--port", "8777"]
+    ports:
+      - "8777:8777"
+    environment:
+      PYTHONPATH: /app
+      POSTGRES_HOST: pgvector
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-holycow_index}
+      POSTGRES_USER: ${POSTGRES_USER:-holycow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-holycow_secret}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-holycow}:${POSTGRES_PASSWORD:-holycow_secret}@pgvector:5432/${POSTGRES_DB:-holycow_index}
+      RETRIEVAL_OUT_ROOT: /app/out_catalogs
+      CATALOG_OUT: /app/out_catalogs
+      RETRIEVAL_COMPANIES_FILE: /app/state/retrieval_companies.json
+      GLASSIX_STATE_ROOT: /app/state
+      COMPANY_INDEXES_DIR: /app/state/company_indexes
+      COMPANY_JOBS_DIR: /app/state/company_jobs
+      RETRIEVAL_REQUIRE_API_KEY: ${RETRIEVAL_REQUIRE_API_KEY:-false}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.7-flash}
+      AUTO_HEAL_ENABLED: ${AUTO_HEAL_ENABLED:-true}
+      GLASSIX_WORKSPACE: ${GLASSIX_WORKSPACE:-}
+      GLASSIX_API_KEY: ${GLASSIX_API_KEY:-}
+      GLASSIX_API_SECRET: ${GLASSIX_API_SECRET:-}
+    depends_on:
+      pgvector:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - 'import urllib.request; resp = urllib.request.urlopen("http://127.0.0.1:8777/health", timeout=5); raise SystemExit(0 if resp.status == 200 else 1)'
+      interval: 20s
+      timeout: 10s
+      retries: 8
+      start_period: 90s
+    restart: unless-stopped
+    shm_size: "1gb"
+    volumes:
+      - ${CATALOG_OUT_HOST:-./out_catalogs}:/app/out_catalogs
+      - ${STATE_ROOT_HOST:-./state}:/app/state
+
+  admin-portal:
+    build:
+      context: ./scripts/admin-portal
+      dockerfile: Dockerfile
+    image: holycow-admin-portal:local
+    ports:
+      - "3000:3000"
+    environment:
+      VITE_API_PROXY: http://holycow-backend:8777
+    depends_on:
+      holycow-backend:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - 'require("http").get("http://127.0.0.1:3000",(res)=>process.exit(res.statusCode===200?0:1)).on("error",()=>process.exit(1));'
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 25s
+    restart: unless-stopped
+
+  pgvector:
+    image: pgvector/pgvector:pg16
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-holycow_index}
+      POSTGRES_USER: ${POSTGRES_USER:-holycow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-holycow_secret}
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U ${POSTGRES_USER:-holycow} -d ${POSTGRES_DB:-holycow_index}
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    restart: unless-stopped
+    volumes:
+      - pgvector_data:/var/lib/postgresql/data
+      - ./scripts/docker/init-pgvector.sql:/docker-entrypoint-initdb.d/01-vector.sql:ro
+
+  pipeline:
+    profiles: ["crawl"]
+    image: holycow-backend:local
+    working_dir: /app
+    entrypoint: ["python", "catalog_crawler.py"]
+    environment:
+      PYTHONPATH: /app
+      CATALOG_OUT: /app/out_catalogs
+      GLASSIX_STATE_ROOT: /app/state
+      POSTGRES_HOST: pgvector
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-holycow_index}
+      POSTGRES_USER: ${POSTGRES_USER:-holycow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-holycow_secret}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-holycow}:${POSTGRES_PASSWORD:-holycow_secret}@pgvector:5432/${POSTGRES_DB:-holycow_index}
+    volumes:
+      - ${CATALOG_OUT_HOST:-./out_catalogs}:/app/out_catalogs
+      - ${STATE_ROOT_HOST:-./state}:/app/state
+    depends_on:
+      pgvector:
+        condition: service_healthy
+    shm_size: "1gb"
+
+volumes:
+  pgvector_data:

@@ -1,0 +1,162 @@
+"""Unified Gamida / HolyCrawler 2.0 FastAPI Application."""
+
+import logging
+import os
+import sys
+import time
+import html
+from contextlib import asynccontextmanager
+from typing import AsyncGenerator
+
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from .core.config import settings
+from .core.database import db_manager
+from .core.security import authorize_catalog, authorize_management
+from .routers import ai_crawler, companies, crawler, health, products, search, security, users, vendors, websocket
+from .mcp.server import mcp_router
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger("holycow.backend")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    logger.info("Initializing HOLYCOW INDEX 2.0 Backend & MCP Service...")
+    settings.ensure_dirs()
+    db_manager.wait_for_connection()
+    try:
+        from .services.index_service import index_service
+        created = index_service.migrate_from_global()
+        if created:
+            logger.info("Migrated crawl indexes for %s companies", created)
+    except Exception as exc:
+        logger.warning("Company index migration skipped: %s", exc)
+    try:
+        from .services.operator_key_service import operator_key_service
+        operator_key_service.ensure()
+    except Exception as exc:
+        logger.warning("Operator key bootstrap skipped: %s", exc)
+    from .services.automation_service import automation_service
+    if "pytest" not in sys.modules:
+        automation_service.start()
+        try:
+            promoted = automation_service.bootstrap_existing_catalogs()
+            if promoted:
+                logger.info("Existing catalogs ready for MCP: %s", ", ".join(promoted))
+        except Exception as exc:
+            logger.warning("Catalog bootstrap skipped: %s", exc)
+    yield
+    automation_service.stop()
+    logger.info("Shutting down HOLYCOW INDEX 2.0 Backend & MCP Service...")
+    db_manager.close()
+
+
+app = FastAPI(
+    title="HOLYCOW INDEX API & Glassix MCP Server",
+    description="Unified Enterprise Crawler, PGVector Search & Model Context Protocol (MCP) Server for Glassix AI",
+    version="2.0.0",
+    lifespan=lifespan,
+)
+
+# CORS middleware for React Admin Portal
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.CORS_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "x-api-key", "x-super-admin-key", "x-company-admin-key", "x-company-api-key", "x-company-id"],
+)
+
+
+@app.middleware("http")
+async def add_process_time_and_log(request: Request, call_next):
+    start_time = time.time()
+    response = await call_next(request)
+    process_time = round(time.time() - start_time, 4)
+    response.headers["X-Process-Time"] = str(process_time)
+    return response
+
+
+# Include Routers
+app.include_router(health.router)
+app.include_router(crawler.router, dependencies=[Depends(authorize_management)])
+app.include_router(companies.router, dependencies=[Depends(authorize_management)])
+app.include_router(security.router, dependencies=[Depends(authorize_management)])
+app.include_router(search.router, dependencies=[Depends(authorize_catalog)])
+app.include_router(vendors.router, dependencies=[Depends(authorize_management)])
+app.include_router(products.router, dependencies=[Depends(authorize_catalog)])
+app.include_router(websocket.router)
+app.include_router(mcp_router)
+app.include_router(ai_crawler.router, dependencies=[Depends(authorize_management)])
+app.include_router(users.router, dependencies=[Depends(authorize_management)])
+
+# Mount static files if present (e.g., out_catalogs, dashboard, admin portal build)
+dist_dir = settings.PROJECT_ROOT / "scripts" / "admin-portal" / "dist"
+if dist_dir.exists():
+    app.mount("/portal", StaticFiles(directory=str(dist_dir), html=True), name="portal")
+    assets_dir = dist_dir / "assets"
+    if assets_dir.exists():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+
+def _catalog_file(base, catalog_path: str):
+    from fastapi.responses import FileResponse
+
+    base = base.resolve()
+    target = (base / catalog_path).resolve()
+    if not target.is_relative_to(base) or any(part.startswith(".") or part.startswith("_") for part in target.relative_to(base).parts):
+        raise HTTPException(status_code=404, detail="Catalog file not found")
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="Catalog file not found")
+    return FileResponse(target, headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+
+
+@app.get("/catalogs/companies/{company_id}/{catalog_path:path}", dependencies=[Depends(authorize_catalog)])
+def get_company_catalog(company_id: str, catalog_path: str):
+    return _catalog_file(settings.OUT_ROOT / "companies" / company_id, catalog_path)
+
+
+@app.get("/catalogs/{catalog_path:path}", dependencies=[Depends(authorize_management)])
+def get_operator_catalog(request: Request, catalog_path: str):
+    if not request.state.principal.is_operator:
+        raise HTTPException(status_code=403, detail="Operator credentials are required")
+    return _catalog_file(settings.OUT_ROOT, catalog_path)
+
+
+from fastapi.responses import JSONResponse, RedirectResponse, HTMLResponse
+from .services.company_service import company_service
+
+@app.get("/qa/company/{company_id}", response_class=HTMLResponse, dependencies=[Depends(authorize_management)])
+def get_company_dashboard_html(company_id: str):
+    dashboard_path = settings.OUT_ROOT / "companies" / company_id / "dashboard.html"
+    if dashboard_path.exists():
+        with open(dashboard_path, "r", encoding="utf-8") as f:
+            content = f.read()
+        company = company_service.get_company(company_id) or {}
+        cname = html.escape(company.get("company_name", company_id))
+        content = content.replace("HolyCrawler Pipeline Monitor", f"לוח בקרה ומדדי סחיבה - {cname}")
+        return HTMLResponse(content=content)
+    return HTMLResponse(f"<h1>לוח בקרה עבור {html.escape(company_id)} מוכן</h1>")
+
+@app.get("/")
+def root(request: Request):
+    if dist_dir.exists() and "text/html" in request.headers.get("accept", ""):
+        return RedirectResponse(url="/portal/")
+    return {
+        "service": "HOLYCOW INDEX 2.0",
+        "docs": "/docs",
+        "health": "/health",
+        "admin_portal": "/portal/" if dist_dir.exists() else "http://localhost:3000",
+    }
+
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("backend.app:app", host=settings.HOST, port=settings.PORT, reload=True)

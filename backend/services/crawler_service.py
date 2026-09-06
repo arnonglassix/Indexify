@@ -1,0 +1,290 @@
+"""Crawler service: process management, pause/stop controls, log streaming."""
+
+import asyncio
+from collections import deque
+import logging
+import os
+import subprocess
+import sys
+import threading
+import time
+from typing import Any, Deque, Dict, List, Optional, Set
+
+from ..core.config import settings
+from ..schemas.crawler import CrawlerRunRequest, CrawlerStatusResponse
+
+logger = logging.getLogger("gamida.backend.crawler_service")
+
+
+class CrawlerService:
+    def __init__(self, *, max_log_lines: int = 5000) -> None:
+        self._lock = threading.Lock()
+        self._process: Optional[subprocess.Popen] = None
+        self._started_at: float = 0.0
+        self._last_command: List[str] = []
+        self._last_exit_code: Optional[int] = None
+        self._log_lines: Deque[str] = deque(maxlen=max_log_lines)
+        self._log_path: str = ""
+        self._control_dir: str = ""
+        self._active_company_id: str = ""
+        self._output_root: str = ""
+        self._last_log_at: float = 0.0
+        self._subscribers: Set[asyncio.Queue] = set()
+
+    def _flag_path(self, name: str) -> str:
+        if not self._control_dir:
+            return ""
+        return os.path.join(self._control_dir, f"{name}.flag")
+
+    def is_flag_set(self, name: str) -> bool:
+        path = self._flag_path(name)
+        return bool(path and os.path.exists(path))
+
+    def set_flag(self, name: str, enabled: bool) -> None:
+        path = self._flag_path(name)
+        if not path:
+            return
+        os.makedirs(self._control_dir, exist_ok=True)
+        if enabled:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(str(int(time.time())))
+        elif os.path.exists(path):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+
+    def start_crawl(self, req: CrawlerRunRequest, *, seed_root: Optional[str] = None) -> Dict[str, Any]:
+        with self._lock:
+            if self._process and self._process.poll() is None:
+                raise RuntimeError("Crawler is already running")
+
+            # Reset flags and state
+            self._log_lines.clear()
+            self._started_at = time.time()
+            self._last_log_at = self._started_at
+            self._last_exit_code = None
+            self._active_company_id = req.company_id or ""
+
+            # Prepare control dir
+            self._control_dir = str(settings.STATE_ROOT / "control")
+            os.makedirs(self._control_dir, exist_ok=True)
+            self.set_flag("pause", False)
+            self.set_flag("stop", False)
+
+            # Build command
+            py_exec = sys.executable
+            cmd = [py_exec, "catalog_crawler.py", "--mode", req.mode]
+
+            # Output folder
+            if req.company_id:
+                from .catalog_storage import prepare_run
+                from .index_service import index_service
+
+                selected = req.vendors or index_service.enabled_names(req.company_id)
+                if isinstance(selected, str):
+                    selected = [part.strip() for part in selected.split(",") if part.strip()]
+                self._output_root = str(prepare_run(settings.OUT_ROOT, req.company_id, selected, seed_root=seed_root))
+                out_dir = os.path.join(self._output_root, "companies", req.company_id)
+                cmd.extend(["--out", out_dir])
+            elif req.out:
+                self._output_root = str(req.out)
+                cmd.extend(["--out", req.out])
+
+            cmd.extend(["--control-dir", self._control_dir])
+
+            if req.vendors:
+                if isinstance(req.vendors, list):
+                    cmd.extend(["--vendors", ",".join(req.vendors)])
+                else:
+                    cmd.extend(["--vendors", str(req.vendors)])
+
+            if req.sync_to_glassix:
+                cmd.append("--sync-to-glassix")
+            else:
+                cmd.append("--no-sync-to-glassix")
+
+            if req.max_pages:
+                cmd.extend(["--max-pages", str(req.max_pages)])
+            if req.max_depth:
+                cmd.extend(["--max-depth", str(req.max_depth)])
+            if req.force_playwright:
+                cmd.append("--force-playwright")
+            if req.no_js_fallback:
+                cmd.append("--no-js-fallback")
+            if req.save_html_snapshots:
+                cmd.append("--save-html-snapshots")
+            if req.ignore_robots:
+                cmd.append("--ignore-robots")
+            if req.dashboard:
+                cmd.append("--dashboard")
+            else:
+                cmd.append("--no-dashboard")
+
+            if req.extra_args:
+                cmd.extend(req.extra_args)
+
+            self._last_command = cmd
+
+            # Setup log file
+            ts = time.strftime("%Y%m%d_%H%M%S")
+            log_dir = str(settings.LOG_ROOT)
+            os.makedirs(log_dir, exist_ok=True)
+            self._log_path = os.path.join(log_dir, f"crawl_{ts}.log")
+
+            # Launch process
+            env = dict(os.environ)
+            env["PYTHONUNBUFFERED"] = "1"
+            if req.company_id:
+                try:
+                    from .index_service import index_service
+                    env["CATALOG_VENDORS_FILE"] = str(index_service.indexes_file(req.company_id))
+                except Exception:
+                    pass
+            self._process = subprocess.Popen(
+                cmd,
+                cwd=str(settings.PROJECT_ROOT),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                env=env,
+            )
+
+            # Start thread to pump logs
+            thread = threading.Thread(target=self._pump_output, args=(self._process, self._log_path), daemon=True)
+            thread.start()
+
+            return {
+                "started": True,
+                "command": cmd,
+                "log_path": self._log_path,
+                "active_company_id": self._active_company_id,
+                "output_root": self._output_root,
+                "pid": self._process.pid,
+            }
+
+    def get_output_root(self, company_id: str) -> Optional[str]:
+        with self._lock:
+            return self._output_root if self._active_company_id == company_id and self._output_root else None
+
+    def process_id(self) -> Optional[int]:
+        with self._lock:
+            return self._process.pid if self._process else None
+
+    def _pump_output(self, process: subprocess.Popen, log_path: str) -> None:
+        file_handle = None
+        try:
+            if log_path:
+                file_handle = open(log_path, "a", encoding="utf-8", errors="replace")
+            if process.stdout:
+                for line in iter(process.stdout.readline, ""):
+                    clean_line = line.rstrip("\r\n")
+                    with self._lock:
+                        self._log_lines.append(clean_line)
+                        self._last_log_at = time.time()
+                    if file_handle:
+                        file_handle.write(clean_line + "\n")
+                        file_handle.flush()
+        except Exception as exc:
+            logger.error("Error pumping crawler output: %s", exc)
+        finally:
+            if file_handle:
+                try:
+                    file_handle.close()
+                except Exception:
+                    pass
+            with self._lock:
+                if process.poll() is not None:
+                    self._last_exit_code = process.poll()
+
+    def is_running(self) -> bool:
+        with self._lock:
+            return bool(self._process and self._process.poll() is None)
+
+    def running_elapsed_sec(self) -> float:
+        with self._lock:
+            if not (self._process and self._process.poll() is None):
+                return 0.0
+            started = self._started_at or time.time()
+            return max(0.0, time.time() - started)
+
+    def seconds_since_progress(self) -> float:
+        with self._lock:
+            if not (self._process and self._process.poll() is None):
+                return 0.0
+            marker = self._last_log_at or self._started_at
+            if not marker:
+                return 0.0
+            return max(0.0, time.time() - marker)
+
+    def kill_hung(self) -> Dict[str, Any]:
+        """Hard-stop a silent crawler. Soft stop flag first, then terminate/kill."""
+        with self._lock:
+            process = self._process
+            cid = self._active_company_id
+            if not process or process.poll() is not None:
+                return {"killed": False, "reason": "not_running", "company_id": cid or None}
+            self.set_flag("stop", True)
+        try:
+            process.terminate()
+            process.wait(timeout=8)
+        except Exception:
+            try:
+                process.kill()
+                process.wait(timeout=3)
+            except Exception:
+                pass
+        with self._lock:
+            self._last_exit_code = process.poll() if process.poll() is not None else -9
+        logger.warning("Watchdog killed hung crawler for company=%s exit=%s", cid, self._last_exit_code)
+        return {"killed": True, "company_id": cid or None, "exit_code": self._last_exit_code}
+
+    def stop_crawl(self) -> Dict[str, Any]:
+        with self._lock:
+            self.set_flag("stop", True)
+            if self._process and self._process.poll() is None:
+                # Soft stop via flag first, terminate if not responding
+                pass
+            return {"stopped": True, "stop_flag": True}
+
+    def pause_crawl(self) -> Dict[str, Any]:
+        with self._lock:
+            self.set_flag("pause", True)
+            return {"paused": True}
+
+    def resume_crawl(self) -> Dict[str, Any]:
+        with self._lock:
+            self.set_flag("pause", False)
+            return {"resumed": True}
+
+    def get_status(self, tail_lines: int = 100) -> CrawlerStatusResponse:
+        with self._lock:
+            running = bool(self._process and self._process.poll() is None)
+            exit_code = self._process.poll() if self._process else self._last_exit_code
+            paused = self.is_flag_set("pause")
+            stopped = self.is_flag_set("stop")
+            elapsed = round(time.time() - self._started_at, 2) if (running and self._started_at) else None
+
+            logs = list(self._log_lines)[-tail_lines:] if tail_lines > 0 else []
+
+            return CrawlerStatusResponse(
+                running=running,
+                paused=paused,
+                stopped=stopped,
+                active_company_id=self._active_company_id or None,
+                started_at=self._started_at or None,
+                elapsed_sec=elapsed,
+                last_exit_code=exit_code,
+                last_command=self._last_command,
+                log_path=self._log_path or None,
+                log_tail=logs,
+            )
+
+    def get_logs(self, limit: int = 500) -> List[str]:
+        with self._lock:
+            return list(self._log_lines)[-limit:]
+
+
+crawler_service = CrawlerService()

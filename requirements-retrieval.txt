@@ -1,0 +1,8 @@
+# Backend API extras (also installed via requirements.txt)
+fastapi>=0.115
+uvicorn[standard]>=0.30
+pymongo>=4.8
+psycopg[binary]>=3.2
+pgvector>=0.3.0
+numpy>=1.26
+httpx>=0.27.0

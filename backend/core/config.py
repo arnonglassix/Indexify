@@ -1,0 +1,130 @@
+"""Central configuration for HOLYCOW INDEX Backend (PostgreSQL + PGVector)."""
+
+import os
+from pathlib import Path
+from typing import List, Set
+
+
+def _compact(val: str) -> str:
+    return str(val or "").strip()
+
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    val = os.environ.get(name)
+    if val is None:
+        return default
+    return str(val).strip().lower() in {"1", "true", "yes", "on"}
+
+
+class Settings:
+    APP_NAME: str = "HOLYCOW INDEX"
+    VERSION: str = "2.0.0"
+
+    # Project paths
+    PROJECT_ROOT: Path = Path(__file__).resolve().parent.parent.parent
+    OUT_ROOT: Path = Path(os.environ.get("RETRIEVAL_OUT_ROOT") or os.environ.get("CATALOG_OUT") or PROJECT_ROOT / "out_catalogs")
+    STATE_ROOT: Path = Path(os.environ.get("GLASSIX_STATE_ROOT") or PROJECT_ROOT / "state")
+    LOG_ROOT: Path = STATE_ROOT / "logs"
+    COMPANIES_FILE: Path = Path(os.environ.get("RETRIEVAL_COMPANIES_FILE") or STATE_ROOT / "retrieval_companies.json")
+    VENDORS_FILE: Path = Path(os.environ.get("VENDORS_FILE") or STATE_ROOT / "vendors.json")
+    COMPANY_INDEXES_DIR: Path = Path(os.environ.get("COMPANY_INDEXES_DIR") or STATE_ROOT / "company_indexes")
+    COMPANY_JOBS_DIR: Path = Path(os.environ.get("COMPANY_JOBS_DIR") or STATE_ROOT / "company_jobs")
+    OPERATOR_KEYS_FILE: Path = Path(os.environ.get("OPERATOR_KEYS_FILE") or STATE_ROOT / "operator_keys.json")
+
+    # PostgreSQL & PGVector
+    POSTGRES_HOST: str = os.environ.get("POSTGRES_HOST", "localhost")
+    POSTGRES_PORT: int = int(os.environ.get("POSTGRES_PORT", "5432"))
+    POSTGRES_DB: str = os.environ.get("POSTGRES_DB", "holycow_index")
+    POSTGRES_USER: str = os.environ.get("POSTGRES_USER", "holycow")
+    POSTGRES_PASSWORD: str = os.environ.get("POSTGRES_PASSWORD", "holycow_secret")
+    POSTGRES_URI: str = os.environ.get(
+        "DATABASE_URL",
+        f"postgresql://{POSTGRES_USER}:{POSTGRES_PASSWORD}@{POSTGRES_HOST}:{POSTGRES_PORT}/{POSTGRES_DB}"
+    )
+
+    # Mongo (Optional backward compatibility fallback)
+    MONGO_URI: str = os.environ.get("RETRIEVAL_MONGO_URI") or os.environ.get("MONGO_URI") or "mongodb://localhost:27017"
+    MONGO_DB: str = os.environ.get("RETRIEVAL_MONGO_DB", "holycow_retrieval")
+
+    # Vector Settings
+    VECTOR_DIM: int = int(os.environ.get("HOLYCOW_VECTOR_DIM", "384"))
+    HNSW_M: int = int(os.environ.get("HOLYCOW_HNSW_M", "16"))
+    HNSW_EF: int = int(os.environ.get("HOLYCOW_HNSW_EF", "64"))
+
+    # Security
+    GLOBAL_API_KEY: str = _compact(os.environ.get("RETRIEVAL_API_KEY", ""))
+    GLOBAL_API_KEYS: Set[str] = {k.strip() for k in os.environ.get("RETRIEVAL_API_KEYS", "").split(",") if k.strip()}
+    if GLOBAL_API_KEY:
+        GLOBAL_API_KEYS.add(GLOBAL_API_KEY)
+    
+    REQUIRE_API_KEY: bool = _env_bool("RETRIEVAL_REQUIRE_API_KEY", True)
+    ALLOW_LOCAL_BOOTSTRAP: bool = _env_bool("RETRIEVAL_ALLOW_LOCAL_BOOTSTRAP", False)
+    CORS_ORIGINS: List[str] = [origin.strip() for origin in os.environ.get(
+        "RETRIEVAL_CORS_ORIGINS",
+        "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173",
+    ).split(",") if origin.strip()]
+    SUPER_ADMIN_KEYS: Set[str] = {k.strip() for k in os.environ.get("RETRIEVAL_SUPER_ADMIN_KEYS", "").split(",") if k.strip()}
+    
+    IP_ALLOWLIST_ENABLED: bool = _env_bool("RETRIEVAL_IP_ALLOWLIST_ENABLED", False)
+    IP_ALLOWLIST: Set[str] = {ip.strip() for ip in os.environ.get("RETRIEVAL_IP_ALLOWLIST", "").split(",") if ip.strip()}
+    TRUST_PROXY: bool = _env_bool("RETRIEVAL_TRUST_PROXY", False)
+
+    RATE_LIMIT_MAX: int = int(os.environ.get("RETRIEVAL_RATE_LIMIT_MAX", "120"))
+    RATE_LIMIT_WINDOW_SEC: int = int(os.environ.get("RETRIEVAL_RATE_LIMIT_WINDOW_SEC", "60"))
+    STRICT_COMPANY_SCOPE: bool = _env_bool("RETRIEVAL_STRICT_COMPANY_SCOPE", True)
+
+    # Server
+    HOST: str = os.environ.get("BACKEND_HOST", "0.0.0.0")
+    PORT: int = int(os.environ.get("BACKEND_PORT", "8777"))
+
+    # AI & Google Gemini Auto-Healing
+    AI_CONFIG_FILE: Path = STATE_ROOT / "ai_config.json"
+    GEMINI_API_KEY: str = _compact(os.environ.get("GEMINI_API_KEY", ""))
+    GEMINI_MODEL: str = os.environ.get("GEMINI_MODEL", "gemini-3.7-flash")
+    AUTO_HEAL_ENABLED: bool = _env_bool("AUTO_HEAL_ENABLED", True)
+
+    def load_ai_config(self) -> dict:
+        import json
+        if self.AI_CONFIG_FILE.exists():
+            try:
+                with open(self.AI_CONFIG_FILE, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    if data.get("gemini_api_key"):
+                        self.GEMINI_API_KEY = str(data["gemini_api_key"]).strip()
+                    if data.get("gemini_model"):
+                        self.GEMINI_MODEL = str(data["gemini_model"]).strip()
+                    if "auto_heal_enabled" in data:
+                        self.AUTO_HEAL_ENABLED = bool(data["auto_heal_enabled"])
+                    return data
+            except Exception:
+                pass
+        return {
+            "gemini_api_key": self.GEMINI_API_KEY,
+            "gemini_model": self.GEMINI_MODEL,
+            "auto_heal_enabled": self.AUTO_HEAL_ENABLED,
+        }
+
+    def save_ai_config(self, key: str, model: str = "gemini-3.7-flash", auto_heal: bool = True) -> None:
+        import json
+        self.GEMINI_API_KEY = key.strip()
+        self.GEMINI_MODEL = model.strip() or "gemini-3.7-flash"
+        self.AUTO_HEAL_ENABLED = auto_heal
+        self.STATE_ROOT.mkdir(parents=True, exist_ok=True)
+        with open(self.AI_CONFIG_FILE, "w", encoding="utf-8") as f:
+            json.dump({
+                "gemini_api_key": self.GEMINI_API_KEY,
+                "gemini_model": self.GEMINI_MODEL,
+                "auto_heal_enabled": self.AUTO_HEAL_ENABLED,
+            }, f, indent=2)
+
+    def ensure_dirs(self) -> None:
+        self.OUT_ROOT.mkdir(parents=True, exist_ok=True)
+        self.STATE_ROOT.mkdir(parents=True, exist_ok=True)
+        self.LOG_ROOT.mkdir(parents=True, exist_ok=True)
+        self.COMPANY_INDEXES_DIR.mkdir(parents=True, exist_ok=True)
+        self.COMPANY_JOBS_DIR.mkdir(parents=True, exist_ok=True)
+        self.load_ai_config()
+
+
+settings = Settings()
+settings.ensure_dirs()

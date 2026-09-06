@@ -1,0 +1,334 @@
+"""Per-company crawl indexes. Isolated from the global vendors.json template catalog."""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import threading
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
+
+from ..core.config import settings
+
+logger = logging.getLogger("holycow.index_service")
+
+
+def _normalize_id(value: str) -> str:
+    return str(value or "").strip().lower()
+
+
+def _as_list(value: Any) -> List[str]:
+    if isinstance(value, list):
+        return [str(item).strip() for item in value if str(item).strip()]
+    if isinstance(value, str) and value.strip():
+        return [part.strip() for part in value.replace("\n", ",").split(",") if part.strip()]
+    return []
+
+
+def _recipe_signature(row: Dict[str, Any]) -> str:
+    payload = {
+        "start_urls": row.get("start_urls") or [],
+        "custom_selectors": row.get("custom_selectors") or {},
+        "product_keywords": row.get("product_keywords") or [],
+        "use_playwright": bool(row.get("use_playwright")),
+        "recipe": row.get("recipe"),
+    }
+    return json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
+
+
+class IndexService:
+    def __init__(self, indexes_dir: str = "") -> None:
+        self.indexes_dir = Path(indexes_dir or str(settings.COMPANY_INDEXES_DIR))
+        self._lock = threading.Lock()
+        self._migrated = False
+
+    def indexes_file(self, company_id: str) -> Path:
+        cid = _normalize_id(company_id)
+        self.indexes_dir.mkdir(parents=True, exist_ok=True)
+        return self.indexes_dir / f"{cid}.json"
+
+    def _blank_index(self, name: str) -> Dict[str, Any]:
+        return {
+            "name": str(name or "").strip(),
+            "start_urls": [],
+            "allowed_hosts": [],
+            "use_playwright": False,
+            "max_pages": 1200,
+            "max_depth": 4,
+            "enabled": True,
+            "recipe": None,
+            "custom_selectors": {},
+            "product_keywords": [],
+            "last_run_at": None,
+            "last_run_status": "idle",
+            "product_count": 0,
+            "catalog_coverage_pct": 0.0,
+            "catalog_missing": 0,
+            "needs_recrawl": False,
+        }
+
+    def normalize_index(self, raw: Dict[str, Any]) -> Dict[str, Any]:
+        item = self._blank_index(str(raw.get("name") or ""))
+        item["start_urls"] = _as_list(raw.get("start_urls"))
+        item["allowed_hosts"] = _as_list(raw.get("allowed_hosts"))
+        if not item["allowed_hosts"]:
+            hosts: List[str] = []
+            for url in item["start_urls"]:
+                host = urlparse(url).hostname or ""
+                if host and host not in hosts:
+                    hosts.append(host)
+            item["allowed_hosts"] = hosts
+        item["use_playwright"] = bool(raw.get("use_playwright", False))
+        item["max_pages"] = int(raw.get("max_pages") or 1200)
+        item["max_depth"] = int(raw.get("max_depth") or 4)
+        item["enabled"] = bool(raw.get("enabled", True)) if "enabled" in raw else True
+        item["recipe"] = raw.get("recipe")
+        item["custom_selectors"] = raw.get("custom_selectors") if isinstance(raw.get("custom_selectors"), dict) else {}
+        item["product_keywords"] = _as_list(raw.get("product_keywords"))
+        item["last_run_at"] = raw.get("last_run_at")
+        item["last_run_status"] = str(raw.get("last_run_status") or "idle")
+        item["product_count"] = int(raw.get("product_count") or 0)
+        try:
+            item["catalog_coverage_pct"] = float(raw.get("catalog_coverage_pct") or 0)
+        except (TypeError, ValueError):
+            item["catalog_coverage_pct"] = 0.0
+        try:
+            item["catalog_missing"] = int(raw.get("catalog_missing") or 0)
+        except (TypeError, ValueError):
+            item["catalog_missing"] = 0
+        item["needs_recrawl"] = bool(raw.get("needs_recrawl", False))
+        for extra in ("domain_type", "auth_config"):
+            if raw.get(extra) is not None:
+                item[extra] = raw[extra]
+        return item
+
+    def get_indexes(self, company_id: str) -> List[Dict[str, Any]]:
+        cid = _normalize_id(company_id)
+        if not cid:
+            return []
+        path = self.indexes_file(cid)
+        with self._lock:
+            if not path.exists():
+                return []
+            try:
+                with open(path, "r", encoding="utf-8") as handle:
+                    payload = json.load(handle)
+            except Exception as exc:
+                logger.error("Failed reading indexes for %s: %s", cid, exc)
+                return []
+        rows = payload.get("indexes") if isinstance(payload, dict) else payload
+        if rows is None and isinstance(payload, dict):
+            rows = payload.get("vendors") or []
+        if not isinstance(rows, list):
+            return []
+        return [self.normalize_index(row) for row in rows if isinstance(row, dict) and row.get("name")]
+
+    def save_indexes(self, company_id: str, records: List[Dict[str, Any]], *, sync_company: bool = True) -> List[Dict[str, Any]]:
+        cid = _normalize_id(company_id)
+        if not cid:
+            raise ValueError("company_id is required")
+        previous = {row["name"].lower(): row for row in self.get_indexes(cid)}
+        explicit_recrawl = {
+            str(row.get("name") or "").strip().lower(): bool(row.get("needs_recrawl"))
+            for row in records
+            if isinstance(row, dict) and "needs_recrawl" in row and str(row.get("name") or "").strip()
+        }
+        normalized = [self.normalize_index(row) for row in records if isinstance(row, dict)]
+        seen = set()
+        unique: List[Dict[str, Any]] = []
+        for row in normalized:
+            key = row["name"].lower()
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            unique.append(row)
+
+        for row in unique:
+            old = previous.get(row["name"].lower())
+            key = row["name"].lower()
+            if old and _recipe_signature(old) != _recipe_signature(row):
+                row["needs_recrawl"] = True
+            elif key in explicit_recrawl:
+                row["needs_recrawl"] = explicit_recrawl[key]
+            else:
+                row["needs_recrawl"] = bool((old or {}).get("needs_recrawl"))
+
+        crawler_vendors = []
+        for row in unique:
+            if not row.get("enabled", True):
+                continue
+            crawler_vendors.append({
+                "name": row["name"],
+                "start_urls": row.get("start_urls") or [],
+                "allowed_hosts": row.get("allowed_hosts") or [],
+                "use_playwright": bool(row.get("use_playwright")),
+                "max_pages": int(row.get("max_pages") or 1200),
+                "max_depth": int(row.get("max_depth") or 4),
+                "custom_selectors": row.get("custom_selectors") or {},
+                "product_keywords": row.get("product_keywords") or [],
+            })
+
+        path = self.indexes_file(cid)
+        payload = {
+            "company_id": cid,
+            "indexes": unique,
+            "vendors": crawler_vendors,
+            "updated_at": int(time.time()),
+        }
+        with self._lock:
+            os.makedirs(path.parent, exist_ok=True)
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump(payload, handle, indent=2, ensure_ascii=False)
+
+        if sync_company:
+            try:
+                from .company_service import company_service
+                company_service.set_company_vendors(cid, [row["name"] for row in unique])
+            except Exception as exc:
+                logger.warning("Could not sync company vendor names for %s: %s", cid, exc)
+        return unique
+
+    def upsert_index(self, company_id: str, record: Dict[str, Any]) -> List[Dict[str, Any]]:
+        current = self.get_indexes(company_id)
+        incoming = self.normalize_index(record)
+        if not incoming["name"]:
+            raise ValueError("index name is required")
+        replaced = False
+        next_rows: List[Dict[str, Any]] = []
+        for row in current:
+            if row["name"].lower() == incoming["name"].lower():
+                merged = {**row, **incoming}
+                next_rows.append(self.normalize_index(merged))
+                replaced = True
+            else:
+                next_rows.append(row)
+        if not replaced:
+            next_rows.append(incoming)
+        return self.save_indexes(company_id, next_rows)
+
+    def get_templates(self) -> List[Dict[str, Any]]:
+        from pipeline.config import load_vendor_definitions
+        try:
+            rows = load_vendor_definitions(str(settings.VENDORS_FILE))
+        except Exception as exc:
+            logger.warning("Failed loading index templates: %s", exc)
+            return []
+        return [self.normalize_index(row) for row in rows if isinstance(row, dict)]
+
+    def migrate_from_global(self, companies: Optional[List[Dict[str, Any]]] = None) -> int:
+        """Copy matching global vendor templates into each company indexes file if missing."""
+        if companies is None:
+            from .company_service import company_service
+            companies = company_service.list_companies()
+        templates = {row["name"].lower(): row for row in self.get_templates()}
+        created = 0
+        for company in companies or []:
+            cid = _normalize_id(company.get("company_id") or "")
+            if not cid:
+                continue
+            path = self.indexes_file(cid)
+            if path.exists():
+                continue
+            names = company.get("vendors") or []
+            indexes: List[Dict[str, Any]] = []
+            for name in names:
+                key = str(name or "").strip().lower()
+                if not key:
+                    continue
+                src = templates.get(key)
+                indexes.append(self.normalize_index(src if src else {"name": name}))
+            self.save_indexes(cid, indexes, sync_company=False)
+            created += 1
+        self._migrated = True
+        return created
+
+    def enabled_names(self, company_id: str) -> List[str]:
+        return [row["name"] for row in self.get_indexes(company_id) if row.get("enabled", True)]
+
+    def names_needing_recrawl(self, company_id: str) -> List[str]:
+        return [
+            row["name"]
+            for row in self.get_indexes(company_id)
+            if row.get("enabled", True) and row.get("needs_recrawl")
+        ]
+
+    def health(self, company_id: str) -> Dict[str, Any]:
+        rows = self.get_indexes(company_id)
+        healthy = [row for row in rows if str(row.get("last_run_status") or "idle") in {"idle", "success", "completed_success", "triggered_running", "mcp_ready", "healed"}]
+        failed = [row for row in rows if "fail" in str(row.get("last_run_status") or "").lower()]
+        enabled = [row for row in rows if row.get("enabled", True)]
+        coverages = [float(row.get("catalog_coverage_pct") or 0) for row in enabled]
+        avg_coverage = round(sum(coverages) / len(coverages), 2) if coverages else 0.0
+        return {
+            "total": len(rows),
+            "enabled": len(enabled),
+            "healthy": len(healthy),
+            "failed": len(failed),
+            "catalog_coverage_pct": avg_coverage,
+            "indexes": rows,
+        }
+
+    def mark_run(self, company_id: str, *, status: str, names: Optional[List[str]] = None) -> None:
+        now = int(time.time())
+        rows = self.get_indexes(company_id)
+        wanted = {str(n).lower() for n in (names or [])}
+        for row in rows:
+            if wanted and row["name"].lower() not in wanted:
+                continue
+            row["last_run_at"] = now
+            row["last_run_status"] = status
+        if rows:
+            self.save_indexes(company_id, rows, sync_company=False)
+
+    def record_run_stats(
+        self,
+        company_id: str,
+        stats_by_name: Dict[str, Dict[str, Any]],
+        *,
+        default_status: str,
+    ) -> None:
+        now = int(time.time())
+        rows = self.get_indexes(company_id)
+        wanted = {str(name).lower(): payload for name, payload in (stats_by_name or {}).items()}
+        for row in rows:
+            extra = wanted.get(row["name"].lower())
+            if extra is None:
+                continue
+            row["last_run_at"] = now
+            row["last_run_status"] = str(extra.get("status") or default_status)
+            if extra.get("product_count") is not None:
+                row["product_count"] = int(extra.get("product_count") or 0)
+            if extra.get("catalog_coverage_pct") is not None:
+                row["catalog_coverage_pct"] = float(extra.get("catalog_coverage_pct") or 0)
+            if extra.get("catalog_missing") is not None:
+                row["catalog_missing"] = int(extra.get("catalog_missing") or 0)
+            row["needs_recrawl"] = False
+        if rows:
+            self.save_indexes(company_id, rows, sync_company=False)
+
+    def apply_heal_diagnosis(self, company_id: str, vendor_name: str, diagnosis: Dict[str, Any]) -> List[Dict[str, Any]]:
+        diag = diagnosis or {}
+        rows = self.get_indexes(company_id)
+        target = str(vendor_name or "").strip().lower()
+        for row in rows:
+            if row["name"].lower() != target:
+                continue
+            urls = diag.get("recommended_start_urls")
+            if isinstance(urls, list) and urls:
+                row["start_urls"] = [str(item).strip() for item in urls if str(item).strip()]
+            if diag.get("use_playwright") is not None:
+                row["use_playwright"] = bool(diag.get("use_playwright"))
+            keywords = diag.get("product_keywords")
+            if isinstance(keywords, list) and keywords:
+                row["product_keywords"] = [str(item).strip() for item in keywords if str(item).strip()]
+            selectors = diag.get("custom_selectors")
+            if isinstance(selectors, dict) and selectors:
+                row["custom_selectors"] = selectors
+            row["last_run_status"] = "healed"
+        return self.save_indexes(company_id, rows, sync_company=False)
+
+
+index_service = IndexService()

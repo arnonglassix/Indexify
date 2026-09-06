@@ -1,0 +1,42 @@
+---
+description: Completed HOLYCOW INDEX work — do not rebuild these; continue from remaining gaps only
+alwaysApply: true
+---
+
+# Do not repeat completed work
+
+## Current handoff — 2026-09-06, paused by user
+
+Read `docs/PROJECT_MEMORY.md` before continuing. It records all three agents (`/root/security`, `/root/reliability`, `/root/portal_ci`), file ownership, actual edits, test outcomes and unfinished integration. The user requested a pause. The new security, staging/ingestion and portal changes are PARTIAL and UNVERIFIED; do not run production automation or mark the plan complete. Docker availability stated below is historical and was not reproduced in this session. A verified runtime ZIP backup exists; details are in the Markdown memory. Resume only when the user asks.
+
+This product is **company-first**: Hub (operator) → Company (client) → Indexes (סחיבה sources) → Automation. Hebrew product terms: **אינדקסים**, **סחיבה**. Canonical companies file: `state/retrieval_companies.json`. Per-company indexes: `state/company_indexes/{id}.json`.
+
+## Already done — do not redo
+
+- **IA / routing:** Hub sidebar = Home, Companies, Global Security. Company sidebar = Overview, Indexes, Live Crawl, Search, Glassix, Team. Hash routes `#/hub`, `#/company/{id}/indexes|crawl|search|glassix|team`. Aliases map vendorSources/smartAi → indexes.
+- **Index isolation:** `index_service`, vendors GET/POST with `company_id`, startup migration from `vendors.json`, search/ingest scoped by `company_id` (`out_catalogs/companies/{id}/`).
+- **Automation:** `automation_service` 30s tick **starts on backend boot**, FIFO queue, one crawler, job log, `GET /v1/admin/companies/{id}/automation`. After crawl (scheduled, «סחוב עכשיו», or Live Crawl): quality gate → optional one AI heal + recrawl → scoped ingest → `mcp_ready_at`. Existing jsonl is promoted to MCP on startup if not yet ready. Recipe/URL change on an index sets `needs_recrawl` and enqueues. Watchdog kills silent crawler and retries once.
+- **Indexes UI:** `CompanyIndexes.tsx` (URL/template wizard, AI probe, enabled toggle, crawl now). CompanyForm Add Index tab is leftover — open workspace indexes instead of rebuilding a hub wizard.
+- **Glassix MCP is inbound:** Glassix **calls us**. We serve the company catalog via `/mcp/{company_id}`. Do not build outbound chat-to-Glassix. Optional KB push is separate. UI: paste MCP URL + `x-api-key` + `x-company-id` into Glassix. `glassix_config.direction = inbound_from_glassix`. Company live keys accepted on MCP. A live key is bound to its tenant; it cannot query another company.
+- **Keys:** companies auto-issue `hc_live_` / `hc_admin_` on create. `public_view` strips secrets. Reveal via `ensure_revealed_keys` / `GET /v1/admin/session/bootstrap`. Operator keys: `state/operator_keys.json`. App already calls `provisionKeys` on load and workspace open. TopBar «הנפק אוטומטית» overwrites into settings.
+- **Crawl product table:** `ProductResultsTable` + `ProductThumb` + `productDisplay.ts` on Live Crawl and Company Search. CSS: `.thumb-img` 52px. Do not invent a second product table.
+- **Catalog number:** store the number **as printed in the vendor index** (`sku` / Cat. No. / מק״ט / title prefix like `USB-210:`). Never Shopify `productID`, GTIN, Dirxion `book_code`, URL slug, `Custom`/`false`, or generated `HC-` hashes. Empty is better than a fake ID. Quality gate: skip `is_product_detail=false`, dedupe `(company_id, catalog_number)`, coverage threshold 60%.
+- **App compile:** `composeApiKeys` in `App.tsx` is a single valid function. Do not duplicate its signature.
+- **Overview:** `onOpenIndexes` / `onOpenCrawl`, coverage + MCP-ready cards, «סחוב עכשיו». Welcome / CompanyForm open `#/company/{id}/indexes`.
+- **Isolation scoring:** `search("Globex", company_id="acme")` requires a lexical hit or cosine ≥ 0.38.
+- **Docker stack (do not rebuild from scratch):** `docker compose up -d --build` from repo root. Services: `pgvector` (`pgvector/pgvector:pg16`, volume `gamida_pgvector_data`), `holycow-backend` (unified `Dockerfile`: portal `dist` + FastAPI + Playwright Chromium + crawler), `admin-portal` (vite preview + `VITE_API_PROXY=http://holycow-backend:8777`). One-off crawler: `docker compose --profile crawl run --rm pipeline`. Host ports: **8777** backend/portal/MCP, **3000** admin UI proxy, **5432** PG. Volumes: `./out_catalogs`, `./state`. `DATABASE_URL` inside Compose is `postgresql://…@pgvector:5432/…` (do not leak host `localhost`). Init: `scripts/docker/init-pgvector.sql`. `pipeline` is profile `crawl` only — do not start it on default `up`.
+- **Docker image:** `Dockerfile` multi-stage Node portal → `python:3.12-slim`, `requirements.txt`, `playwright install --with-deps chromium`, `CMD uvicorn backend.app:app --host 0.0.0.0 --port 8777`. `Dockerfile.retrieval` is a thin API-only fallback; Compose builds `Dockerfile`. `.dockerignore` excludes `state`, `out_catalogs`, `**/dist`. Portal `vite.config.ts` has `preview.proxy` + `allowedHosts`.
+- **PG wait + schema:** `db_manager.wait_for_connection()` in lifespan. `CREATE EXTENSION vector` **before** `register_vector` (fresh Docker PG has no vector type yet). CREATE + migrations include `catalog_number`, `company_id`, `gtin`, `price`, `price_currency`, `availability`, `raw_data`; `doc_id` is `VARCHAR(512)`. Health: `/health` → `pgvector_connected`.
+- **PG ingest robustness:** empty/`2,199.00` prices coerced; long `doc_id` hashed if >512; per-row skip so one bad row does not drop the batch. Failed ingest still leaves jsonl and previous `mcp_ready_at`.
+- **Docker verified (2026-09-03, still up 2026-09-06):** `/health` `pgvector_connected: true`; `/portal/` + assets; `:3000` proxies `/health`; `POST /mcp/gamida` initialize; ingest **gamida 626** / **bug 6** in PG; portal Hub companies + `#/company/gamida` Overview. Local uvicorn on 8777/8778 was stopped so Compose could bind.
+
+## Still open — continue here, don’t restart
+
+- Dirxion interactive catalogs: `book_code` is not a product מק״ט; extracting items from flipbooks is a later stage.
+- Production: set `RETRIEVAL_REQUIRE_API_KEY=true`. Failed PG ingest must keep previous jsonl (already the rule).
+- After portal UI edits: rebuild `scripts/admin-portal/dist` **and** `docker compose build holycow-backend admin-portal` (baked image + `:3000` image), or `/portal` stays stale.
+- C: disk is tight; Docker Desktop + Playwright image are large. Do not reinstall Docker Desktop. Do not force-kill WSL/Docker unless the engine is hung.
+
+## Conventions
+
+Keep pastel 2028 UI (Plus Jakarta / Assistant, indigo). Don’t rebrand. Don’t recreate plan todos. Don’t edit the plan file unless the user asks.
