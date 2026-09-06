@@ -114,8 +114,10 @@ class DatabaseManager:
             self._connected = False
             return False
 
-    def wait_for_connection(self, attempts: int = 20, delay: float = 1.5) -> bool:
+    def wait_for_connection(self, attempts: int = 0, delay: float = 0.0) -> bool:
         """Retry until PGVector is up (Docker Compose health lag, cold start)."""
+        attempts = attempts or settings.DB_CONNECT_ATTEMPTS
+        delay = delay or settings.DB_CONNECT_DELAY
         for attempt in range(1, max(1, attempts) + 1):
             if self.connect():
                 return True

@@ -46,6 +46,13 @@ class Settings:
     MONGO_URI: str = os.environ.get("RETRIEVAL_MONGO_URI") or os.environ.get("MONGO_URI") or "mongodb://localhost:27017"
     MONGO_DB: str = os.environ.get("RETRIEVAL_MONGO_DB", "holycow_retrieval")
 
+    # Startup / DB connection behavior. Lower these to run a search-only or
+    # diagnostic node without blocking on an absent PostgreSQL.
+    DB_CONNECT_ATTEMPTS: int = int(os.environ.get("RETRIEVAL_DB_CONNECT_ATTEMPTS", "20"))
+    DB_CONNECT_DELAY: float = float(os.environ.get("RETRIEVAL_DB_CONNECT_DELAY", "1.5"))
+    # Skip the background crawl/automation worker (e.g. a read-only API node).
+    DISABLE_AUTOMATION: bool = _env_bool("RETRIEVAL_DISABLE_AUTOMATION", False)
+
     # Vector Settings
     VECTOR_DIM: int = int(os.environ.get("HOLYCOW_VECTOR_DIM", "384"))
     HNSW_M: int = int(os.environ.get("HOLYCOW_HNSW_M", "16"))

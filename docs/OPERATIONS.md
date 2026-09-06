@@ -22,7 +22,23 @@ docker compose --profile crawl run --rm pipeline --mode crawl-sync --out /app/ou
 
 ### הרצה מקומית (ללא Docker)
 
-הבקאנד דורש PostgreSQL עם pgvector דרך `DATABASE_URL`. ללא מסד זמין החיפוש נופל אוטומטית לאינדקס-בזיכרון, וטעינה למסד תדווח `PostgreSQL is unavailable; previous searchable catalog was preserved` — הקטלוג הפעיל הקודם נשמר.
+לחיפוש מלא בייצור נדרש PostgreSQL עם pgvector דרך `DATABASE_URL`. אך אפשר להריץ צומת API/חיפוש **ללא מסד**: החיפוש נופל אוטומטית לאינדקס-בזיכרון (נבנה מ-`out_catalogs/`), וטעינה למסד תדווח `PostgreSQL is unavailable; previous searchable catalog was preserved`.
+
+הרצה מקומית מאומתת (חיפוש + MCP עובדים על נתוני אמת, ללא מסד ובלי הפעלת סחיבות רקע):
+
+```bash
+RETRIEVAL_DISABLE_AUTOMATION=true \
+RETRIEVAL_DB_CONNECT_ATTEMPTS=1 \
+RETRIEVAL_REQUIRE_API_KEY=false \
+python -m uvicorn backend.app:app --host 127.0.0.1 --port 8777
+```
+
+בדיקות מהירות: `GET /health`, `GET /api/v1/search?q=lock&company_id=<cid>`, ו-`POST /mcp/<cid>` עם `tools/call`. נתיבי הניהול נדחים ללא מפתח (401) גם כאשר `RETRIEVAL_REQUIRE_API_KEY=false`, ו-WebSocket הלוגים דורש handshake אימות ברמת מפעיל.
+
+דגלים תפעוליים רלוונטיים:
+
+- `RETRIEVAL_DISABLE_AUTOMATION` — לא מפעיל את עובד הסחיבה/תזמון (צומת קריאה בלבד או אבחון).
+- `RETRIEVAL_DB_CONNECT_ATTEMPTS` / `RETRIEVAL_DB_CONNECT_DELAY` — מכווננים את המתנת החיבור למסד באתחול; הנמכה מונעת חסימה כשאין מסד.
 
 ## מודל גרסאות הקטלוג
 
