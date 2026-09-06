@@ -52,6 +52,9 @@ class Settings:
     DB_CONNECT_DELAY: float = float(os.environ.get("RETRIEVAL_DB_CONNECT_DELAY", "1.5"))
     # Skip the background crawl/automation worker (e.g. a read-only API node).
     DISABLE_AUTOMATION: bool = _env_bool("RETRIEVAL_DISABLE_AUTOMATION", False)
+    # Use the online model (Gemini) to expand weak Hebrew queries, caching the
+    # learned English terms for next time. Needs a configured Gemini key.
+    GEMINI_QUERY_FALLBACK: bool = _env_bool("RETRIEVAL_GEMINI_QUERY_FALLBACK", True)
 
     # Vector Settings
     VECTOR_DIM: int = int(os.environ.get("HOLYCOW_VECTOR_DIM", "384"))

@@ -120,3 +120,27 @@ def test_hebrew_query_matches_english_only_product(tmp_path):
     results, _ = idx.search("מנעול lock", company_id="alpha", limit=5)
     assert results, "Hebrew 'מנעול' should match the English padlock product"
     assert results[0][0]["catalog_number"] == "P-500"
+
+
+def test_learned_terms_cache_feeds_expansion(tmp_path, monkeypatch):
+    """Terms learned from the online model persist and augment later expansions."""
+    from backend.core.config import settings
+    import backend.services.search_service as ss
+
+    monkeypatch.setattr(settings, "STATE_ROOT", tmp_path)
+    ss._LEARNED_TERMS = None  # reset module cache to the temp state root
+
+    # Before learning: an out-of-lexicon Hebrew phrase yields no English terms.
+    assert ss._expand_english_terms("עוגת שוקולד בלגית") == []
+
+    # Simulate the online model teaching us the mapping; it must persist.
+    ss._save_learned(ss._normalize_query_key("עוגת שוקולד בלגית"), ["belgian chocolate cake", "dessert"])
+    assert (tmp_path / "learned_query_terms.json").exists()
+
+    # After learning: the same query now expands to the learned English terms.
+    terms = ss._expand_english_terms("עוגת שוקולד בלגית")
+    assert "chocolate" in terms and "cake" in terms
+
+    # A fresh load (cold cache) still sees the persisted mapping.
+    ss._LEARNED_TERMS = None
+    assert "dessert" in ss._expand_english_terms("עוגת שוקולד בלגית")

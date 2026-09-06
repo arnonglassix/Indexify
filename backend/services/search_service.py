@@ -12,6 +12,7 @@ import math
 import os
 from pathlib import Path
 import re
+import threading
 import time
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -107,6 +108,11 @@ def _expand_english_terms(query: str) -> List[str]:
                 terms.extend(HE_EN_LEXICON[key])
             elif len(key) > 3 and key[0] in "בכלמשהו" and key[1:] in HE_EN_LEXICON:
                 terms.extend(HE_EN_LEXICON[key[1:]])
+    # Learned terms (accumulated from the online model) for this exact query.
+    learned = _load_learned().get(_normalize_query_key(q))
+    if learned:
+        for t in learned:
+            terms.extend(re.findall(r"[A-Za-z0-9]+", str(t).lower()))
     # de-dup, keep order
     seen: Set[str] = set()
     out: List[str] = []
@@ -126,6 +132,89 @@ def _build_or_tsquery(query: str, extra_terms: Optional[List[str]] = None) -> st
     seen: Set[str] = set()
     ordered = [t for t in tokens if not (t in seen or seen.add(t))]
     return " | ".join(ordered)
+
+
+# ---- Learned query expansion: cache Gemini's translations so the system
+# ---- accumulates a Hebrew->English mapping over time (learns from the online model).
+_LEARNED_LOCK = threading.Lock()
+_LEARNED_TERMS: Optional[Dict[str, List[str]]] = None
+
+
+def _learned_path() -> Path:
+    return Path(settings.STATE_ROOT) / "learned_query_terms.json"
+
+
+def _normalize_query_key(q: str) -> str:
+    return re.sub(r"\s+", " ", str(q or "").strip().lower())
+
+
+def _load_learned() -> Dict[str, List[str]]:
+    global _LEARNED_TERMS
+    if _LEARNED_TERMS is None:
+        try:
+            data = json.loads(_learned_path().read_text(encoding="utf-8"))
+            _LEARNED_TERMS = data if isinstance(data, dict) else {}
+        except Exception:
+            _LEARNED_TERMS = {}
+    return _LEARNED_TERMS
+
+
+def _save_learned(key: str, terms: List[str]) -> None:
+    if not key:
+        return
+    with _LEARNED_LOCK:
+        store = _load_learned()
+        store[key] = list(terms)
+        try:
+            path = _learned_path()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_name(f".{path.name}.tmp")
+            tmp.write_text(json.dumps(store, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(tmp, path)
+        except Exception as exc:
+            logger.warning("Could not persist learned query terms: %s", exc)
+
+
+def _gemini_expand_terms(query: str) -> List[str]:
+    """Ask the configured online model (Gemini) for English search keywords."""
+    try:
+        from .gemini_service import gemini_service
+    except Exception:
+        return []
+    key = gemini_service.get_api_key()
+    if not key:
+        return []
+    prompt = (
+        "You expand product-catalog search queries for an English catalog. "
+        "Translate and expand the user's query (it may be Hebrew) into 4-8 concise "
+        "ENGLISH search keywords: product types, synonyms and closely related terms. "
+        f'Query: "{query}". Return ONLY a JSON array of lowercase english words or short phrases.'
+    )
+    try:
+        import httpx
+        model = settings.GEMINI_MODEL or "gemini-1.5-flash"
+        endpoint = f"{gemini_service.base_url}/{model}:generateContent?key={key}"
+        with httpx.Client(timeout=8.0) as client:
+            resp = client.post(endpoint, json={
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1},
+            })
+        if resp.status_code == 200:
+            raw = resp.json().get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "")
+            cleaned = re.sub(r"^```(?:json)?\s*", "", str(raw).strip())
+            cleaned = re.sub(r"\s*```$", "", cleaned)
+            arr = json.loads(cleaned)
+            if isinstance(arr, list):
+                out: List[str] = []
+                for t in arr:
+                    for w in re.findall(r"[A-Za-z0-9 ]+", str(t).lower()):
+                        w = w.strip()
+                        if w:
+                            out.append(w)
+                return out[:12]
+    except Exception as exc:
+        logger.info("Gemini query expansion failed: %s", exc)
+    return []
 
 
 STOPWORDS = {
@@ -710,12 +799,31 @@ class SearchService:
 
         is_pg_ready = db_manager.is_connected() or db_manager.connect()
 
-        if is_pg_ready and q:
-            return self._pgvector_hybrid_search(q, target_vendors, limit, req.include_related, req.related_k, company_id=company_id)
-        elif is_pg_ready and not q:
-            return self._pgvector_recent_products(target_vendors, limit, company_id=company_id)
-        else:
+        def _dispatch() -> SearchResponse:
+            if is_pg_ready and q:
+                return self._pgvector_hybrid_search(q, target_vendors, limit, req.include_related, req.related_k, company_id=company_id)
+            if is_pg_ready and not q:
+                return self._pgvector_recent_products(target_vendors, limit, company_id=company_id)
             return self._fast_inmemory_search(q, target_vendors, limit, req.include_related, req.related_k, company_id=company_id)
+
+        response = _dispatch()
+
+        # Smart online fallback: if a Hebrew query came back weak and we have not
+        # learned it yet, ask the online model (Gemini) for English keywords, cache
+        # them permanently, and re-run so the query resolves from now on.
+        if q and getattr(settings, "GEMINI_QUERY_FALLBACK", True):
+            has_hebrew = bool(re.search(r"[֐-׿]", q))
+            top = response.results[0].score if response.results else 0.0
+            weak = (not response.results) or (top < 20.0)
+            q_key = _normalize_query_key(q)
+            if has_hebrew and weak and q_key not in _load_learned():
+                extra = _gemini_expand_terms(q)
+                _save_learned(q_key, extra)  # remember even an empty result to avoid repeat calls
+                if extra:
+                    retry = _dispatch()
+                    if retry.results and (not response.results or retry.results[0].score >= top):
+                        return retry
+        return response
 
     def _pgvector_hybrid_search(
         self,
