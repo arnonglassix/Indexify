@@ -56,6 +56,11 @@ export function CompanyOverview({ company, role, keys, onToast, onOpenIndexes, o
     const health = automation?.indexes;
     const coveragePct = automation?.quality?.catalog_coverage_pct ?? 0;
     const mcpReadyAt = automation?.mcp_ready_at;
+    const phase = automation?.phase || automation?.queue.running_phase;
+    const collected = automation?.collected_products ?? automation?.quality?.products_total ?? 0;
+    const searchable = automation?.searchable_products ?? 0;
+    const catalogVersion = automation?.active_catalog_version;
+    const statusError = automation?.error;
 
     async function handleCrawlNow() {
         setCrawling(true);
@@ -98,7 +103,30 @@ export function CompanyOverview({ company, role, keys, onToast, onOpenIndexes, o
                 </button>
             </div>
 
+            {statusError ? (
+                <p role="alert" className="status-error">{String(statusError)}</p>
+            ) : null}
+
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 16 }}>
+                <div className="card" style={{ marginBottom: 0 }}>
+                    <div className="label">{lang === 'he' ? 'שלב עבודה' : 'Work phase'}</div>
+                    <div style={{ fontWeight: 700 }}>
+                        {phase || (lang === 'he' ? 'ממתין' : 'Idle')}
+                    </div>
+                </div>
+                <div className="card" style={{ marginBottom: 0 }}>
+                    <div className="label">{lang === 'he' ? 'מוצרים: נאספו / זמינים לחיפוש' : 'Products: collected / searchable'}</div>
+                    <div style={{ fontSize: 20, fontWeight: 800 }}>{collected} / {searchable}</div>
+                    {catalogVersion ? (
+                        <div style={{ fontSize: 12, color: 'var(--muted)' }} dir="ltr">
+                            {lang === 'he' ? 'גרסה פעילה' : 'active'} · {String(catalogVersion).slice(0, 8)}
+                        </div>
+                    ) : (
+                        <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                            {lang === 'he' ? 'טרם פורסם קטלוג' : 'No catalog published yet'}
+                        </div>
+                    )}
+                </div>
                 <div className="card" style={{ marginBottom: 0 }}>
                     <div className="label">{lang === 'he' ? 'כיסוי קטלוג' : 'Catalog coverage'}</div>
                     <div style={{ fontSize: 22, fontWeight: 800 }}>{Math.round(coveragePct)}%</div>

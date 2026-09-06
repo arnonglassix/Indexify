@@ -830,19 +830,39 @@ class AutomationService:
                 item["catalog_missing"] = extra.get("catalog_missing")
             merged_indexes.append(item)
         health = {**health, "indexes": merged_indexes}
+
+        # Distinguish what was collected in the latest crawl from what is actually
+        # published and searchable (the active catalog version). These flat fields
+        # match the portal's CompanyStatus contract in types.ts.
+        try:
+            manifest = active_manifest(settings.OUT_ROOT, cid)
+        except ValueError:
+            manifest = {}
+        recent = self.recent_jobs(cid, 12)
+        last_error = next((row.get("error") for row in recent if row.get("error")), None)
+        phase = snap["running_phase"] if snap["running_company_id"] == cid else None
+
         return {
             "ok": True,
             "company_id": cid,
+            "phase": phase,
+            "error": last_error,
+            "collected_products": int(quality.get("products_total") or 0),
+            "searchable_products": int(manifest.get("products") or 0),
+            "last_collected_at": sched.get("last_run_at"),
+            "active_catalog_version": manifest.get("version"),
+            "catalog_available": bool(manifest),
             "queue": {
                 "position": position,
                 "running_company_id": snap["running_company_id"],
+                "running_phase": snap["running_phase"],
                 "pending": snap["pending"],
                 "pending_count": snap["pending_count"],
             },
             "crawler_running": crawler.running and crawler.active_company_id == cid,
             "schedule": sched,
             "indexes": health,
-            "recent_jobs": self.recent_jobs(cid, 12),
+            "recent_jobs": recent,
             "mcp_ready_at": sched.get("mcp_ready_at"),
             "last_ingest_at": sched.get("last_ingest_at"),
             "quality": quality,
