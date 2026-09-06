@@ -82,7 +82,17 @@ HE_EN_LEXICON: Dict[str, List[str]] = {
     "נטען": ["rechargeable"], "עמיד לפיצוץ": ["explosion", "proof", "intrinsically", "safe"],
     # Electronics / consumer (bug: 3D printers, robotics)
     "מדפסת תלת מימד": ["3d", "printer"], "תלת מימד": ["3d"], "פילמנט": ["filament"],
-    "שואב": ["vacuum"], "שואב רובוטי": ["robot", "vacuum"], "רובוט": ["robot"],
+    "שואב": ["vacuum"], "שואב אבק": ["vacuum", "vacuum cleaner"],
+    "שואב רובוטי": ["robot", "robotic", "vacuum"],
+    "שואב אבק רובוטי": ["robot", "robotic", "vacuum", "robovac"],
+    "שואב אבק ידני": ["handheld", "cordless", "stick", "vacuum"],
+    "רובוט": ["robot"], "רובוטי": ["robot", "robotic", "robovac"],
+    "ידני": ["handheld", "cordless", "stick", "handstick", "manual"],
+    "אלחוטי": ["cordless", "wireless"], "מוט": ["stick"],
+    "שוטף": ["wet", "mop", "washer"], "יבש ורטוב": ["wet", "dry"],
+    "חזק": ["strong", "powerful", "suction", "power"], "חזקה": ["strong", "powerful", "suction"],
+    "עוצמתי": ["powerful", "high", "power"], "עוצמה": ["power", "suction"],
+    "שאיבה": ["suction"], "שאיבה חזקה": ["strong suction", "powerful", "high suction"],
     "רחפן": ["drone"], "מצלמה": ["camera"], "כבל": ["cable"], "מתאם": ["adapter"],
     "חיישן": ["sensor"], "בקר": ["controller"], "לוח": ["board", "panel"],
     # Generic commerce
@@ -109,9 +119,10 @@ def _expand_english_terms(query: str) -> List[str]:
             elif len(key) > 3 and key[0] in "בכלמשהו" and key[1:] in HE_EN_LEXICON:
                 terms.extend(HE_EN_LEXICON[key[1:]])
     # Learned terms (accumulated from the online model) for this exact query.
-    learned = _load_learned().get(_normalize_query_key(q))
-    if learned:
-        for t in learned:
+    entry = _load_learned().get(_normalize_query_key(q))
+    learned_terms = entry.get("terms") if isinstance(entry, dict) else entry
+    if learned_terms:
+        for t in learned_terms:
             terms.extend(re.findall(r"[A-Za-z0-9]+", str(t).lower()))
     # de-dup, keep order
     seen: Set[str] = set()
@@ -168,12 +179,17 @@ def _load_learned() -> Dict[str, List[str]]:
     return _LEARNED_TERMS
 
 
-def _save_learned(key: str, terms: List[str]) -> None:
+def _save_learned(key: str, entry: Any) -> None:
+    """Persist what we learned about a query (dict {terms, accessory} or a list)."""
     if not key:
         return
+    if isinstance(entry, list):
+        entry = {"terms": list(entry), "accessory": False}
+    elif not isinstance(entry, dict):
+        entry = {"terms": [], "accessory": False}
     with _LEARNED_LOCK:
         store = _load_learned()
-        store[key] = list(terms)
+        store[key] = entry
         try:
             path = _learned_path()
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -184,20 +200,41 @@ def _save_learned(key: str, terms: List[str]) -> None:
             logger.warning("Could not persist learned query terms: %s", exc)
 
 
-def _gemini_expand_terms(query: str) -> List[str]:
-    """Ask the configured online model (Gemini) for English search keywords."""
+def _learned_wants_accessory(query: str) -> Optional[bool]:
+    entry = _load_learned().get(_normalize_query_key(query))
+    return entry.get("accessory") if isinstance(entry, dict) else None
+
+
+def _query_wants_accessory(query: str, english_terms: List[str]) -> bool:
+    """Does the user actually want an accessory/spare part? Prefer what we learned."""
+    learned = _learned_wants_accessory(query)
+    if learned is not None:
+        return bool(learned)
+    return bool(_ACCESSORY_RE.search(query) or any(_ACCESSORY_RE.search(t) for t in english_terms))
+
+
+def _gemini_understand(query: str) -> Optional[Dict[str, Any]]:
+    """Ask the online model (Gemini) to understand a query: English keywords + intent.
+
+    The result is cached (learned) so our own system handles the same query next
+    time without another online call.
+    """
     try:
         from .gemini_service import gemini_service
     except Exception:
-        return []
+        return None
     key = gemini_service.get_api_key()
     if not key:
-        return []
+        return None
     prompt = (
-        "You expand product-catalog search queries for an English catalog. "
-        "Translate and expand the user's query (it may be Hebrew) into 4-8 concise "
-        "ENGLISH search keywords: product types, synonyms and closely related terms. "
-        f'Query: "{query}". Return ONLY a JSON array of lowercase english words or short phrases.'
+        "You understand product-catalog search queries for an English catalog. "
+        "The query may be in Hebrew. Analyze it and return ONLY a JSON object:\n"
+        '{"terms": [4-8 concise english search keywords: product type, synonyms, key '
+        'attributes like cordless/robot/handheld/suction], '
+        '"wants_accessory": true only if the user is explicitly asking for a spare part, '
+        'consumable or accessory (bag, filter, brush, cloth, cleaning solution) rather than '
+        'the main product}.\n'
+        f'Query: "{query}"'
     )
     try:
         import httpx
@@ -212,18 +249,17 @@ def _gemini_expand_terms(query: str) -> List[str]:
             raw = resp.json().get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "")
             cleaned = re.sub(r"^```(?:json)?\s*", "", str(raw).strip())
             cleaned = re.sub(r"\s*```$", "", cleaned)
-            arr = json.loads(cleaned)
-            if isinstance(arr, list):
-                out: List[str] = []
-                for t in arr:
+            parsed = json.loads(cleaned)
+            if isinstance(parsed, dict):
+                terms: List[str] = []
+                for t in (parsed.get("terms") or []):
                     for w in re.findall(r"[A-Za-z0-9 ]+", str(t).lower()):
-                        w = w.strip()
-                        if w:
-                            out.append(w)
-                return out[:12]
+                        if w.strip():
+                            terms.append(w.strip())
+                return {"terms": terms[:12], "accessory": bool(parsed.get("wants_accessory"))}
     except Exception as exc:
-        logger.info("Gemini query expansion failed: %s", exc)
-    return []
+        logger.info("Gemini query understanding failed: %s", exc)
+    return None
 
 
 STOPWORDS = {
@@ -819,21 +855,28 @@ class SearchService:
 
         response = _dispatch()
 
-        # Smart online fallback: if a Hebrew query came back weak and we have not
-        # learned it yet, ask the online model (Gemini) for English keywords, cache
-        # them permanently, and re-run so the query resolves from now on.
+        # Smart, self-improving layer: the first time we see a Hebrew query whose
+        # results look weak OR mis-ranked (an accessory on top when the user did not
+        # ask for one), ask the online model (Gemini) to understand it, TEACH our
+        # system (persist the terms + intent), and re-run. Every later time the same
+        # query resolves from our own learned memory with no online call.
         if q and getattr(settings, "GEMINI_QUERY_FALLBACK", True):
             has_hebrew = bool(re.search(r"[֐-׿]", q))
-            top = response.results[0].score if response.results else 0.0
-            weak = (not response.results) or (top < 20.0)
             q_key = _normalize_query_key(q)
-            if has_hebrew and weak and q_key not in _load_learned():
-                extra = _gemini_expand_terms(q)
-                _save_learned(q_key, extra)  # remember even an empty result to avoid repeat calls
-                if extra:
-                    retry = _dispatch()
-                    if retry.results and (not response.results or retry.results[0].score >= top):
-                        return retry
+            if has_hebrew and q_key not in _load_learned():
+                top = response.results[0].score if response.results else 0.0
+                top_name = (response.results[0].product_name or "").lower() if response.results else ""
+                top_is_accessory = bool(_ACCESSORY_RE.search(top_name)) and not _query_wants_accessory(q, _expand_english_terms(q))
+                if (not response.results) or top < 20.0 or top_is_accessory:
+                    understanding = _gemini_understand(q)
+                    # Only persist a real understanding; a transient online failure is
+                    # left uncached so it can be learned on a later attempt.
+                    if understanding is not None:
+                        _save_learned(q_key, understanding)
+                        if understanding.get("terms"):
+                            retry = _dispatch()
+                            if retry.results:
+                                return retry
         return response
 
     def _pgvector_hybrid_search(
@@ -911,6 +954,7 @@ class SearchService:
                     rows = cur.fetchall()
                     # Terms that signal the intended product (query + English expansion).
                     boost_terms = {t for t in re.findall(r"[a-z0-9]+", (query + " " + " ".join(english_terms)).lower()) if t not in STOPWORDS and len(t) > 1}
+                    wants_accessory = _query_wants_accessory(query, english_terms)
                     scored = []
                     for r in rows:
                         sim = float(r.get("vector_similarity") or 0.0)
@@ -922,8 +966,12 @@ class SearchService:
                         # and lightly demote accessories/consumables so the main product wins.
                         name_hits = sum(1 for t in boost_terms if t in name)
                         name_boost = min(0.22, 0.08 * name_hits)
-                        accessory_pen = 0.14 if _ACCESSORY_RE.search(name) else 0.0
-                        final = sim * 0.72 + min(txt, 1.0) * 0.28 + name_boost - accessory_pen
+                        base = sim * 0.72 + min(txt, 1.0) * 0.28 + name_boost
+                        # Demote accessories/consumables multiplicatively (scales with the
+                        # score) so a main product outranks even a highly-similar spare part —
+                        # unless the user (per learned intent) actually wants an accessory.
+                        is_accessory = bool(_ACCESSORY_RE.search(name)) and not wants_accessory
+                        final = base * 0.45 if is_accessory else base
                         scored.append((final, sim, txt, r))
 
                     scored.sort(key=lambda x: x[0], reverse=True)
