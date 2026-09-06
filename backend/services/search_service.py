@@ -122,6 +122,15 @@ def _expand_english_terms(query: str) -> List[str]:
     return out
 
 
+# Accessory/consumable signals in a product name — lightly demoted at rerank so
+# the main product outranks its spare parts for an intent query.
+_ACCESSORY_RE = re.compile(
+    r"\b(solution|cloth|bag|brush|filter|spare|accessor\w*|dock|refill|cartridge|"
+    r"sticker|label|mop pad|mop cloth|dust bag|roller|adapter|charger|holster|mount)\b",
+    re.IGNORECASE,
+)
+
+
 def _build_or_tsquery(query: str, extra_terms: Optional[List[str]] = None) -> str:
     """Build a sanitized OR tsquery from English tokens in the query + extra terms."""
     tokens = [t for t in re.findall(r"[A-Za-z0-9]+", str(query or "").lower()) if t not in STOPWORDS and len(t) > 1]
@@ -395,10 +404,12 @@ class InMemoryCatalogIndex:
             desc = str(row.get("product_description") or row.get("description") or "")
             specs = _norm(row.get("specs") or row.get("specifications_text") or {})
 
-            # Embedding
+            # Embedding — name-forward (repeated) so the product identity/type
+            # drives semantic similarity over marketing description.
             emb = row.get("embedding")
             if not emb or len(emb) != 384:
-                full_text = f"{vendor} {name} {identity} {desc[:300]} {specs[:200]}"
+                category = str(row.get("category") or row.get("product_type") or "")
+                full_text = f"{name}. {name}. {category} {vendor}. {desc[:220]} {specs[:120]}"
                 emb = embedding_service.embed_text(full_text)
                 row["embedding"] = emb
 
@@ -763,7 +774,7 @@ class SearchService:
 
                                 emb = row.get("embedding")
                                 if not emb or len(emb) != 384:
-                                    full_text = f"{vendor} {name} {sku} {desc[:300]} {_norm(specs)[:200]}"
+                                    full_text = f"{name}. {name}. {cat} {vendor}. {desc[:220]} {_norm(specs)[:120]}"
                                     emb = embedding_service.embed_text(full_text)
 
                                 cur.execute(
@@ -898,22 +909,31 @@ class SearchService:
                         )
                     )
                     rows = cur.fetchall()
+                    # Terms that signal the intended product (query + English expansion).
+                    boost_terms = {t for t in re.findall(r"[a-z0-9]+", (query + " " + " ".join(english_terms)).lower()) if t not in STOPWORDS and len(t) > 1}
+                    scored = []
                     for r in rows:
                         sim = float(r.get("vector_similarity") or 0.0)
                         txt = float(r.get("text_rank") or 0.0)
-                        rrf = float(r.get("rrf_score") or 0.0)
-                        if txt <= 0 and sim < 0.38:
+                        if txt <= 0 and sim < 0.34:
                             continue
-                        score = round((sim * 0.6 + txt * 0.4) * 100, 2)
-                        if score == 0:
-                            score = round(rrf * 500, 2)
+                        name = str(r.get("product_name") or "").lower()
+                        # Reward the query's terms appearing in the product NAME (identity),
+                        # and lightly demote accessories/consumables so the main product wins.
+                        name_hits = sum(1 for t in boost_terms if t in name)
+                        name_boost = min(0.22, 0.08 * name_hits)
+                        accessory_pen = 0.14 if _ACCESSORY_RE.search(name) else 0.0
+                        final = sim * 0.72 + min(txt, 1.0) * 0.28 + name_boost - accessory_pen
+                        scored.append((final, sim, txt, r))
 
+                    scored.sort(key=lambda x: x[0], reverse=True)
+                    for final, sim, txt, r in scored[:limit]:
+                        score = round(max(final, 0.0) * 100, 2)
                         matched = []
                         if sim > 0.4:
                             matched.append(f"PGVector Semantic ({int(sim*100)}%)")
                         if txt > 0.01:
                             matched.append("Full-Text GIN Match")
-
                         results.append(_to_product_item(
                             r,
                             score,
