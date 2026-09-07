@@ -48,8 +48,15 @@ def list_index_templates():
 @router.post("/api/v1/vendors")
 @router.post("/api/vendors/save")
 @router.post("/api/v1/vendors/save")
-def save_vendors(request: Request, payload: Any, company_id: Optional[str] = Query(default=None)):
-    cid = request.state.company_id or None
+async def save_vendors(request: Request, company_id: Optional[str] = Query(default=None)):
+    # Read the JSON body explicitly. A bare `payload: Any` parameter is treated by
+    # FastAPI as a query parameter (causing a 422 "payload required"), so index/vendor
+    # saves must parse the request body directly.
+    try:
+        payload = await request.json()
+    except Exception:
+        payload = None
+    cid = request.state.company_id or company_id or None
     records = payload
     if isinstance(payload, dict):
         cid = str(payload.get("company_id") or cid or "").strip() or None
