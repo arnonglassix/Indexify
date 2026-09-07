@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import { errorMessage } from '../errors';
+import React, { useState, useEffect, useCallback } from 'react';
 import type { ApiKeys, AiModelOption, AiProvider, CompanyAiConfig } from '../types';
 import * as api from '../api';
 import { useI18n } from '../i18n';
@@ -62,11 +63,7 @@ export const CompanyAiModelSelector: React.FC<CompanyAiModelSelectorProps> = ({
     const [testing, setTesting] = useState<boolean>(false);
     const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
 
-    useEffect(() => {
-        loadData();
-    }, [companyId]);
-
-    async function loadData() {
+    const loadData = useCallback(async () => {
         if (!companyId) return;
         setLoading(true);
         try {
@@ -79,12 +76,14 @@ export const CompanyAiModelSelector: React.FC<CompanyAiModelSelectorProps> = ({
             setSelectedProvider(cfgRes.provider);
             setSelectedModel(cfgRes.model);
             setCustomApiKey(cfgRes.api_key || '');
-        } catch (err: any) {
+        } catch (err: unknown) {
             console.error('Failed loading AI models/config:', err);
         } finally {
             setLoading(false);
         }
-    }
+    }, [companyId, keys]);
+
+    useEffect(() => { void loadData(); }, [loadData]);
 
     const availableForProvider = models.filter((m) => m.provider === selectedProvider);
 
@@ -112,8 +111,8 @@ export const CompanyAiModelSelector: React.FC<CompanyAiModelSelectorProps> = ({
                     : `AI config updated: ${selectedModel} for ${companyName}`,
                 'success'
             );
-        } catch (err: any) {
-            onToast(`Save failed: ${err.message}`, 'error');
+        } catch (err: unknown) {
+            onToast(`Save failed: ${errorMessage(err)}`, 'error');
         } finally {
             setSaving(false);
         }
@@ -140,8 +139,8 @@ export const CompanyAiModelSelector: React.FC<CompanyAiModelSelectorProps> = ({
                     message: res.error || (lang === 'he' ? 'חיבור נכשל' : 'Connection failed'),
                 });
             }
-        } catch (err: any) {
-            setTestResult({ ok: false, message: `Error: ${err.message}` });
+        } catch (err: unknown) {
+            setTestResult({ ok: false, message: `Error: ${errorMessage(err)}` });
         } finally {
             setTesting(false);
         }

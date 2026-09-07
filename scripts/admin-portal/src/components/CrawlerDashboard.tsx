@@ -4,6 +4,7 @@ import * as api from '../api';
 import { useI18n } from '../i18n';
 import { PageHeader } from './PageHeader';
 import { ProductResultsTable } from './ProductResultsTable';
+import { CrawlStatus } from './CrawlStatus';
 
 interface CrawlerDashboardProps {
     company: Company;
@@ -230,6 +231,8 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
                 }
             />
 
+            <CrawlStatus companyId={companyId} keys={keys} />
+
             <div className="dashboard-toolbar">
                 <div className="inline" style={{ gap: '8px' }}>
                     <span className="chip">{lang === 'he' ? 'חברה' : 'Company'}: {companyId}</span>
@@ -358,4 +361,3 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
         </div>
     );
 }
-

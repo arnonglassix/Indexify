@@ -11,6 +11,8 @@ import type {
     CompanyAiConfigSavePayload,
     AiTestConnectionResponse,
     AiProvider,
+    CompanyUser,
+    CompanyUserCreatePayload,
 } from './types';
 
 function buildHeaders(keys: ApiKeys, companyId?: string): Record<string, string> {
@@ -34,14 +36,14 @@ async function handleResponse<T>(resp: Response): Promise<T> {
 
 async function handleCrawlerResponse<T>(resp: Response): Promise<T> {
     const raw = await resp.text();
-    let data: any = {};
+    let data: { ok?: boolean; error?: string | { message?: string }; detail?: string } = {};
     try {
         data = raw ? JSON.parse(raw) : {};
     } catch {
         data = { ok: false, error: raw || `HTTP ${resp.status}` };
     }
     if (!resp.ok || data?.ok === false) {
-        const msg = data?.error?.message ?? data?.error ?? data?.detail ?? `HTTP ${resp.status}`;
+        const msg = (typeof data.error === 'object' ? data.error?.message : data.error) ?? data.detail ?? `HTTP ${resp.status}`;
         throw new Error(String(msg));
     }
     return data as T;
@@ -323,7 +325,7 @@ export async function loadCompanyEndpoints(keys: ApiKeys, companyId: string): Pr
     return handleResponse<CompanyEndpointsResponse>(resp);
 }
 
-export async function ingestCompanyCatalog(keys: ApiKeys, companyId: string, items: any[]): Promise<{ ok: boolean; message: string; ingested_count: number }> {
+export async function ingestCompanyCatalog(keys: ApiKeys, companyId: string, items: unknown[]): Promise<{ ok: boolean; message: string; ingested_count: number }> {
     const resp = await fetch(`/v1/catalogs/ingest?company_id=${encodeURIComponent(companyId)}`, {
         method: 'POST',
         headers: buildHeaders(keys, companyId),
@@ -517,8 +519,8 @@ export interface SiteRecipeData {
     pagination_pattern?: string;
     product_link_patterns: string[];
     extraction_selectors: Record<string, string>;
-    stealth_settings: Record<string, any>;
-    sample_extracted_record?: Record<string, any>;
+    stealth_settings: Record<string, unknown>;
+    sample_extracted_record?: Record<string, unknown>;
     ai_recommendations: string;
 }
 
@@ -564,30 +566,30 @@ export async function applySiteRecipe(keys: ApiKeys, data: {
     return handleResponse<{ ok: boolean; message: string; vendor_name: string }>(resp);
 }
 
-export async function loadCompanyUsers(keys: ApiKeys, companyId: string): Promise<{ ok: boolean; company_id: string; users: any[]; total: number }> {
+export async function loadCompanyUsers(keys: ApiKeys, companyId: string): Promise<{ ok: boolean; company_id: string; users: CompanyUser[]; total: number }> {
     const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}/users`, {
         method: 'GET',
         headers: buildHeaders(keys, companyId),
     });
-    return handleResponse<{ ok: boolean; company_id: string; users: any[]; total: number }>(resp);
+    return handleResponse<{ ok: boolean; company_id: string; users: CompanyUser[]; total: number }>(resp);
 }
 
-export async function createCompanyUser(keys: ApiKeys, companyId: string, data: any): Promise<{ ok: boolean; user: any }> {
+export async function createCompanyUser(keys: ApiKeys, companyId: string, data: CompanyUserCreatePayload): Promise<{ ok: boolean; user: CompanyUser }> {
     const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}/users`, {
         method: 'POST',
         headers: buildHeaders(keys, companyId),
         body: JSON.stringify(data),
     });
-    return handleResponse<{ ok: boolean; user: any }>(resp);
+    return handleResponse<{ ok: boolean; user: CompanyUser }>(resp);
 }
 
-export async function updateCompanyUser(keys: ApiKeys, companyId: string, userId: string, data: any): Promise<{ ok: boolean; user: any }> {
+export async function updateCompanyUser(keys: ApiKeys, companyId: string, userId: string, data: Partial<CompanyUserCreatePayload>): Promise<{ ok: boolean; user: CompanyUser }> {
     const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}/users/${encodeURIComponent(userId)}`, {
         method: 'PUT',
         headers: buildHeaders(keys, companyId),
         body: JSON.stringify(data),
     });
-    return handleResponse<{ ok: boolean; user: any }>(resp);
+    return handleResponse<{ ok: boolean; user: CompanyUser }>(resp);
 }
 
 export async function deleteCompanyUser(keys: ApiKeys, companyId: string, userId: string): Promise<{ ok: boolean; user_id: string }> {
@@ -716,8 +718,34 @@ export async function loadCompanyAutomation(
     return handleResponse(resp);
 }
 
+export async function cancelCompanyAutomation(keys: ApiKeys, companyId: string): Promise<{ ok: boolean; status: string }> {
+    const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}/automation/cancel`, {
+        method: 'POST', headers: buildHeaders(keys, companyId),
+    });
+    return handleResponse(resp);
+}
+
+export interface LocalLearningStatus {
+    model_version: string;
+    entries: number;
+    revision: number;
+    corrected_entries: number;
+    learning_type: string;
+}
+
+export async function loadLocalLearning(keys: ApiKeys, companyId: string): Promise<LocalLearningStatus> {
+    const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}/learning`, { headers: buildHeaders(keys, companyId) });
+    return handleResponse(resp);
+}
+
+export async function correctLocalLearning(keys: ApiKeys, companyId: string, correction: { query: string; terms: string[]; wants_accessory: boolean }): Promise<unknown> {
+    const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}/learning`, {
+        method: 'POST', headers: buildHeaders(keys, companyId), body: JSON.stringify(correction),
+    });
+    return handleResponse(resp);
+}
+
 export async function loadIndexTemplates(keys: ApiKeys, companyId?: string): Promise<{ ok: boolean; templates: import('./types').CompanyIndex[]; count: number }> {
     const resp = await fetch('/api/v1/index-templates', { method: 'GET', headers: buildHeaders(keys, companyId) });
     return handleCrawlerResponse(resp);
 }
-

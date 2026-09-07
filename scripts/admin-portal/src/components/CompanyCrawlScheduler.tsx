@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import { errorMessage } from '../errors';
+import React, { useState, useEffect, useCallback } from 'react';
 import type { ApiKeys, CompanyCrawlSchedule } from '../types';
 import * as api from '../api';
 import { useI18n } from '../i18n';
@@ -33,11 +34,7 @@ export const CompanyCrawlScheduler: React.FC<CompanyCrawlSchedulerProps> = ({
     const [triggering, setTriggering] = useState(false);
     const [lastTriggerMsg, setLastTriggerMsg] = useState<string | null>(null);
 
-    useEffect(() => {
-        loadSchedule();
-    }, [companyId]);
-
-    async function loadSchedule() {
+    const loadSchedule = useCallback(async () => {
         if (!companyId) return;
         setLoading(true);
         try {
@@ -51,12 +48,14 @@ export const CompanyCrawlScheduler: React.FC<CompanyCrawlSchedulerProps> = ({
             setMaxPages(data.max_pages || 1200);
             setMaxDepth(data.max_depth || 4);
             setForcePlaywright(data.force_playwright || false);
-        } catch (err: any) {
+        } catch (err: unknown) {
             console.error('Failed loading crawl schedule:', err);
         } finally {
             setLoading(false);
         }
-    }
+    }, [companyId, keys]);
+
+    useEffect(() => { void loadSchedule(); }, [loadSchedule]);
 
     const handleSave = async () => {
         setSaving(true);
@@ -79,8 +78,8 @@ export const CompanyCrawlScheduler: React.FC<CompanyCrawlSchedulerProps> = ({
                     : `Crawl schedule saved for ${companyName}`,
                 'success'
             );
-        } catch (err: any) {
-            onToast(`Failed saving schedule: ${err.message}`, 'error');
+        } catch (err: unknown) {
+            onToast(`Failed saving schedule: ${errorMessage(err)}`, 'error');
         } finally {
             setSaving(false);
         }
@@ -94,8 +93,8 @@ export const CompanyCrawlScheduler: React.FC<CompanyCrawlSchedulerProps> = ({
             setLastTriggerMsg(res.message);
             onToast(res.message, 'success');
             await loadSchedule();
-        } catch (err: any) {
-            onToast(`Trigger failed: ${err.message}`, 'error');
+        } catch (err: unknown) {
+            onToast(`Trigger failed: ${errorMessage(err)}`, 'error');
         } finally {
             setTriggering(false);
         }
@@ -233,7 +232,7 @@ export const CompanyCrawlScheduler: React.FC<CompanyCrawlSchedulerProps> = ({
                     <select
                         className="select"
                         value={triggerType}
-                        onChange={(e: any) => setTriggerType(e.target.value)}
+                        onChange={(e) => setTriggerType(e.target.value as CompanyCrawlSchedule['trigger_type'])}
                         style={{ fontWeight: 700, width: '100%', borderRadius: '10px' }}
                     >
                         <option value="daily">{lang === 'he' ? '📅 יומי בשעה קבועה (Daily)' : '📅 Daily at fixed time'}</option>
@@ -283,7 +282,7 @@ export const CompanyCrawlScheduler: React.FC<CompanyCrawlSchedulerProps> = ({
                     <select
                         className="select"
                         value={mode}
-                        onChange={(e: any) => setMode(e.target.value)}
+                        onChange={(e) => setMode(e.target.value as CompanyCrawlSchedule['mode'])}
                         style={{ fontWeight: 700, width: '100%', borderRadius: '10px' }}
                     >
                         <option value="crawl-sync">{lang === 'he' ? 'סחיבה + אינדוקס ל-PGVector (הקטלוג זמין ל-MCP)' : 'Crawl + PGVector ingest (catalog ready for MCP)'}</option>

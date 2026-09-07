@@ -7,7 +7,8 @@ import urllib.parse
 from typing import Any, Dict, List, Optional, Tuple
 
 import requests
-from tenacity import retry, stop_after_attempt, wait_exponential_jitter
+from tenacity import retry, retry_if_not_exception_type, stop_after_attempt, wait_exponential_jitter
+from backend.core.http_safety import public_address, public_http_get, install_browser_guard, UnsafeURL
 
 from .utils import (
     BINARY_MIME_HINTS,
@@ -45,6 +46,7 @@ class RobotsCache:
         return f"{parsed.scheme}://{parsed.netloc}/robots.txt"
 
     def allowed(self, session: requests.Session, url: str) -> bool:
+        public_address(url)
         parsed = urllib.parse.urlparse(url)
         base = f"{parsed.scheme}://{parsed.netloc}"
         robots_url = self._robots_url(base)
@@ -54,7 +56,9 @@ class RobotsCache:
             response = self._cache[robots_url][1]
         else:
             try:
-                response = session.get(robots_url, headers=DEFAULT_HEADERS, timeout=20)
+                response = public_http_get(robots_url, session=session, headers=DEFAULT_HEADERS, timeout=20)
+            except UnsafeURL:
+                return False
             except Exception:
                 response = None
             self._cache[robots_url] = (now, response)
@@ -85,9 +89,9 @@ class RobotsCache:
         return True
 
 
-@retry(stop=stop_after_attempt(4), wait=wait_exponential_jitter(initial=1, max=12))
-def fetch(session: requests.Session, url: str, cookies: Optional[Dict[str, str]] = None) -> requests.Response:
-    return session.get(url, headers=DEFAULT_HEADERS, cookies=cookies, timeout=40, allow_redirects=True)
+@retry(stop=stop_after_attempt(4), wait=wait_exponential_jitter(initial=1, max=12), retry=retry_if_not_exception_type(UnsafeURL))
+def fetch(session: requests.Session, url: str, cookies: Optional[Dict[str, str]] = None, *, headers: Optional[Dict[str, str]] = None, max_bytes: int = 8_000_000) -> requests.Response:
+    return public_http_get(url, session=session, headers={**DEFAULT_HEADERS, **(headers or {})}, cookies=cookies, timeout=40, max_bytes=max_bytes)
 
 
 class PlaywrightSession:
@@ -100,8 +104,9 @@ class PlaywrightSession:
 
     def __enter__(self) -> "PlaywrightSession":
         self._playwright = sync_playwright().start()
-        self._browser = self._playwright.chromium.launch(headless=True)
-        self._context = self._browser.new_context(extra_http_headers=DEFAULT_HEADERS)
+        self._browser = self._playwright.chromium.launch(headless=True, args=["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"])
+        self._context = self._browser.new_context(extra_http_headers=DEFAULT_HEADERS, service_workers="block")
+        install_browser_guard(self._context)
         if self._cookies:
             pw_cookies = []
             for k, v in self._cookies.items():
@@ -124,6 +129,7 @@ class PlaywrightSession:
             self._playwright.stop()
 
     def fetch_html(self, url: str) -> str:
+        public_address(url)
         if self._page is None:
             raise RuntimeError("Playwright page not initialized")
         try:
@@ -183,7 +189,7 @@ def _build_download_path(out_dir: str, file_name: str, url: str, content_type: s
 def download_file(session: requests.Session, url: str, out_dir: str) -> Optional[str]:
     os.makedirs(out_dir, exist_ok=True)
     try:
-        response = fetch(session, url)
+        response = fetch(session, url, max_bytes=50_000_000)
     except Exception as exc:
         logging.warning("download failed %s: %s", url, exc)
         return None

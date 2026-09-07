@@ -1,3 +1,4 @@
+import { errorMessage } from '../errors';
 import { useState } from 'react';
 import type { Company, ApiKeys, TabId } from '../types';
 import * as api from '../api';
@@ -67,8 +68,8 @@ function slugify(text: string): string {
         .toLowerCase()
         .trim()
         .replace(/\s+/g, '_')
-        .replace(/[^\w\-]+/g, '')
-        .replace(/\-\-+/g, '_');
+        .replace(/[^\w-]+/g, '')
+        .replace(/--+/g, '_');
 }
 
 export function CompanyForm({
@@ -78,7 +79,6 @@ export function CompanyForm({
     onOpenWorkspace,
     onToast,
     loading,
-    onNavigateTab: _onNavigateTab,
 }: CompanyFormProps) {
     const { t, lang, dir } = useI18n();
     const [activeStudioTab, setActiveStudioTab] = useState<'wizard' | 'endpoints' | 'addIndex' | 'list' | 'features'>('wizard');
@@ -89,7 +89,7 @@ export function CompanyForm({
     const [domainType, setDomainType] = useState('general');
     const [description, setDescription] = useState('');
     const [vendors, setVendors] = useState('');
-    const [_adminKeys, setAdminKeys] = useState('');
+    const [, setAdminKeys] = useState('');
     const [active, setActive] = useState(true);
     const [saving, setSaving] = useState(false);
 
@@ -130,7 +130,7 @@ export function CompanyForm({
             if (res.features) {
                 setFeatures(res.features);
             }
-        } catch (err: any) {
+        } catch (err: unknown) {
             console.error('Failed loading features:', err);
         } finally {
             setLoadingFeatures(false);
@@ -146,8 +146,8 @@ export function CompanyForm({
                 lang === 'he' ? `אפשרויות עודכנו בהצלחה עבור ${featuresCompanyId}` : `Features saved for ${featuresCompanyId}`,
                 'success'
             );
-        } catch (err: any) {
-            onToast(`Failed: ${err.message}`, 'error');
+        } catch (err: unknown) {
+            onToast(`Failed: ${errorMessage(err)}`, 'error');
         } finally {
             setSavingFeatures(false);
         }
@@ -203,7 +203,7 @@ export function CompanyForm({
             if (fromGlassix && fromGlassix !== '<company live key hc_live_...>') {
                 setActiveApiKey(fromGlassix);
             }
-        } catch (err: any) {
+        } catch (err: unknown) {
             console.error('Failed to load endpoints:', err);
         }
     }
@@ -226,8 +226,8 @@ export function CompanyForm({
             );
             onRefresh();
             await loadEndpointsForCompany(cid);
-        } catch (err: any) {
-            onToast(`Error: ${err.message}`, 'error');
+        } catch (err: unknown) {
+            onToast(`Error: ${errorMessage(err)}`, 'error');
         } finally {
             setGeneratingKey(false);
         }
@@ -255,7 +255,7 @@ export function CompanyForm({
             await loadEndpointsForCompany(cid);
             setActiveStudioTab('endpoints');
         } catch (err) {
-            onToast(`Error: ${err instanceof Error ? err.message : String(err)}`, 'error');
+            onToast(`Error: ${err instanceof Error ? errorMessage(err) : String(err)}`, 'error');
         } finally {
             setSaving(false);
         }
@@ -272,7 +272,7 @@ export function CompanyForm({
             clearForm();
             onRefresh();
         } catch (err) {
-            onToast(`Error: ${err instanceof Error ? err.message : String(err)}`, 'error');
+            onToast(`Error: ${err instanceof Error ? errorMessage(err) : String(err)}`, 'error');
         } finally {
             setSaving(false);
         }
@@ -298,8 +298,8 @@ export function CompanyForm({
             const res = await api.ingestCompanyCatalog(keys, cid, parsed);
             setIngestSuccess(lang === 'he' ? `✓ הוזנו בהצלחה ${res.ingested_count} פריטים!` : `✓ Successfully ingested ${res.ingested_count} items!`);
             setJsonInput('');
-        } catch (err: any) {
-            alert('Error: ' + err.message);
+        } catch (err: unknown) {
+            alert('Error: ' + errorMessage(err));
         } finally {
             setIngesting(false);
         }
@@ -392,7 +392,7 @@ export function CompanyForm({
 
                     <button
                         key={tab.id}
-                        onClick={() => setActiveStudioTab(tab.id as any)}
+                        onClick={() => setActiveStudioTab(tab.id as typeof activeStudioTab)}
                         style={{
                             background: activeStudioTab === tab.id ? 'var(--accent-pastel)' : '#ffffff',
                             border: activeStudioTab === tab.id ? '1.5px solid var(--accent)' : '1px solid var(--card-border)',
@@ -1037,7 +1037,7 @@ export function CompanyForm({
                                 descEn: 'Automatically repair broken CSS/XPath selectors upon layout changes.',
                             },
                         ].map((item) => {
-                            const isChecked = (features as any)[item.key] ?? true;
+                            const isChecked = features[item.key as keyof typeof features] ?? true;
                             return (
                                 <div
                                     key={item.key}
@@ -1099,4 +1099,3 @@ export function CompanyForm({
         </div>
     );
 }
-

@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import PlainTextResponse
 
 from ..core.config import settings
@@ -17,13 +17,16 @@ router = APIRouter(tags=["Crawler Control"])
 
 @router.post("/api/run")
 @router.post("/api/v1/crawler/run")
-def run_crawler(req: CrawlerRunRequest):
+def run_crawler(request: Request, req: CrawlerRunRequest):
+    req.company_id = request.state.company_id or None
+    if not request.state.principal.is_operator and req.extra_args:
+        raise HTTPException(status_code=403, detail="Extra crawler arguments require operator credentials")
     try:
-        res = crawler_service.start_crawl(req)
         if req.company_id:
             from ..services.automation_service import automation_service
-            adopted = automation_service.adopt_running_crawl(str(req.company_id), reason="live")
-            res = {**res, **adopted}
+            res = automation_service.start_live(req)
+        else:
+            res = crawler_service.start_crawl(req)
         return {"ok": True, **res}
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -32,24 +35,33 @@ def run_crawler(req: CrawlerRunRequest):
 @router.post("/api/stop")
 @router.post("/api/run/stop")
 @router.post("/api/v1/crawler/stop")
-def stop_crawler(req: Optional[CrawlerControlRequest] = None):
-    res = crawler_service.stop_crawl()
+def stop_crawler(request: Request, req: Optional[CrawlerControlRequest] = None):
+    try:
+        res = crawler_service.stop_crawl(company_id=request.state.company_id or None)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
     return {"ok": True, **res}
 
 
 @router.post("/api/pause")
 @router.post("/api/run/pause")
 @router.post("/api/v1/crawler/pause")
-def pause_crawler(req: Optional[CrawlerControlRequest] = None):
-    res = crawler_service.pause_crawl()
+def pause_crawler(request: Request, req: Optional[CrawlerControlRequest] = None):
+    try:
+        res = crawler_service.pause_crawl(company_id=request.state.company_id or None)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
     return {"ok": True, **res}
 
 
 @router.post("/api/resume")
 @router.post("/api/run/resume")
 @router.post("/api/v1/crawler/resume")
-def resume_crawler(req: Optional[CrawlerControlRequest] = None):
-    res = crawler_service.resume_crawl()
+def resume_crawler(request: Request, req: Optional[CrawlerControlRequest] = None):
+    try:
+        res = crawler_service.resume_crawl(company_id=request.state.company_id or None)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
     return {"ok": True, **res}
 
 
@@ -57,10 +69,11 @@ def resume_crawler(req: Optional[CrawlerControlRequest] = None):
 @router.get("/api/status", response_model=CrawlerStatusResponse)
 @router.get("/api/v1/crawler/status", response_model=CrawlerStatusResponse)
 def get_crawler_status(
+    request: Request,
     tail_lines: int = Query(default=100, ge=0, le=1000),
     company_id: Optional[str] = Query(default=None),
 ):
-    status = crawler_service.get_status(tail_lines=tail_lines)
+    status = crawler_service.get_status(tail_lines=tail_lines, company_id=request.state.company_id or None)
     return {
         "ok": True,
         "running": status.running,
@@ -84,12 +97,13 @@ def get_crawler_status(
 @router.get("/api/logs")
 @router.get("/api/v1/crawler/logs")
 def get_crawler_logs(
+    request: Request,
     tail: int = Query(default=220, ge=1, le=5000),
     limit: int = Query(default=500, ge=1, le=5000),
     company_id: Optional[str] = Query(default=None),
 ):
     num_lines = tail if tail else limit
-    lines = crawler_service.get_logs(limit=num_lines)
+    lines = crawler_service.get_logs(limit=num_lines, company_id=request.state.company_id or None)
     return {
         "ok": True,
         "lines": lines,
@@ -100,25 +114,29 @@ def get_crawler_logs(
 
 @router.get("/api/products/live")
 def get_live_products(
+    request: Request,
     company_id: Optional[str] = Query(default=None),
     vendor: Optional[str] = Query(default=None),
     limit: int = Query(default=300, ge=1, le=2000),
 ):
     """Retrieve recently extracted products for the company workspace or global."""
+    from ..services.catalog_storage import active_company_dir, catalog_files
+
+    company_id = request.state.company_id or None
     products: List[Dict[str, Any]] = []
     vendors_found: List[str] = []
 
-    # Check company out dir first
-    search_dirs = []
     if company_id:
-        search_dirs.append(settings.OUT_ROOT / "companies" / company_id)
+        run_root = crawler_service.get_output_root(company_id)
+        base = Path(run_root) / "companies" / company_id if run_root else active_company_dir(settings.OUT_ROOT, company_id)
+        search_dirs = [base]
     else:
-        search_dirs.append(settings.OUT_ROOT)
+        search_dirs = [settings.OUT_ROOT]
 
     for base_dir in search_dirs:
         if not base_dir.exists():
             continue
-        p_files = list(base_dir.glob("**/products.jsonl"))
+        p_files = list(base_dir.glob("**/products.jsonl")) if company_id else catalog_files(settings.OUT_ROOT)
         # Sort files so roborock or the requested vendor comes first if relevant
         if vendor:
             p_files.sort(key=lambda p: 0 if p.parent.name.lower() == vendor.lower() else 1)
@@ -147,7 +165,7 @@ def get_live_products(
         if products:
             break
 
-    status = crawler_service.get_status(tail_lines=0)
+    status = crawler_service.get_status(tail_lines=0, company_id=company_id)
     return {
         "ok": True,
         "products": products[:limit],
@@ -158,9 +176,9 @@ def get_live_products(
 
 
 @router.get("/api/logs/raw", response_class=PlainTextResponse)
-def get_raw_crawler_logs():
-    status = crawler_service.get_status(tail_lines=0)
+def get_raw_crawler_logs(request: Request):
+    status = crawler_service.get_status(tail_lines=0, company_id=request.state.company_id or None)
     if status.log_path and os.path.exists(status.log_path):
         with open(status.log_path, "r", encoding="utf-8", errors="replace") as f:
             return f.read()
-    return "\n".join(crawler_service.get_logs(limit=1000))
+    return "\n".join(crawler_service.get_logs(limit=1000, company_id=request.state.company_id or None))

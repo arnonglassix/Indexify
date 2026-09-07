@@ -43,6 +43,7 @@ from .utils import (
     url_hash,
 )
 from .zendesk import discover_links_via_zendesk_api, is_cloudflare_challenge_html, is_cloudflare_challenge_response
+from .page_cache import PageCache
 
 PRODUCT_ROWS_FLUSH_SIZE = 1
 
@@ -61,6 +62,11 @@ class CrawlResult:
     elapsed_sec: float
     catalog_missing: int = 0
     catalog_coverage_pct: float = 0.0
+    pages_reused: int = 0
+    pages_changed: int = 0
+    http_not_modified: int = 0
+    fetch_failures: int = 0
+    finish_reason: str = "queue_exhausted"
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -76,6 +82,11 @@ class CrawlResult:
             "elapsed_sec": round(self.elapsed_sec, 3),
             "catalog_missing": self.catalog_missing,
             "catalog_coverage_pct": round(self.catalog_coverage_pct, 2),
+            "pages_reused": self.pages_reused,
+            "pages_changed": self.pages_changed,
+            "http_not_modified": self.http_not_modified,
+            "fetch_failures": self.fetch_failures,
+            "finish_reason": self.finish_reason,
         }
 
 
@@ -181,6 +192,8 @@ def crawl_site(
     products_path = os.path.join(site_dir, "products.jsonl")
     catalog_entries_path = os.path.join(site_dir, "catalog_entries.jsonl")
     report_path = os.path.join(site_dir, "report.json")
+    page_cache = PageCache(site_dir, cfg)
+    pages_reused = pages_changed = http_not_modified = fetch_failures = 0
 
     os.makedirs(site_dir, exist_ok=True)
     if save_html_snapshots:
@@ -370,6 +383,9 @@ def crawl_site(
             try:
                 html = ""
                 fetched_by_playwright = False
+                cached = page_cache.get(url)
+                not_modified = False
+                response_headers = {}
                 lower_url = url.lower()
                 force_requests_for_binary_candidate = is_download_link(lower_url) or "/article_attachments/" in lower_url
                 if adaptive_force_playwright and playwright_session is not None and not force_requests_for_binary_candidate:
@@ -380,10 +396,18 @@ def crawl_site(
                         logging.warning("playwright fetch failed %s: %s; falling back to requests", url, exc)
 
                 if not fetched_by_playwright:
-                    response = fetch(session, url)
+                    headers = page_cache.conditional_headers(cached)
+                    response = fetch(session, url, headers=headers) if headers else fetch(session, url)
+                    response_headers = response.headers
                     requests_pages_seen += 1
                     content_type = (response.headers.get("Content-Type") or "").lower()
+                    if response.status_code == 304:
+                        if not cached or not headers:
+                            raise ValueError("Server returned 304 without a cached page")
+                        not_modified = True
+                        http_not_modified += 1
                     if response.status_code >= 400:
+                        fetch_failures += 1
                         if is_cloudflare_challenge_response(response.status_code, response.text):
                             try:
                                 api_links = discover_links_via_zendesk_api(session, response.url or url, cfg.allowed_hosts)
@@ -421,13 +445,14 @@ def crawl_site(
                         progress.update(1)
                         sleep_polite(cfg)
                         continue
-                    html = response.text
-                    is_js_shell = looks_like_js_shell(html)
+                    html = "" if not_modified else response.text
+                    is_js_shell = not not_modified and looks_like_js_shell(html)
                     if is_js_shell:
                         requests_js_shell_hits += 1
                     if playwright_session is not None and use_playwright_fallback and is_js_shell:
                         try:
                             html = playwright_session.fetch_html(url)
+                            fetched_by_playwright = True
                         except Exception as exc:
                             logging.warning("playwright fallback failed %s: %s", url, exc)
                     if (
@@ -445,6 +470,7 @@ def crawl_site(
                         )
             except Exception as exc:
                 logging.warning("fetch failed %s: %s", url, exc)
+                fetch_failures += 1
                 pages_crawled += 1
                 progress.update(1)
                 sleep_polite(cfg)
@@ -478,7 +504,15 @@ def crawl_site(
                     progress.update(1)
                     continue
 
-            if save_html_snapshots:
+            cache_matches = bool(cached) and (
+                not_modified or (cached.get("digest") == page_cache.digest(html)
+                                 and bool(cached.get("rendered")) == fetched_by_playwright))
+            if cache_matches:
+                pages_reused += 1
+            else:
+                pages_changed += 1
+
+            if save_html_snapshots and not not_modified:
                 snapshot_path = os.path.join(html_dir, f"{url_hash(url)}.html")
                 with open(snapshot_path, "w", encoding="utf-8", errors="ignore") as file:
                     file.write(html)
@@ -486,13 +520,18 @@ def crawl_site(
             if guess_is_catalog_page(url, cfg):
                 catalog_links.add(url)
 
+            parsed_row = None
             if guess_is_productish(url, cfg) and url not in parsed_product_urls and url not in parsed_catalog_urls:
-                parsed_row = parse_product_page(url, html, getattr(cfg, "custom_selectors", None))
+                if cache_matches and isinstance(cached.get("row"), dict):
+                    parsed_row = dict(cached["row"])
+                else:
+                    parsed_row = parse_product_page(url, html, getattr(cfg, "custom_selectors", None))
                 ensure_catalog_number(parsed_row)
                 if (
                     playwright_session is not None
                     and use_playwright_fallback
                     and not fetched_by_playwright
+                    and not not_modified
                     and needs_js_enrichment(parsed_row)
                 ):
                     try:
@@ -502,6 +541,7 @@ def crawl_site(
                         if product_row_quality_score(rendered_row) >= product_row_quality_score(parsed_row):
                             parsed_row = rendered_row
                             html = rendered_html
+                            fetched_by_playwright = True
                             logging.info("js enrichment applied vendor=%s url=%s", cfg.name, url)
                     except Exception as exc:
                         logging.warning("js enrichment failed %s: %s", url, exc)
@@ -522,8 +562,13 @@ def crawl_site(
                         write_jsonl(products_path, product_rows)
                         product_rows = []
 
-            discovered_links = extract_links(url, html)
-            discovered_links.extend(extract_links_from_embedded_data(url, html, cfg))
+            if cache_matches:
+                discovered_links = list(cached.get("links") or [])
+            else:
+                discovered_links = extract_links(url, html)
+                discovered_links.extend(extract_links_from_embedded_data(url, html, cfg))
+            if not not_modified:
+                page_cache.save(url, html, parsed_row, discovered_links, response_headers, rendered=fetched_by_playwright)
             _enqueue_discovered_links(
                 discovered_links,
                 cfg,
@@ -629,6 +674,11 @@ def crawl_site(
         elapsed_sec=time.time() - started,
         catalog_missing=catalog_missing,
         catalog_coverage_pct=catalog_coverage_pct,
+        pages_reused=pages_reused,
+        pages_changed=pages_changed,
+        http_not_modified=http_not_modified,
+        fetch_failures=fetch_failures,
+        finish_reason="stopped" if stopped else "page_budget" if queue else "queue_exhausted",
     )
     write_json(report_path, result.to_dict())
     _event(run_id, "crawl_done", **result.to_dict())
@@ -700,7 +750,8 @@ def _auto_heal_vendor_if_needed(cfg: SiteConfig, seen_urls: Set[str], html_dir: 
         if not sample_html and cfg.start_urls:
             sample_url = cfg.start_urls[0]
             try:
-                resp = requests.get(sample_url, timeout=12)
+                from backend.core.http_safety import public_http_get
+                resp = public_http_get(sample_url, timeout=12)
                 sample_html = resp.text
             except Exception:
                 pass

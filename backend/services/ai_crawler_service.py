@@ -12,12 +12,14 @@ import os
 import re
 import time
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urlsplit
 
 import requests
 from bs4 import BeautifulSoup
 from pydantic import BaseModel, Field
 
 from ..core.config import settings
+from ..core.http_safety import public_address, public_http_get, public_http_request, install_browser_guard, UnsafeURL
 from .gemini_service import gemini_service
 from .vendor_service import vendor_service
 
@@ -90,6 +92,7 @@ class AuthSessionManager:
             return {"ok": False, "message": "Missing login_url or username in auth config"}
 
         login_url = auth.login_url.strip()
+        public_address(login_url)
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -99,8 +102,9 @@ class AuthSessionManager:
         try:
             from playwright.sync_api import sync_playwright
             with sync_playwright() as p:
-                browser = p.chromium.launch(headless=True)
-                context = browser.new_context(user_agent=headers["User-Agent"])
+                browser = p.chromium.launch(headless=True, args=["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"])
+                context = browser.new_context(user_agent=headers["User-Agent"], service_workers="block")
+                install_browser_guard(context)
                 page = context.new_page()
                 page.goto(login_url, wait_until="networkidle", timeout=30000)
 
@@ -138,7 +142,7 @@ class AuthSessionManager:
         try:
             session = requests.Session()
             session.headers.update(headers)
-            r_get = session.get(login_url, timeout=15)
+            r_get = public_http_get(login_url, session=session, timeout=15)
             soup = BeautifulSoup(r_get.text, "html.parser")
 
             # Extract CSRF tokens if present
@@ -161,7 +165,7 @@ class AuthSessionManager:
             form_payload[pass_field] = auth.password or ""
 
             # Post form
-            r_post = session.post(login_url, data=form_payload, timeout=15, allow_redirects=True)
+            r_post = public_http_request("POST", login_url, data=form_payload, session=session, timeout=15)
             cookies_dict = session.cookies.get_dict()
 
             if cookies_dict:
@@ -195,18 +199,23 @@ class AiCrawlerService:
         domain_hint: Optional[str] = None,
         auth_config: Optional[AuthConfig] = None,
         gemini_api_key: Optional[str] = None,
+        company_id: Optional[str] = None,
     ) -> SiteCalibrationRecipe:
         """Inspects target site DOM and uses Gemini 3.7 Flash to generate an optimized extraction recipe."""
         clean_url = url.strip()
+        public_address(clean_url)
         logger.info("Starting AI Pre-Crawl Probe for %s (%s)", vendor_name, clean_url)
 
         # 1. Handle authentication if configured
         cookies = {}
         if auth_config and auth_config.login_url and auth_config.username:
-            login_res = self.auth_manager.execute_login(auth_config, vendor_name)
+            from ..core.security import normalize_company_scope
+            cid = normalize_company_scope(company_id)
+            manager = AuthSessionManager(os.path.join(self.auth_manager.sessions_dir, "companies", cid)) if cid else self.auth_manager
+            login_res = manager.execute_login(auth_config, vendor_name)
             if login_res.get("ok"):
-                saved = self.auth_manager.load_session_state(vendor_name)
-                if saved:
+                saved = manager.load_session_state(vendor_name)
+                if saved and urlsplit(auth_config.login_url).hostname == urlsplit(clean_url).hostname:
                     cookies = saved.get("cookies", {})
 
         # 2. Fetch landing/catalog page
@@ -215,7 +224,7 @@ class AiCrawlerService:
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             "Accept-Language": "en-US,en;q=0.9,he;q=0.8",
         }
-        resp = requests.get(clean_url, headers=headers, cookies=cookies, timeout=20)
+        resp = public_http_get(clean_url, headers=headers, cookies=cookies, timeout=20)
         html = resp.text
         soup = BeautifulSoup(html, "html.parser")
 
@@ -251,7 +260,8 @@ class AiCrawlerService:
 
             if candidate_item_url and candidate_item_url != clean_url:
                 try:
-                    item_resp = requests.get(candidate_item_url, headers=headers, cookies=cookies, timeout=15)
+                    item_cookies = cookies if urlsplit(candidate_item_url).hostname == urlsplit(clean_url).hostname else None
+                    item_resp = public_http_get(candidate_item_url, headers=headers, cookies=item_cookies, timeout=15)
                     recipe.sample_extracted_record = self.extract_item_with_ai(
                         url=candidate_item_url,
                         html=item_resp.text,

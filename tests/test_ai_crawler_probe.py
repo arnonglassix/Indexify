@@ -1,8 +1,17 @@
 """Unit tests for AI Pre-Crawl Site Probing, Calibration, and Authentication."""
 
 import pytest
+from types import SimpleNamespace
 from backend.services.ai_crawler_service import ai_crawler_service, AuthConfig, SiteCalibrationRecipe
 from backend.routers import ai_crawler
+
+
+@pytest.fixture(autouse=True)
+def offline_pages(monkeypatch):
+    monkeypatch.setattr("backend.services.ai_crawler_service.public_address", lambda _: ("example.com", "93.184.216.34", 443))
+    monkeypatch.setattr("backend.routers.ai_crawler.public_address", lambda _: ("example.com", "93.184.216.34", 443))
+    monkeypatch.setattr("backend.services.ai_crawler_service.public_http_get", lambda *_, **__: SimpleNamespace(text="<html><title>Catalog</title></html>"))
+    monkeypatch.setattr("backend.services.ai_crawler_service.gemini_service.get_api_key", lambda: "")
 
 
 def test_auth_session_manager_save_and_load(tmp_path):
@@ -35,7 +44,7 @@ def test_ai_crawler_router_endpoints():
         vendor_name="doctor_index",
         domain_type="medical_doctors",
     )
-    res = ai_crawler.pre_crawl_probe_site(payload)
+    res = ai_crawler.pre_crawl_probe_site(SimpleNamespace(state=SimpleNamespace(company_id="alpha")), payload)
     assert res["ok"] is True
     assert "recipe" in res
     assert res["recipe"]["vendor_name"] == "doctor_index"

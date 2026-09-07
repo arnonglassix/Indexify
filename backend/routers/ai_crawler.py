@@ -2,12 +2,13 @@
 
 import logging
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 import requests
 from bs4 import BeautifulSoup
 
 from ..core.config import settings
+from ..core.http_safety import public_http_get, public_address, UnsafeURL
 from ..services.gemini_service import gemini_service
 from ..services.vendor_service import vendor_service
 from ..services.ai_crawler_service import ai_crawler_service, AuthConfig, SiteCalibrationRecipe
@@ -118,7 +119,7 @@ def diagnose_url_with_gemini(payload: DiagnoseUrlPayload):
     }
 
     try:
-        resp = requests.get(url, headers=headers, timeout=18)
+        resp = public_http_get(url, headers=headers, timeout=18)
         html = resp.text
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Failed to fetch {url}: {exc}")
@@ -143,8 +144,9 @@ def diagnose_url_with_gemini(payload: DiagnoseUrlPayload):
 
 
 @router.post("/v1/admin/ai/heal-vendor")
-def apply_healed_vendor_rules(payload: ApplyHealPayload):
+def apply_healed_vendor_rules(request: Request, payload: ApplyHealPayload):
     """Save the AI-generated rules into the company index (or global templates)."""
+    payload.company_id = request.state.company_id or None
     all_vendors = (
         vendor_service.get_company_vendors(payload.company_id)
         if payload.company_id
@@ -195,17 +197,23 @@ def apply_healed_vendor_rules(payload: ApplyHealPayload):
 
 
 @router.post("/v1/admin/ai/pre-crawl-probe")
-def pre_crawl_probe_site(payload: PreCrawlProbePayload):
+def pre_crawl_probe_site(request: Request, payload: PreCrawlProbePayload):
     """Probes the target site, detects login/pagination/links, and generates an optimized AI recipe with Gemini 3.7 Flash."""
     try:
+        public_address(payload.url)
+        if payload.auth_config and payload.auth_config.login_url:
+            public_address(payload.auth_config.login_url)
         recipe = ai_crawler_service.probe_and_calibrate_site(
             url=payload.url,
             vendor_name=payload.vendor_name,
             domain_hint=payload.domain_type,
             auth_config=payload.auth_config,
             gemini_api_key=payload.gemini_api_key,
+            company_id=request.state.company_id or None,
         )
         return {"ok": True, "recipe": recipe.model_dump()}
+    except UnsafeURL as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         logger.error("Pre-crawl probe error on %s: %s", payload.url, exc, exc_info=True)
         raise HTTPException(status_code=500, detail=f"AI Probing failed: {exc}")
@@ -224,8 +232,9 @@ def execute_test_site_login(payload: TestLoginPayload):
 
 
 @router.post("/v1/admin/ai/apply-recipe")
-def apply_site_recipe(payload: ApplyRecipePayload):
+def apply_site_recipe(request: Request, payload: ApplyRecipePayload):
     """Saves the AI-calibrated recipe directly into the vendor profile in vendors.yaml/state."""
+    payload.company_id = request.state.company_id or None
     all_vendors = (
         vendor_service.get_company_vendors(payload.company_id)
         if payload.company_id
@@ -299,12 +308,11 @@ def save_company_ai_config(company_id: str, payload: CompanyAiConfigSaveRequest)
 
 
 @router.post("/v1/admin/ai/test-connection", response_model=AiTestConnectionResponse)
-def test_ai_connection(payload: AiTestConnectionRequest):
+def test_ai_connection(request: Request, payload: AiTestConnectionRequest):
     """Tests latency and connectivity to any selected model (Gemini 3.8 Flash, Claude, GPT)."""
     return ai_gateway.test_connection(
         provider=payload.provider,
         model=payload.model,
         api_key=payload.api_key,
-        company_id=payload.company_id,
+        company_id=request.state.company_id or None,
     )
-

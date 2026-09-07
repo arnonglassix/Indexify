@@ -70,6 +70,7 @@ export interface WorkspaceResponse {
 
 export interface CompaniesResponse {
     items: Company[];
+    companies?: Company[];
     role: string;
 }
 

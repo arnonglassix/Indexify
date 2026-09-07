@@ -1,13 +1,20 @@
 """Security configuration router (Global & Company Scoped)."""
 
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, HTTPException, Path
+from fastapi import APIRouter, HTTPException, Path, Query, Request
 
 from ..core.config import settings
 from ..schemas.company import SecurityUpdateRequest
 from ..services.company_service import company_service
 
 router = APIRouter(tags=["Security & Allowlist"])
+
+
+@router.get("/v1/admin/security/audit")
+@router.get("/v1/admin/companies/{company_id}/security/audit")
+def get_security_audit(request: Request, company_id: Optional[str] = None, limit: int = Query(100, ge=1, le=500)):
+    from ..core.audit import recent_records
+    return {"ok": True, "items": recent_records(request.state.company_id, limit)}
 
 
 @router.get("/v1/admin/security")

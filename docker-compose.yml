@@ -21,10 +21,13 @@ services:
       GLASSIX_STATE_ROOT: /app/state
       COMPANY_INDEXES_DIR: /app/state/company_indexes
       COMPANY_JOBS_DIR: /app/state/company_jobs
-      RETRIEVAL_REQUIRE_API_KEY: ${RETRIEVAL_REQUIRE_API_KEY:-false}
+      RETRIEVAL_REQUIRE_API_KEY: ${RETRIEVAL_REQUIRE_API_KEY:-true}
       RETRIEVAL_SUPER_ADMIN_KEYS: ${RETRIEVAL_SUPER_ADMIN_KEYS:-}
       RETRIEVAL_CORS_ORIGINS: ${RETRIEVAL_CORS_ORIGINS:-}
       RETRIEVAL_DISABLE_AUTOMATION: ${RETRIEVAL_DISABLE_AUTOMATION:-false}
+      HOLYCOW_MODEL_CACHE: /app/state/models
+      RETRIEVAL_QUERY_AI_TIMEOUT: ${RETRIEVAL_QUERY_AI_TIMEOUT:-2}
+      RETRIEVAL_QUERY_AI_BUDGET: ${RETRIEVAL_QUERY_AI_BUDGET:-30}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.7-flash}
       AUTO_HEAL_ENABLED: ${AUTO_HEAL_ENABLED:-true}
@@ -81,7 +84,7 @@ services:
   pgvector:
     image: pgvector/pgvector:pg16
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-holycow_index}
       POSTGRES_USER: ${POSTGRES_USER:-holycow}

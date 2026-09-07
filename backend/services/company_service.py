@@ -160,7 +160,7 @@ class CompanyService:
         self.save()
         return self.public_view(record)
 
-    def generate_company_api_key(self, company_id: str, key_type: str = "live") -> Dict[str, Any]:
+    def generate_company_api_key(self, company_id: str, key_type: str = "live", *, revoke_existing: bool = False) -> Dict[str, Any]:
         cid = self._normalize_id(company_id)
         with self._lock:
             company = self._companies.get(cid)
@@ -170,11 +170,11 @@ class CompanyService:
             new_key = f"{prefix}{secrets.token_urlsafe(18)}"
 
             if key_type == "admin":
-                keys_list = list(company.get("admin_keys") or [])
+                keys_list = [] if revoke_existing else list(company.get("admin_keys") or [])
                 keys_list.append(new_key)
                 company["admin_keys"] = keys_list
             else:
-                keys_list = list(company.get("api_keys") or [])
+                keys_list = [] if revoke_existing else list(company.get("api_keys") or [])
                 keys_list.append(new_key)
                 company["api_keys"] = keys_list
 
@@ -186,6 +186,7 @@ class CompanyService:
             "ok": True,
             "company_id": cid,
             "key_type": key_type,
+            "revoked_previous": revoke_existing,
             "api_key": new_key,
             "api_keys": company.get("api_keys", []),
             "admin_keys": company.get("admin_keys", []),
@@ -201,11 +202,11 @@ class CompanyService:
             admin = [str(item).strip() for item in (company.get("admin_keys") or []) if str(item).strip()]
             changed = False
             if rotate or not live:
-                live = [f"hc_live_{secrets.token_urlsafe(18)}"] + live
+                live = [f"hc_live_{secrets.token_urlsafe(18)}"]
                 company["api_keys"] = live
                 changed = True
             if rotate or not admin:
-                admin = [f"hc_admin_{secrets.token_urlsafe(18)}"] + admin
+                admin = [f"hc_admin_{secrets.token_urlsafe(18)}"]
                 company["admin_keys"] = admin
                 changed = True
             if changed:

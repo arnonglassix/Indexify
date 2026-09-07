@@ -2,12 +2,40 @@
 
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Header, HTTPException, Query, Request
+from pydantic import BaseModel, Field, StringConstraints
+from typing import Annotated
 
 from ..core.security import SUPER_ADMIN_HEADER, COMPANY_ADMIN_HEADER, API_KEY_HEADER
 from ..schemas.company import CompanyRecord, CompanyUpsertRequest
 from ..services.company_service import company_service
 
 router = APIRouter(tags=["Companies & Workspaces"])
+
+
+class LearningCorrection(BaseModel):
+    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    terms: List[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]] = Field(min_length=1, max_length=12)
+    wants_accessory: bool = False
+
+
+@router.get("/v1/admin/companies/{company_id}/learning")
+def get_local_learning(company_id: str):
+    from ..services.search_service import local_learning_status
+    return local_learning_status(company_id)
+
+
+@router.post("/v1/admin/companies/{company_id}/learning")
+def correct_local_learning(company_id: str, payload: LearningCorrection):
+    from ..services.search_service import correct_local_query
+    return correct_local_query(company_id, payload.query, payload.terms, wants_accessory=payload.wants_accessory)
+
+
+@router.post("/v1/admin/companies/{company_id}/rotate-key")
+def rotate_company_key(company_id: str, key_type: str = Query("live", pattern="^(live|admin)$")):
+    try:
+        return company_service.generate_company_api_key(company_id, key_type, revoke_existing=True)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
 
 @router.get("/v1/admin/session/bootstrap")
@@ -143,6 +171,12 @@ def trigger_company_crawl(company_id: str):
 def get_company_automation(company_id: str):
     from ..services.automation_service import automation_service
     return automation_service.get_company_status(company_id)
+
+
+@router.post("/v1/admin/companies/{company_id}/automation/cancel")
+def cancel_company_automation(company_id: str):
+    from ..services.automation_service import automation_service
+    return automation_service.cancel(company_id)
 
 
 

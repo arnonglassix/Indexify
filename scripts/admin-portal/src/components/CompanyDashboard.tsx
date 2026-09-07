@@ -14,7 +14,7 @@ export function CompanyDashboard({ company }: CompanyDashboardProps) {
         if (f?.requestFullscreen) {
             try {
                 await f.requestFullscreen();
-            } catch (_) {
+            } catch {
                 /* noop */
             }
         }

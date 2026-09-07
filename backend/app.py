@@ -82,6 +82,8 @@ app.add_middleware(
 async def add_process_time_and_log(request: Request, call_next):
     start_time = time.time()
     response = await call_next(request)
+    from .core.audit import record_request
+    record_request(request, response.status_code)
     process_time = round(time.time() - start_time, 4)
     response.headers["X-Process-Time"] = str(process_time)
     return response

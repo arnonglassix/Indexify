@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import threading
 import time
+import threading
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 try:
@@ -31,8 +32,12 @@ from ..core.database import db_manager
 from ..schemas.search import ProductItem, SearchRequest, SearchResponse
 from .embedding_service import embedding_service
 from .domain_reasoner import domain_reasoner
+from .catalog_storage import catalog_reader, publication_pending
+from .query_learning import company_scope, learning_context, learn_once
+from .telemetry import measure_search
 from .catalog_quality import filter_ingestible, is_ingestible_product
-from .catalog_storage import catalog_files
+from .catalog_storage import (catalog_files, begin_publication, finish_publication,
+                             abort_publication, publication_journal, publish_run, catalog_write)
 from pipeline.crawler.parse import _is_plausible_catalog_number
 
 logger = logging.getLogger("holycow.search_service")
@@ -156,11 +161,15 @@ def _build_or_tsquery(query: str, extra_terms: Optional[List[str]] = None) -> st
 
 # ---- Learned query expansion: cache Gemini's translations so the system
 # ---- accumulates a Hebrew->English mapping over time (learns from the online model).
-_LEARNED_LOCK = threading.Lock()
+_LEARNED_LOCK = threading.RLock()
 _LEARNED_TERMS: Optional[Dict[str, List[str]]] = None
+_LEARNED_BY_SCOPE: Dict[str, Dict[str, Any]] = {}
 
 
 def _learned_path() -> Path:
+    if company_scope.get():
+        identity = hashlib.sha256(company_scope.get().encode()).hexdigest()
+        return Path(settings.STATE_ROOT) / "query_learning" / f"{identity}.json"
     return Path(settings.STATE_ROOT) / "learned_query_terms.json"
 
 
@@ -170,6 +179,21 @@ def _normalize_query_key(q: str) -> str:
 
 def _load_learned() -> Dict[str, List[str]]:
     global _LEARNED_TERMS
+    if company_scope.get():
+        path = _learned_path()
+        cache_key = str(path)
+        with _LEARNED_LOCK:
+            if cache_key not in _LEARNED_BY_SCOPE:
+                try:
+                    data = json.loads(path.read_text(encoding="utf-8"))
+                    _LEARNED_BY_SCOPE[cache_key] = data if isinstance(data, dict) else {}
+                except (OSError, ValueError):
+                    _LEARNED_BY_SCOPE[cache_key] = {}
+            store = _LEARNED_BY_SCOPE[cache_key]
+            for key in list(store):
+                if isinstance(store[key], dict) and store[key].get("expires_at", float("inf")) <= time.time():
+                    del store[key]
+            return store
     if _LEARNED_TERMS is None:
         try:
             data = json.loads(_learned_path().read_text(encoding="utf-8"))
@@ -189,7 +213,17 @@ def _save_learned(key: str, entry: Any) -> None:
         entry = {"terms": [], "accessory": False}
     with _LEARNED_LOCK:
         store = _load_learned()
+        previous = store.get(key, {})
+        history = list(previous.get("history", [])) if isinstance(previous, dict) else []
+        if previous:
+            history.append({k: v for k, v in previous.items() if k != "history"})
+        manual = entry.get("source") == "operator-correction"
+        entry = {**entry, "learned_at": int(time.time()), "expires_at": int(time.time()) + (315360000 if manual else settings.QUERY_CACHE_TTL),
+                 "model_version": settings.GEMINI_MODEL, "source": entry.get("source", "query-understanding"), "history": history[-5:],
+                 "revision": (previous.get("revision", 0) if isinstance(previous, dict) else 0) + 1}
         store[key] = entry
+        while len(store) > 2000:
+            del store[next(iter(store))]
         try:
             path = _learned_path()
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -203,6 +237,29 @@ def _save_learned(key: str, entry: Any) -> None:
 def _learned_wants_accessory(query: str) -> Optional[bool]:
     entry = _load_learned().get(_normalize_query_key(query))
     return entry.get("accessory") if isinstance(entry, dict) else None
+
+
+def local_learning_status(company_id: str) -> Dict[str, Any]:
+    token = company_scope.set(company_id.strip().lower())
+    try:
+        entries = _load_learned()
+        return {"company_id": company_id, "model_version": embedding_service.fingerprint,
+                "learning_type": "persistent-query-memory", "entries": len(entries),
+                "revision": sum(v.get("revision", 1) if isinstance(v, dict) else 1 for v in entries.values()),
+                "corrected_entries": sum(isinstance(v, dict) and v.get("source") == "operator-correction" for v in entries.values())}
+    finally:
+        company_scope.reset(token)
+
+
+def correct_local_query(company_id: str, query: str, terms: List[str], wants_accessory: bool = False) -> Dict[str, Any]:
+    if not query.strip() or len(query) > 500 or not 1 <= len(terms) <= 12 or any(not t.strip() or len(t) > 80 for t in terms):
+        raise ValueError("Supply a query and 1-12 concise correction terms")
+    token = company_scope.set(company_id.strip().lower())
+    try:
+        _save_learned(_normalize_query_key(query), {"terms": [t.strip().lower() for t in terms], "accessory": wants_accessory, "source": "operator-correction"})
+        return local_learning_status(company_id)
+    finally:
+        company_scope.reset(token)
 
 
 def _query_wants_accessory(query: str, english_terms: List[str]) -> bool:
@@ -239,12 +296,12 @@ def _gemini_understand(query: str) -> Optional[Dict[str, Any]]:
     try:
         import httpx
         model = settings.GEMINI_MODEL or "gemini-1.5-flash"
-        endpoint = f"{gemini_service.base_url}/{model}:generateContent?key={key}"
-        with httpx.Client(timeout=8.0) as client:
+        endpoint = f"{gemini_service.base_url}/{model}:generateContent"
+        with httpx.Client(timeout=settings.QUERY_AI_TIMEOUT) as client:
             resp = client.post(endpoint, json={
                 "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1},
-            })
+                "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1, "maxOutputTokens": 160},
+            }, headers={"x-goog-api-key": key})
         if resp.status_code == 200:
             raw = resp.json().get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "")
             cleaned = re.sub(r"^```(?:json)?\s*", "", str(raw).strip())
@@ -252,11 +309,16 @@ def _gemini_understand(query: str) -> Optional[Dict[str, Any]]:
             parsed = json.loads(cleaned)
             if isinstance(parsed, dict):
                 terms: List[str] = []
-                for t in (parsed.get("terms") or []):
+                raw_terms = parsed.get("terms")
+                if not isinstance(raw_terms, list) or not isinstance(parsed.get("wants_accessory"), bool):
+                    return None
+                for t in raw_terms[:12]:
+                    if not isinstance(t, str) or len(t) > 80:
+                        continue
                     for w in re.findall(r"[A-Za-z0-9 ]+", str(t).lower()):
                         if w.strip():
                             terms.append(w.strip())
-                return {"terms": terms[:12], "accessory": bool(parsed.get("wants_accessory"))}
+                return {"terms": terms[:12], "accessory": parsed["wants_accessory"]}
     except Exception as exc:
         logger.info("Gemini query understanding failed: %s", exc)
     return None
@@ -390,13 +452,13 @@ class InMemoryCatalogIndex:
         self.company_index.clear()
         self.total_products = 0
 
-    def build_from_root(self, out_root: Optional[str] = None) -> int:
+    def build_from_root(self, out_root: Optional[str] = None, *, overrides: Optional[Dict[str, Path]] = None) -> int:
         root = Path(out_root or str(settings.OUT_ROOT))
         if not root.exists():
             return 0
 
         self.clear()
-        discovered_files = list(catalog_files(root))
+        discovered_files = list(catalog_files(root, overrides=overrides))
 
         all_rows = []
         all_vecs = []
@@ -427,6 +489,7 @@ class InMemoryCatalogIndex:
 
         if not all_rows:
             return 0
+        all_rows = filter_ingestible(all_rows)
 
         for idx, row in enumerate(all_rows):
             doc_id = str(row.get("doc_id") or row.get("url") or f"doc_{idx}")
@@ -443,11 +506,12 @@ class InMemoryCatalogIndex:
             # Embedding — name-forward (repeated) so the product identity/type
             # drives semantic similarity over marketing description.
             emb = row.get("embedding")
-            if not emb or len(emb) != 384:
+            if not emb or len(emb) != embedding_service.dim or row.get("embedding_model") != embedding_service.fingerprint:
                 category = str(row.get("category") or row.get("product_type") or "")
                 full_text = f"{name}. {name}. {category} {vendor}. {desc[:220]} {specs[:120]}"
                 emb = embedding_service.embed_text(full_text)
                 row["embedding"] = emb
+                row["embedding_model"] = embedding_service.fingerprint
 
             all_vecs.append(emb)
             self.products.append(row)
@@ -524,7 +588,11 @@ class InMemoryCatalogIndex:
 
         # Build compound semantic query with domain expansion
         full_semantic_text = f"{q} {' '.join(detected_entities)} {' '.join(expanded_terms[:4])}".strip()
-        q_vec_list = embedding_service.embed_text(full_semantic_text)
+        try:
+            q_vec_list = embedding_service.embed_text(full_semantic_text)
+        except Exception:
+            logger.warning("Embedding unavailable; using lexical catalog search")
+            q_vec_list = [0.0] * embedding_service.dim
 
         # 1. Vector Cosine Similarities
         if HAS_NUMPY and self.embeddings is not None:
@@ -627,6 +695,7 @@ class InMemoryCatalogIndex:
 
 class SearchService:
     def __init__(self) -> None:
+        self._publication_lock = threading.RLock()
         self.local_index = InMemoryCatalogIndex()
         self._ensure_index_loaded()
 
@@ -672,7 +741,7 @@ class SearchService:
             snippet = snippet + "..."
         return snippet
 
-    def ingest_from_out(self, out_root: Optional[str] = None, company_id: Optional[str] = None, *, refresh_local: bool = True) -> Dict[str, Any]:
+    def ingest_from_out(self, out_root: Optional[str] = None, company_id: Optional[str] = None, *, refresh_local: bool = True, publication_version: Optional[str] = None) -> Dict[str, Any]:
         root = out_root or str(settings.OUT_ROOT)
         if not os.path.exists(root):
             return {"ok": False, "ingested": 0, "error": f"Path not found: {root}"}
@@ -725,7 +794,8 @@ class SearchService:
         if not is_pg_ready:
             return {**result, "error": "PostgreSQL is unavailable; previous searchable catalog was preserved"}
         try:
-            count = self.ingest_products(all_rows, is_pg_ready=True, replace_company=cid or None)
+            count = self.ingest_products(all_rows, is_pg_ready=True, replace_company=cid or None,
+                                         publication_version=publication_version)
         except Exception as exc:
             logger.error("Catalog transaction failed: %s", exc)
             return {**result, "pgvector_active": True, "error": str(exc)}
@@ -743,16 +813,24 @@ class SearchService:
                 result["warning"] = f"Local index refresh failed: {exc}"
         return result
 
-    def ingest_products(self, rows: List[Dict[str, Any]], is_pg_ready: bool = False, *, replace_company: Optional[str] = None) -> int:
+    def ingest_products(self, rows: List[Dict[str, Any]], is_pg_ready: bool = False, *, replace_company: Optional[str] = None, publication_version: Optional[str] = None) -> int:
         if not rows:
             return 0
 
         if not is_pg_ready:
             return 0
+        fingerprint = embedding_service.fingerprint
+        for row in rows:
+            emb = row.get("embedding")
+            if row.get("embedding_model") != fingerprint or not emb or len(emb) != settings.VECTOR_DIM:
+                name = str(row.get("product_name") or row.get("title") or "")
+                desc = str(row.get("product_description") or row.get("description") or "")
+                full_text = f"{name}. {name}. {row.get('category') or ''} {row.get('vendor') or ''}. {desc[:220]} {_norm(row.get('specs') or {})[:120]}"
+                row["embedding"] = embedding_service.embed_text(full_text)
+                row["embedding_model"] = fingerprint
         if is_pg_ready:
             try:
-                with db_manager.get_connection() as conn:
-                    conn.autocommit = False
+                with db_manager.get_connection() as conn, conn.transaction():
                     with conn.cursor() as cur:
                         if replace_company:
                             if any(str(row.get("company_id") or "").lower() != replace_company for row in rows):
@@ -763,8 +841,8 @@ class SearchService:
                             doc_id, company_id, vendor, product_name, sku, mpn, gtin,
                             catalog_number, price, price_currency, availability,
                             url, image_url, description, specs, category,
-                            pdf_urls, embedding, raw_data, updated_at
-                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                            pdf_urls, embedding, embedding_model, raw_data, updated_at
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
                         ON CONFLICT (doc_id) DO UPDATE SET
                             company_id = EXCLUDED.company_id,
                             product_name = EXCLUDED.product_name,
@@ -781,6 +859,7 @@ class SearchService:
                             category = EXCLUDED.category,
                             pdf_urls = EXCLUDED.pdf_urls,
                             embedding = EXCLUDED.embedding,
+                            embedding_model = EXCLUDED.embedding_model,
                             raw_data = EXCLUDED.raw_data,
                             updated_at = NOW();
                         """
@@ -809,7 +888,7 @@ class SearchService:
                                 cat = _clip(row.get("category") or "", 255)
 
                                 emb = row.get("embedding")
-                                if not emb or len(emb) != 384:
+                                if not emb or len(emb) != settings.VECTOR_DIM:
                                     full_text = f"{name}. {name}. {cat} {vendor}. {desc[:220]} {_norm(specs)[:120]}"
                                     emb = embedding_service.embed_text(full_text)
 
@@ -821,17 +900,98 @@ class SearchService:
                                         url, img, desc, json.dumps(specs), cat,
                                         row.get("pdf_urls") or [],
                                         emb,
+                                        fingerprint,
                                         json.dumps(row, default=str),
                                     )
                                 )
                             except Exception as row_exc:
                                 raise ValueError(f"Product ingestion failed for {_pg_doc_id(row)[:80]}: {row_exc}") from row_exc
+                        if publication_version:
+                            self._ensure_publication_table(cur)
+                            cur.execute("""INSERT INTO catalog_publications (company_id, version, products)
+                                           VALUES (%s, %s, %s) ON CONFLICT (company_id) DO UPDATE
+                                           SET version = EXCLUDED.version, products = EXCLUDED.products""",
+                                        (replace_company, publication_version, len(rows)))
             except Exception as exc:
                 logger.error("PGVector batch insert error: %s", exc)
                 raise
 
         return len(rows)
 
+    @staticmethod
+    def _ensure_publication_table(cur: Any) -> None:
+        cur.execute("""CREATE TABLE IF NOT EXISTS catalog_publications (
+                       company_id VARCHAR(100) PRIMARY KEY, version TEXT NOT NULL,
+                       products INTEGER NOT NULL)""")
+
+    def _committed_publication(self, cid: str) -> Optional[Dict[str, Any]]:
+        with db_manager.get_connection() as conn:
+            with conn.cursor() as cur:
+                self._ensure_publication_table(cur)
+                cur.execute("SELECT version, products FROM catalog_publications WHERE company_id = %s", (cid,))
+                return cur.fetchone()
+
+    def _activate_publication(self, cid: str, run_root: str, products: int) -> Dict[str, Any]:
+        replacement = InMemoryCatalogIndex()
+        replacement.build_from_root(str(settings.OUT_ROOT), overrides={cid: Path(run_root) / "companies" / cid})
+        # Readers continue on the old catalog while the replacement is built.
+        with catalog_write():
+            manifest = publish_run(settings.OUT_ROOT, cid, run_root, products=products)
+            finish_publication(settings.OUT_ROOT, cid)
+            self.local_index = replacement
+        return manifest
+
+    def publish_catalog(self, cid: str, run_root: str) -> Dict[str, Any]:
+        from .crawler_process import crawler_lease
+
+        with self._publication_lock, crawler_lease(Path(settings.STATE_ROOT) / "catalog-publication.lock"):
+            with catalog_write():
+                journal = begin_publication(settings.OUT_ROOT, cid, run_root)
+            committed = None
+            result = self.ingest_from_out(run_root, cid, refresh_local=False, publication_version=journal["version"])
+            if not result.get("ok"):
+                try:
+                    committed = self._committed_publication(cid)
+                    if not committed or committed.get("version") != journal["version"]:
+                        with catalog_write():
+                            abort_publication(settings.OUT_ROOT, cid)
+                        return result
+                except Exception:
+                    # A lost commit acknowledgement is resolved from the durable DB marker.
+                    return {**result, "publication_pending": True}
+            try:
+                count = int(result.get("ingested") or (committed or {}).get("products") or 0)
+                manifest = self._activate_publication(cid, run_root, count)
+                return {**result, "ok": True, "error": None, "ingested": count, "catalog_version": manifest["version"]}
+            except Exception as exc:
+                return {**result, "ok": False, "publication_pending": True,
+                        "error": f"Catalog activation needs recovery: {exc}"}
+
+    def recover_publications(self) -> List[Dict[str, Any]]:
+        from .crawler_process import crawler_lease
+
+        recovered = []
+        with self._publication_lock, crawler_lease(Path(settings.STATE_ROOT) / "catalog-publication.lock"):
+            for path in (Path(settings.OUT_ROOT) / "_publishing").glob("*.json"):
+                cid = path.stem
+                try:
+                    journal = publication_journal(settings.OUT_ROOT, cid)
+                    committed = self._committed_publication(cid)
+                    if committed and committed.get("version") == journal.get("version"):
+                        manifest = self._activate_publication(cid, journal["run_root"], int(committed["products"]))
+                        recovered.append({"company_id": cid, "ok": True, "ingested": committed["products"],
+                                          "catalog_version": manifest["version"]})
+                    else:
+                        with catalog_write():
+                            abort_publication(settings.OUT_ROOT, cid)
+                        recovered.append({"company_id": cid, "ok": False, "error": "Uncommitted catalog publication was rolled back"})
+                except Exception as exc:
+                    logger.warning("Publication recovery pending for %s: %s", cid, exc)
+        return recovered
+
+    @measure_search
+    @learning_context
+    @catalog_reader
     def search(self, req: SearchRequest, allowed_vendors: Optional[List[str]] = None) -> SearchResponse:
         q = (req.query or req.q or "").strip()
         limit = max(1, min(req.limit, 100))
@@ -844,7 +1004,11 @@ class SearchService:
         else:
             target_vendors = brand_vendors or list(allowed_vendors or [])
 
-        is_pg_ready = db_manager.is_connected() or db_manager.connect()
+        is_pg_ready = not publication_pending(settings.OUT_ROOT, company_id) and (db_manager.is_connected() or db_manager.connect())
+
+        exact = self._exact_catalog_search(q, target_vendors, company_id, limit, is_pg_ready) if q else None
+        if exact is not None:
+            return exact
 
         def _dispatch() -> SearchResponse:
             if is_pg_ready and q:
@@ -868,7 +1032,7 @@ class SearchService:
                 top_name = (response.results[0].product_name or "").lower() if response.results else ""
                 top_is_accessory = bool(_ACCESSORY_RE.search(top_name)) and not _query_wants_accessory(q, _expand_english_terms(q))
                 if (not response.results) or top < 20.0 or top_is_accessory:
-                    understanding = _gemini_understand(q)
+                    understanding = learn_once(q, _gemini_understand)
                     # Only persist a real understanding; a transient online failure is
                     # left uncached so it can be learned on a later attempt.
                     if understanding is not None:
@@ -878,6 +1042,35 @@ class SearchService:
                             if retry.results:
                                 return retry
         return response
+
+    def _exact_catalog_search(self, query, vendors, company_id, limit, pg_ready):
+        if not _is_plausible_catalog_number(query):
+            return None
+        rows = []
+        if pg_ready:
+            try:
+                with db_manager.get_connection() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            "SELECT * FROM products WHERE (%s = '' OR company_id = %s) "
+                            "AND (%s::text[] IS NULL OR vendor = ANY(%s::text[])) "
+                            "AND (lower(catalog_number) = lower(%s) OR lower(sku) = lower(%s) OR lower(mpn) = lower(%s)) LIMIT %s",
+                            (company_id, company_id, vendors or None, vendors or None, query, query, query, limit),
+                        )
+                        rows = cur.fetchall()
+            except Exception:
+                pg_ready = False
+        if not pg_ready:
+            self._ensure_index_loaded()
+            allowed = {v.lower() for v in vendors}
+            rows = [row for row in self.local_index.products if
+                    (not company_id or row.get("company_id") == company_id) and
+                    (not allowed or str(row.get("vendor") or "").lower() in allowed) and
+                    any(str(row.get(k) or "").lower() == query.lower() for k in ("catalog_number", "sku", "mpn"))][:limit]
+        if not rows:
+            return None
+        products = [_to_product_item(row, 100.0, ["Exact Catalog Match"]) for row in rows]
+        return SearchResponse(results=products, count=len(products), total=len(products), query=query, vendors_searched=vendors)
 
     def _pgvector_hybrid_search(
         self,
@@ -892,7 +1085,10 @@ class SearchService:
         # English catalogs via full-text (and augment the embedding text too).
         english_terms = _expand_english_terms(query)
         augmented = (str(query or "") + " " + " ".join(english_terms)).strip()
-        query_embedding = embedding_service.embed_text(augmented)
+        try:
+            query_embedding = embedding_service.embed_text(augmented)
+        except Exception:
+            return self._fast_inmemory_search(query, vendors, limit, include_related, related_k, company_id=company_id)
         ts_query = _build_or_tsquery(query, english_terms) or "zzzznomatchzzzz"
         vendor_filter = vendors if vendors else None
         company_filter = company_id or ""
@@ -905,6 +1101,7 @@ class SearchService:
             FROM products
             WHERE (%s::text[] IS NULL OR vendor = ANY(%s::text[]))
               AND (%s = '' OR company_id = %s)
+              AND embedding_model = %s
             LIMIT 60
         ),
         text_search AS (
@@ -946,7 +1143,7 @@ class SearchService:
                     cur.execute(
                         sql,
                         (
-                            query_embedding, query_embedding, vendor_filter, vendor_filter, company_filter, company_filter,
+                            query_embedding, query_embedding, vendor_filter, vendor_filter, company_filter, company_filter, embedding_service.fingerprint,
                             ts_query, ts_query, ts_query, vendor_filter, vendor_filter, company_filter, company_filter,
                             limit,
                         )

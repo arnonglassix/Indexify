@@ -2,10 +2,13 @@
 
 import logging
 import time
+import threading
+from contextlib import contextmanager
 from typing import Any, Dict, List, Optional
 import psycopg
 from psycopg.rows import dict_row
 from pgvector.psycopg import register_vector
+from psycopg_pool import ConnectionPool
 
 from .config import settings
 
@@ -48,6 +51,7 @@ CREATE TABLE IF NOT EXISTS products (
     standards TEXT[] DEFAULT '{{}}',
     pdf_urls TEXT[] DEFAULT '{{}}',
     embedding vector({settings.VECTOR_DIM}),
+    embedding_model TEXT NOT NULL DEFAULT '',
     tsv_content tsvector GENERATED ALWAYS AS (
         to_tsvector('english', 
             coalesce(product_name, '') || ' ' || 
@@ -84,6 +88,7 @@ ALTER TABLE products ADD COLUMN IF NOT EXISTS price NUMERIC;
 ALTER TABLE products ADD COLUMN IF NOT EXISTS price_currency VARCHAR(12);
 ALTER TABLE products ADD COLUMN IF NOT EXISTS availability VARCHAR(120);
 ALTER TABLE products ADD COLUMN IF NOT EXISTS raw_data JSONB DEFAULT '{}'::jsonb;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS embedding_model TEXT NOT NULL DEFAULT '';
 ALTER TABLE products ALTER COLUMN doc_id TYPE VARCHAR(512);
 CREATE INDEX IF NOT EXISTS idx_products_catalog_number ON products (catalog_number);
 CREATE INDEX IF NOT EXISTS idx_products_company ON products (company_id);
@@ -93,8 +98,14 @@ CREATE INDEX IF NOT EXISTS idx_products_company ON products (company_id);
 class DatabaseManager:
     def __init__(self) -> None:
         self._connected = False
+        self._pool = None
+        self._pool_uri = None
+        self._lock = threading.RLock()
+        self._retry_at = 0.0
 
     def connect(self) -> bool:
+        if time.monotonic() < self._retry_at:
+            return False
         try:
             with psycopg.connect(settings.POSTGRES_URI, autocommit=True, connect_timeout=5) as conn:
                 with conn.cursor() as cur:
@@ -112,6 +123,7 @@ class DatabaseManager:
         except Exception as exc:
             logger.info("PostgreSQL connection not reachable (%s). Using in-memory & file fallback.", exc)
             self._connected = False
+            self._retry_at = time.monotonic() + 5.0
             return False
 
     def wait_for_connection(self, attempts: int = 0, delay: float = 0.0) -> bool:
@@ -129,15 +141,34 @@ class DatabaseManager:
     def is_connected(self) -> bool:
         return self._connected
 
+    @contextmanager
     def get_connection(self):
-        conn = psycopg.connect(settings.POSTGRES_URI, autocommit=True, row_factory=dict_row, connect_timeout=5)
-        with conn.cursor() as cur:
-            cur.execute("CREATE EXTENSION IF NOT EXISTS vector;")
-        register_vector(conn)
-        return conn
+        with self._lock:
+            if self._pool is None or self._pool_uri != settings.POSTGRES_URI:
+                if self._pool is not None:
+                    self._pool.close()
+                self._pool = ConnectionPool(
+                    settings.POSTGRES_URI, min_size=0, max_size=settings.DB_POOL_SIZE,
+                    timeout=settings.DB_POOL_TIMEOUT, max_waiting=32, open=True,
+                    kwargs={"autocommit": True, "row_factory": dict_row, "connect_timeout": 3},
+                    configure=register_vector, check=ConnectionPool.check_connection,
+                )
+                self._pool_uri = settings.POSTGRES_URI
+            pool = self._pool
+        try:
+            with pool.connection() as conn:
+                yield conn
+        except psycopg.OperationalError:
+            self._connected = False
+            self._retry_at = time.monotonic() + 5.0
+            raise
 
     def close(self) -> None:
         self._connected = False
+        with self._lock:
+            if self._pool is not None:
+                self._pool.close()
+                self._pool = None
 
 
 db_manager = DatabaseManager()

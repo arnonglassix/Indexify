@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import type { ApiKeys, AutomationStatus, Company, CompanyIndex } from '../types';
 import { useI18n } from '../i18n';
 import { CompanyCrawlScheduler } from './CompanyCrawlScheduler';
 import * as api from '../api';
+import { phaseLabel, formatTime } from '../automation';
 
 interface CompanyOverviewProps {
     company: Company;
@@ -35,14 +36,15 @@ export function CompanyOverview({ company, role, keys, onToast, onOpenIndexes, o
     const { t, lang, dir } = useI18n();
     const [automation, setAutomation] = useState<AutomationStatus | null>(null);
     const [crawling, setCrawling] = useState(false);
-    const emptyKeys: ApiKeys = keys || { apiKey: '', companyEndpointKey: '', superAdminKey: '', companyAdminKey: '' };
+    const [loadError, setLoadError] = useState('');
+    const emptyKeys = useMemo<ApiKeys>(() => keys || { apiKey: '', companyEndpointKey: '', superAdminKey: '', companyAdminKey: '' }, [keys]);
 
     useEffect(() => {
         let cancelled = false;
         const load = () => {
             api.loadCompanyAutomation(emptyKeys, company.company_id)
-                .then((data) => { if (!cancelled) setAutomation(data); })
-                .catch(() => undefined);
+                .then((data) => { if (!cancelled) { setAutomation(data); setLoadError(''); } })
+                .catch((error: unknown) => { if (!cancelled) setLoadError(error instanceof Error ? error.message : String(error)); });
         };
         load();
         const timer = window.setInterval(load, 20_000);
@@ -50,7 +52,7 @@ export function CompanyOverview({ company, role, keys, onToast, onOpenIndexes, o
             cancelled = true;
             window.clearInterval(timer);
         };
-    }, [company.company_id, emptyKeys.apiKey, emptyKeys.superAdminKey, emptyKeys.companyAdminKey]);
+    }, [company.company_id, emptyKeys]);
 
     const queuePos = automation?.queue.position;
     const health = automation?.indexes;
@@ -60,7 +62,7 @@ export function CompanyOverview({ company, role, keys, onToast, onOpenIndexes, o
     const collected = automation?.collected_products ?? automation?.quality?.products_total ?? 0;
     const searchable = automation?.searchable_products ?? 0;
     const catalogVersion = automation?.active_catalog_version;
-    const statusError = automation?.error;
+    const statusError = loadError || automation?.error;
 
     async function handleCrawlNow() {
         setCrawling(true);
@@ -111,7 +113,7 @@ export function CompanyOverview({ company, role, keys, onToast, onOpenIndexes, o
                 <div className="card" style={{ marginBottom: 0 }}>
                     <div className="label">{lang === 'he' ? 'שלב עבודה' : 'Work phase'}</div>
                     <div style={{ fontWeight: 700 }}>
-                        {phase || (lang === 'he' ? 'ממתין' : 'Idle')}
+                        {phaseLabel(phase, lang)}
                     </div>
                 </div>
                 <div className="card" style={{ marginBottom: 0 }}>
@@ -129,6 +131,8 @@ export function CompanyOverview({ company, role, keys, onToast, onOpenIndexes, o
                             {lang === 'he' ? 'טרם פורסם קטלוג' : 'No catalog published yet'}
                         </div>
                     )}
+                    <div className="meta">{lang === 'he' ? 'נאסף: ' : 'Collected: '}{formatTime(automation?.last_collected_at, lang)}</div>
+                    <div className="meta">{lang === 'he' ? 'נטען לחיפוש: ' : 'Search indexed: '}{formatTime(automation?.last_ingest_at, lang)}</div>
                 </div>
                 <div className="card" style={{ marginBottom: 0 }}>
                     <div className="label">{lang === 'he' ? 'כיסוי קטלוג' : 'Catalog coverage'}</div>

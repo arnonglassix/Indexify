@@ -64,6 +64,8 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl }: Comp
     const [probing, setProbing] = useState(false);
     const [jsonInput, setJsonInput] = useState('');
     const [ingesting, setIngesting] = useState(false);
+    const [triggering, setTriggering] = useState(false);
+    const [loadError, setLoadError] = useState('');
 
     const loadIndexes = useCallback(async (toast = false) => {
         setLoading(true);
@@ -71,12 +73,14 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl }: Comp
             const data = await api.loadVendorDefinitions(keys, companyId);
             const rows = (data.vendors || []) as CompanyIndex[];
             setIndexes(rows);
+            setLoadError('');
             setSelectedIndex((prev) => {
                 if (prev >= 0 && prev < rows.length) return prev;
                 return rows.length > 0 ? 0 : -1;
             });
             if (toast) onToast(lang === 'he' ? `נטענו ${rows.length} אינדקסים` : `Loaded ${rows.length} indexes`, 'success');
         } catch (err) {
+            setLoadError(err instanceof Error ? err.message : String(err));
             onToast(`Failed loading indexes: ${err instanceof Error ? err.message : String(err)}`, 'error');
         } finally {
             setLoading(false);
@@ -106,8 +110,10 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl }: Comp
             const saved = await api.saveVendorDefinitions(keys, next as api.VendorDefinition[], companyId);
             setIndexes((saved.vendors || next) as CompanyIndex[]);
             if (toastMsg) onToast(toastMsg, 'success');
+            return true;
         } catch (err) {
             onToast(`Failed saving indexes: ${err instanceof Error ? err.message : String(err)}`, 'error');
+            return false;
         } finally {
             setSaving(false);
         }
@@ -131,7 +137,9 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl }: Comp
         const next = [...indexes];
         if (selectedIndex >= 0) next[selectedIndex] = row;
         else next.push(row);
-        await persist(next, lang === 'he' ? 'האינדקס נשמר' : 'Index saved');
+        if (await persist(next, lang === 'he' ? 'האינדקס נשמר' : 'Index saved')) {
+            setSelectedIndex(selectedIndex >= 0 ? selectedIndex : next.length - 1);
+        }
     };
 
     const addBlank = () => {
@@ -142,8 +150,9 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl }: Comp
     const removeSelected = async () => {
         if (selectedIndex < 0) return;
         const next = indexes.filter((_, i) => i !== selectedIndex);
-        await persist(next, lang === 'he' ? 'האינדקס נמחק' : 'Index removed');
-        setSelectedIndex(next.length ? 0 : -1);
+        if (await persist(next, lang === 'he' ? 'האינדקס נמחק' : 'Index removed')) {
+            setSelectedIndex(next.length ? 0 : -1);
+        }
     };
 
     const toggleEnabled = async (index: number, enabled: boolean) => {
@@ -193,12 +202,15 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl }: Comp
     };
 
     const crawlNow = async () => {
+        setTriggering(true);
         try {
             const res = await api.triggerCompanyCrawl(keys, companyId);
             onToast(res.message, 'success');
             onOpenLiveCrawl();
         } catch (err) {
             onToast(`Trigger failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+        } finally {
+            setTriggering(false);
         }
     };
 
@@ -221,6 +233,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl }: Comp
         <div style={{ direction: dir }}>
             <div className="section-title">{t.indexesTitle}</div>
             <p style={{ color: 'var(--muted)', marginBottom: 16 }}>{t.indexesSub}</p>
+            {loadError && <div className="status-error" role="alert">{loadError} <button className="btn ghost btn-xs" onClick={() => { void loadIndexes(); }}>{lang === 'he' ? 'נסה שוב' : 'Retry'}</button></div>}
 
             <div className="card">
                 <div className="label">{t.addIndexWizard}</div>
@@ -297,15 +310,15 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl }: Comp
                     </div>
                     <div className="section">
                         <div className="label">{lang === 'he' ? 'שם' : 'Name'}</div>
-                        <input className="input" value={editor.name} onChange={(e) => setEditor({ ...editor, name: e.target.value })} />
+                        <input className="input" aria-label={lang === 'he' ? 'שם אינדקס לעריכה' : 'Index name to edit'} value={editor.name} onChange={(e) => setEditor({ ...editor, name: e.target.value })} />
                     </div>
                     <div className="section">
                         <div className="label">Start URLs</div>
-                        <textarea className="input" rows={4} value={editor.startUrls} onChange={(e) => setEditor({ ...editor, startUrls: e.target.value })} style={{ direction: 'ltr' }} />
+                        <textarea className="input" aria-label="Start URLs" rows={4} value={editor.startUrls} onChange={(e) => setEditor({ ...editor, startUrls: e.target.value })} style={{ direction: 'ltr' }} />
                     </div>
                     <div className="section">
                         <div className="label">Hosts</div>
-                        <textarea className="input" rows={3} value={editor.allowedHosts} onChange={(e) => setEditor({ ...editor, allowedHosts: e.target.value })} style={{ direction: 'ltr' }} />
+                        <textarea className="input" aria-label="Hosts" rows={3} value={editor.allowedHosts} onChange={(e) => setEditor({ ...editor, allowedHosts: e.target.value })} style={{ direction: 'ltr' }} />
                     </div>
                     <div className="inline" style={{ marginTop: 10 }}>
                         <input type="checkbox" checked={editor.enabled} onChange={(e) => setEditor({ ...editor, enabled: e.target.checked })} id="idx-enabled" />
@@ -317,7 +330,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl }: Comp
                     </div>
                     <div className="inline" style={{ marginTop: 14, gap: 8 }}>
                         <button className="btn" onClick={saveEditor} disabled={saving || loading}>{saving ? '...' : t.btnSave}</button>
-                        <button className="btn ghost" onClick={crawlNow}>{t.indexesCrawlNow}</button>
+                        <button className="btn ghost" onClick={crawlNow} disabled={triggering || saving || !indexes.some((item) => item.enabled !== false)}>{triggering ? '...' : t.indexesCrawlNow}</button>
                     </div>
                 </div>
             </div>

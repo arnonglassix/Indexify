@@ -109,7 +109,7 @@ export function WelcomePage({ companies, onRefresh, onOpenWorkspace, onNavigate,
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
                                     <div>
                                         <h3 style={{ fontSize: '15px', fontWeight: 800, color: 'var(--ink)', margin: '0 0 4px 0' }}>
-                                            {(c as any).name || (c as any).company_name || c.company_id}
+                                            {c.name || c.company_id}
                                         </h3>
                                         <code style={{ color: '#4338ca', fontSize: '11px' }}>{c.company_id}</code>
                                     </div>

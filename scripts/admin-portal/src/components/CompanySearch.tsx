@@ -4,6 +4,7 @@ import * as api from '../api';
 import { useI18n } from '../i18n';
 import { VectorSearchSandbox } from './VectorSearchSandbox';
 import { ProductResultsTable, type ProductTableRow } from './ProductResultsTable';
+import { CompanyLearning } from './CompanyLearning';
 
 interface CompanySearchProps {
     company: Company;
@@ -93,6 +94,8 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
     const [related, setRelated] = useState<SearchResult[]>([]);
     const [searching, setSearching] = useState(false);
     const [pane, setPane] = useState<'catalog' | 'vector'>('catalog');
+    const [searchError, setSearchError] = useState('');
+    const [searchedQuery, setSearchedQuery] = useState('');
 
     const onSearch = async () => {
         if (!query.trim()) {
@@ -100,10 +103,14 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
             return;
         }
         setSearching(true);
+        setSearchError('');
+        setPrimary([]);
+        setRelated([]);
         onToast(lang === 'he' ? 'מחפש בקטלוג...' : 'Searching...', 'info');
         try {
             const res = await api.runSearch(keys, company.company_id, mode, query, vendors, topK, relatedK);
             const d = res.data;
+            setSearchedQuery(query.trim());
             const primaryUnique = dedupeResults(pickList(d, 'primary'));
             const relatedUnique = mode === 'agent'
                 ? []
@@ -113,6 +120,7 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
             onToast(lang === 'he' ? `נמצאו ${primaryUnique.length} תוצאות` : `Found ${primaryUnique.length} results`, 'success');
         } catch (err: unknown) {
             const message = err instanceof Error ? err.message : String(err);
+            setSearchError(message);
             onToast(`Error: ${message}`, 'error');
         } finally {
             setSearching(false);
@@ -121,6 +129,7 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
 
     return (
         <div style={{ direction: dir }}>
+            <CompanyLearning companyId={company.company_id} keys={keys} query={query} />
             <div className="subtabs">
                 <button className={`subtab ${pane === 'catalog' ? 'active' : ''}`} onClick={() => setPane('catalog')}>{t.subtabCatalog}</button>
                 <button className={`subtab ${pane === 'vector' ? 'active' : ''}`} onClick={() => setPane('vector')}>{t.subtabVector}</button>
@@ -134,6 +143,7 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
             </div>
 
             <div className="card">
+                {searchError && <p className="status-error" role="alert">{searchError}</p>}
                 <div className="search-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
                     <div>
                         <div className="label">{lang === 'he' ? 'שאילתת חיפוש' : 'Query'}</div>
@@ -197,7 +207,11 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
 
             {(!searching && primary.length === 0 && related.length === 0) ? (
                 <div className="card" style={{ marginTop: 16, textAlign: 'center', padding: '40px', color: 'var(--muted)' }}>
-                    {lang === 'he' ? 'הזן שאילתת חיפוש לצפייה בתוצאות' : 'Run a search to see results here'}
+                    {searchError
+                        ? (lang === 'he' ? 'החיפוש לא הושלם' : 'Search did not complete')
+                        : searchedQuery
+                            ? (lang === 'he' ? `לא נמצאו מוצרים עבור "${searchedQuery}"` : `No products found for "${searchedQuery}"`)
+                            : (lang === 'he' ? 'הזן שאילתת חיפוש לצפייה בתוצאות' : 'Run a search to see results here')}
                 </div>
             ) : (
                 <>

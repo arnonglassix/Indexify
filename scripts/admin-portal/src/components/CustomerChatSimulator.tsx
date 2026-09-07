@@ -1,3 +1,4 @@
+import { errorMessage } from '../errors';
 import { useState, useRef, useEffect } from 'react';
 import type { Company, ApiKeys } from '../types';
 import { useI18n } from '../i18n';
@@ -24,6 +25,20 @@ interface McpLogItem {
     args: Record<string, unknown>;
     resultStatus: string;
     rawResult: unknown;
+}
+
+interface FinderResult {
+    status?: string;
+    sku?: string;
+    name?: string;
+    title?: string;
+    vendor?: string;
+    specs?: Record<string, unknown>;
+    score?: number;
+    message?: string;
+    clarification_question?: string;
+    suggested_answers?: string[];
+    updated_known_attributes?: Record<string, string>;
 }
 
 interface CustomerChatSimulatorProps {
@@ -133,7 +148,7 @@ export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: Cus
 
             const data = await res.json();
             const rawContent = data.result?.content?.[0]?.text || '{}';
-            let parsedResult: any = {};
+            let parsedResult: FinderResult = {};
             try {
                 parsedResult = JSON.parse(rawContent);
             } catch {
@@ -162,8 +177,8 @@ export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: Cus
                     parsedResult.message ||
                     (lang === 'he' ? `מצאתי את הפריט המבוקש בדיוק גבוה!` : `Found the exact matching item!`);
                 skuCardData = {
-                    sku: parsedResult.sku,
-                    name: parsedResult.name || parsedResult.title || parsedResult.sku,
+                    sku: parsedResult.sku || '',
+                    name: parsedResult.name || parsedResult.title || parsedResult.sku || '',
                     vendor: parsedResult.vendor || (activeCompany ? activeCompany.name : 'Unknown'),
                     specs: parsedResult.specs || {},
                     score: parsedResult.score ? `${Math.round(parsedResult.score * 100)}%` : undefined,
@@ -187,11 +202,11 @@ export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: Cus
                 timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
             };
             setMessages((prev) => [...prev, botMsg]);
-        } catch (err: any) {
+        } catch (err: unknown) {
             const errorMsg: Message = {
                 id: String(Date.now() + 1),
                 sender: 'bot',
-                text: `${lang === 'he' ? 'שגיאה בתקשורת מול ה-MCP' : 'MCP Communication Error'}: ${err.message}`,
+                text: `${lang === 'he' ? 'שגיאה בתקשורת מול ה-MCP' : 'MCP Communication Error'}: ${errorMessage(err)}`,
                 timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
             };
             setMessages((prev) => [...prev, errorMsg]);

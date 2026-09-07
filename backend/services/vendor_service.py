@@ -7,6 +7,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 import requests
+from ..core.http_safety import public_http_get
 from bs4 import BeautifulSoup
 
 from ..core.config import settings
@@ -51,7 +52,7 @@ class VendorService:
         }
 
         try:
-            resp = requests.get(url, headers=headers, timeout=15)
+            resp = public_http_get(url, headers=headers, timeout=15)
             status_code = resp.status_code
             html = resp.text
         except Exception as exc:

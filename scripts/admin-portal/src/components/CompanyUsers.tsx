@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import { errorMessage } from '../errors';
+import React, { useState, useEffect, useCallback } from 'react';
 import type { Company, ApiKeys, CompanyUser } from '../types';
 import * as api from '../api';
 import { useI18n } from '../i18n';
@@ -68,21 +69,19 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
     // Search filter
     const [searchQuery, setSearchQuery] = useState('');
 
-    useEffect(() => {
-        loadUsers();
-    }, [company.company_id]);
-
-    async function loadUsers() {
+    const loadUsers = useCallback(async () => {
         setLoading(true);
         try {
             const res = await api.loadCompanyUsers(keys, company.company_id);
             setUsers(res.users || []);
-        } catch (err: any) {
-            onToast(`Error: ${err.message}`, 'error');
+        } catch (err: unknown) {
+            onToast(`Error: ${errorMessage(err)}`, 'error');
         } finally {
             setLoading(false);
         }
-    }
+    }, [company.company_id, keys, onToast]);
+
+    useEffect(() => { void loadUsers(); }, [loadUsers]);
 
     async function handleCreateUser(e: React.FormEvent) {
         e.preventDefault();
@@ -106,8 +105,8 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
             setPassword('');
             setRole('catalog_editor');
             await loadUsers();
-        } catch (err: any) {
-            alert(`Error: ${err.message}`);
+        } catch (err: unknown) {
+            alert(`Error: ${errorMessage(err)}`);
         } finally {
             setSaving(false);
         }
@@ -125,8 +124,8 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
                 'success'
             );
             await loadUsers();
-        } catch (err: any) {
-            onToast(`Error: ${err.message}`, 'error');
+        } catch (err: unknown) {
+            onToast(`Error: ${errorMessage(err)}`, 'error');
         }
     }
 
@@ -136,8 +135,8 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
             await api.deleteCompanyUser(keys, company.company_id, user.user_id);
             onToast(lang === 'he' ? `המשתמש ${user.email} נמחק` : `User ${user.email} deleted`, 'success');
             await loadUsers();
-        } catch (err: any) {
-            onToast(`Error: ${err.message}`, 'error');
+        } catch (err: unknown) {
+            onToast(`Error: ${errorMessage(err)}`, 'error');
         }
     }
 
@@ -389,7 +388,7 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
                                     <select
                                         className="select"
                                         value={role}
-                                        onChange={(e) => setRole(e.target.value as any)}
+                                        onChange={(e) => setRole(e.target.value as CompanyUser['role'])}
                                     >
                                         <option value="owner">{t.roleOwner}</option>
                                         <option value="admin">{t.roleAdmin}</option>

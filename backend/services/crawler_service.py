@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 from typing import Any, Deque, Dict, List, Optional, Set
 
 from ..core.config import settings
@@ -80,6 +81,12 @@ class CrawlerService:
         with self._lock:
             if self._process and self._process.poll() is None:
                 raise RuntimeError("Crawler is already running")
+            from .crawler_process import process_owner
+            from .automation_service import AutomationService
+
+            owner = process_owner(settings.STATE_ROOT)
+            if owner and AutomationService._pid_alive(owner.get("pid")):
+                raise RuntimeError("A crawler from the previous worker is still running")
 
             # Reset flags and state
             self._log_lines.clear()
@@ -89,7 +96,7 @@ class CrawlerService:
             self._active_company_id = req.company_id or ""
 
             # Prepare control dir
-            self._control_dir = str(settings.STATE_ROOT / "control")
+            self._control_dir = str(settings.STATE_ROOT / "control" / uuid.uuid4().hex)
             os.makedirs(self._control_dir, exist_ok=True)
             self.set_flag("pause", False)
             self.set_flag("stop", False)
@@ -146,6 +153,8 @@ class CrawlerService:
             if req.extra_args:
                 cmd.extend(self._sanitize_extra_args(req.extra_args))
 
+            cmd = [py_exec, "-m", "backend.services.crawler_process", "--state", str(settings.STATE_ROOT),
+                   "--company", req.company_id or "", "--output-root", self._output_root, *cmd[1:]]
             self._last_command = cmd
 
             # Setup log file
@@ -263,26 +272,35 @@ class CrawlerService:
         logger.warning("Watchdog killed hung crawler for company=%s exit=%s", cid, self._last_exit_code)
         return {"killed": True, "company_id": cid or None, "exit_code": self._last_exit_code}
 
-    def stop_crawl(self) -> Dict[str, Any]:
+    def _require_owner(self, company_id: Optional[str]) -> None:
+        if company_id is not None and self._active_company_id != company_id:
+            raise PermissionError("This company's crawler is not active")
+
+    def stop_crawl(self, company_id: Optional[str] = None) -> Dict[str, Any]:
         with self._lock:
+            self._require_owner(company_id)
             self.set_flag("stop", True)
             if self._process and self._process.poll() is None:
                 # Soft stop via flag first, terminate if not responding
                 pass
             return {"stopped": True, "stop_flag": True}
 
-    def pause_crawl(self) -> Dict[str, Any]:
+    def pause_crawl(self, company_id: Optional[str] = None) -> Dict[str, Any]:
         with self._lock:
+            self._require_owner(company_id)
             self.set_flag("pause", True)
             return {"paused": True}
 
-    def resume_crawl(self) -> Dict[str, Any]:
+    def resume_crawl(self, company_id: Optional[str] = None) -> Dict[str, Any]:
         with self._lock:
+            self._require_owner(company_id)
             self.set_flag("pause", False)
             return {"resumed": True}
 
-    def get_status(self, tail_lines: int = 100) -> CrawlerStatusResponse:
+    def get_status(self, tail_lines: int = 100, company_id: Optional[str] = None) -> CrawlerStatusResponse:
         with self._lock:
+            if company_id is not None and self._active_company_id != company_id:
+                return CrawlerStatusResponse(running=False)
             running = bool(self._process and self._process.poll() is None)
             exit_code = self._process.poll() if self._process else self._last_exit_code
             paused = self.is_flag_set("pause")
@@ -304,8 +322,10 @@ class CrawlerService:
                 log_tail=logs,
             )
 
-    def get_logs(self, limit: int = 500) -> List[str]:
+    def get_logs(self, limit: int = 500, company_id: Optional[str] = None) -> List[str]:
         with self._lock:
+            if company_id is not None and self._active_company_id != company_id:
+                return []
             return list(self._log_lines)[-limit:]
 
 

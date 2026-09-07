@@ -5,7 +5,7 @@ import logging
 from typing import Any, Dict, Optional, Set
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from ..core.security import authenticate, Principal
+from ..core.security import authenticate, enforce_network_policy, Principal
 from ..services.crawler_service import crawler_service
 
 logger = logging.getLogger("gamida.backend.websocket")
@@ -13,10 +13,8 @@ router = APIRouter(tags=["WebSockets"])
 
 active_connections: Set[WebSocket] = set()
 
-# The crawler log buffer is a single global stream that can contain any
-# company's output, so only operator-level credentials may read it.
 _AUTH_TIMEOUT_SEC = 10.0
-_OPERATOR_ROLES = {"super_admin", "operator_api"}
+_LOG_ROLES = {"super_admin", "company_admin"}
 
 
 async def _authenticate_ws(websocket: WebSocket) -> Optional[Principal]:
@@ -38,10 +36,12 @@ async def _authenticate_ws(websocket: WebSocket) -> Optional[Principal]:
 
     try:
         principal = authenticate(headers, str(raw.get("company_id") or ""))
+        enforce_network_policy(websocket, principal)
     except Exception:
         return None
-    if principal.role not in _OPERATOR_ROLES:
+    if principal.role not in _LOG_ROLES:
         return None
+    websocket.state.auth_headers = headers
     return principal
 
 
@@ -52,32 +52,40 @@ async def ws_crawler_logs(websocket: WebSocket):
     principal = await _authenticate_ws(websocket)
     if principal is None:
         try:
-            await websocket.send_json({"type": "auth_error", "detail": "Operator credentials are required"})
+            await websocket.send_json({"type": "auth_error", "detail": "Administrator credentials are required"})
         except Exception:
             pass
         await websocket.close(code=1008)
         return
 
     active_connections.add(websocket)
+    company_id = principal.company_id or None
     last_sent_index = 0
 
     try:
         await websocket.send_json({"type": "authenticated", "role": principal.role})
 
         # Send initial logs
-        initial_logs = crawler_service.get_logs(limit=200)
+        initial_logs = crawler_service.get_logs(limit=5000, company_id=company_id)
         last_sent_index = len(initial_logs)
         await websocket.send_json({
             "type": "initial_logs",
-            "lines": initial_logs,
-            "status": crawler_service.get_status().model_dump(),
+            "lines": initial_logs[-200:],
+            "status": crawler_service.get_status(company_id=company_id).model_dump(),
         })
 
         # Stream new lines
         while True:
             await asyncio.sleep(0.5)
-            status = crawler_service.get_status()
-            current_logs = crawler_service.get_logs(limit=5000)
+            try:
+                authenticate(websocket.state.auth_headers, company_id or "")
+            except Exception:
+                await websocket.close(code=1008)
+                return
+            status = crawler_service.get_status(company_id=company_id)
+            current_logs = crawler_service.get_logs(limit=5000, company_id=company_id)
+            if len(current_logs) < last_sent_index:
+                last_sent_index = 0
             if len(current_logs) > last_sent_index:
                 new_lines = current_logs[last_sent_index:]
                 last_sent_index = len(current_logs)

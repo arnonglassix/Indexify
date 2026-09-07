@@ -71,6 +71,8 @@ def test_recipe_change_marks_needs_recrawl(tmp_path: Path):
 
 
 def test_live_products_do_not_leak_other_company_catalogs(tmp_path: Path, monkeypatch):
+    from starlette.requests import Request
+
     from backend.core.config import settings
     from backend.routers.crawler import get_live_products
 
@@ -90,7 +92,8 @@ def test_live_products_do_not_leak_other_company_catalogs(tmp_path: Path, monkey
         "sku": "SKU-A",
     }) + "\n", encoding="utf-8")
 
-    res = get_live_products(company_id="acme", vendor=None, limit=50)
+    request = Request({"type": "http", "state": {"company_id": "acme"}})
+    res = get_live_products(request, company_id="acme", vendor=None, limit=50)
     names = [str(row.get("data", {}).get("product_name") or "") for row in res["products"]]
     assert "Acme Lock" in names
     assert "Secret Globex Item" not in names

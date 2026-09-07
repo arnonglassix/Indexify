@@ -10,6 +10,51 @@ import shutil
 import time
 from typing import Any, Dict, Iterable, Optional
 import uuid
+from contextlib import contextmanager
+from functools import wraps
+import threading
+
+
+_condition = threading.Condition()
+_readers = 0
+_writing = False
+_writers_waiting = 0
+
+
+@contextmanager
+def catalog_write():
+    global _writing, _writers_waiting
+    with _condition:
+        _writers_waiting += 1
+        try:
+            while _writing or _readers:
+                _condition.wait()
+            _writing = True
+        finally:
+            _writers_waiting -= 1
+    try:
+        yield
+    finally:
+        with _condition:
+            _writing = False
+            _condition.notify_all()
+
+
+def catalog_reader(function):
+    @wraps(function)
+    def guarded(*args, **kwargs):
+        global _readers
+        with _condition:
+            while _writing or _writers_waiting:
+                _condition.wait()
+            _readers += 1
+        try:
+            return function(*args, **kwargs)
+        finally:
+            with _condition:
+                _readers -= 1
+                _condition.notify_all()
+    return guarded
 
 
 def atomic_json(path: Path, payload: Dict[str, Any]) -> None:
@@ -33,6 +78,9 @@ def _company_id(company_id: str) -> str:
 
 
 def active_manifest(out_root: str | Path, company_id: str) -> Dict[str, Any]:
+    pending = publication_journal(out_root, company_id)
+    if pending:
+        return dict(pending.get("previous") or {})
     path = Path(out_root) / "_active" / f"{_company_id(company_id)}.json"
     if not path.exists():
         return {}
@@ -55,16 +103,18 @@ def active_company_dir(out_root: str | Path, company_id: str) -> Path:
     return candidate
 
 
-def catalog_files(out_root: str | Path, company_id: Optional[str] = None) -> Iterable[Path]:
+def catalog_files(out_root: str | Path, company_id: Optional[str] = None, *, overrides: Optional[Dict[str, Path]] = None) -> Iterable[Path]:
     """Only published versions and legacy catalogs are eligible for search."""
     root = Path(out_root)
     if company_id:
-        yield from active_company_dir(root, company_id).glob("*/products.jsonl")
+        directory = (overrides or {}).get(company_id) or active_company_dir(root, company_id)
+        yield from directory.glob("*/products.jsonl")
         return
     companies = {p.name for p in (root / "companies").glob("*") if p.is_dir()}
     companies.update(p.stem for p in (root / "_active").glob("*.json"))
+    companies.update((overrides or {}).keys())
     for cid in sorted(companies):
-        yield from catalog_files(root, cid)
+        yield from catalog_files(root, cid, overrides=overrides)
     for path in root.glob("*/products.jsonl"):
         if not path.parent.name.startswith("_"):
             yield path
@@ -81,8 +131,12 @@ def prepare_run(out_root: str | Path, company_id: str, vendors: Iterable[str], *
     # Preserve untouched indexes when a live run refreshes only selected vendors.
     if source.exists():
         for vendor in source.iterdir():
-            if vendor.is_dir() and not vendor.name.startswith("_") and vendor.name.lower() not in selected:
+            if not vendor.is_dir() or vendor.name.startswith("_"):
+                continue
+            if vendor.name.lower() not in selected:
                 shutil.copytree(vendor, destination / vendor.name)
+            elif (vendor / "_page_cache").is_dir():
+                shutil.copytree(vendor / "_page_cache", destination / vendor.name / "_page_cache")
     return run_root
 
 
@@ -106,3 +160,51 @@ def publish_run(out_root: str | Path, company_id: str, run_root: str | Path, *, 
     }
     atomic_json(root / "_active" / f"{cid}.json", manifest)
     return manifest
+
+
+def publication_pending(out_root: str | Path, company_id: Optional[str] = None) -> bool:
+    folder = Path(out_root) / "_publishing"
+    if company_id:
+        return (folder / f"{_company_id(company_id)}.json").exists()
+    return any(folder.glob("*.json"))
+
+
+def publication_journal(out_root: str | Path, company_id: str) -> Dict[str, Any]:
+    path = Path(out_root) / "_publishing" / f"{_company_id(company_id)}.json"
+    if not path.exists():
+        return {}
+    with path.open(encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def begin_publication(out_root: str | Path, company_id: str, run_root: str | Path) -> Dict[str, Any]:
+    root = Path(out_root).resolve()
+    cid = _company_id(company_id)
+    candidate = Path(run_root).resolve()
+    if not candidate.is_relative_to(root / "_runs") or not (candidate / "companies" / cid).is_dir():
+        raise ValueError("Invalid staged catalog root")
+    if publication_pending(root, cid):
+        raise RuntimeError("A previous catalog publication needs recovery")
+    journal = {"company_id": cid, "version": candidate.name,
+               "run_root": str(candidate), "previous": active_manifest(root, cid),
+               "started_at": int(time.time())}
+    atomic_json(root / "_publishing" / f"{cid}.json", journal)
+    return journal
+
+
+def finish_publication(out_root: str | Path, company_id: str) -> None:
+    (Path(out_root) / "_publishing" / f"{_company_id(company_id)}.json").unlink(missing_ok=True)
+
+
+def abort_publication(out_root: str | Path, company_id: str) -> None:
+    root = Path(out_root)
+    cid = _company_id(company_id)
+    journal = publication_journal(root, cid)
+    if not journal:
+        return
+    manifest_file = root / "_active" / f"{cid}.json"
+    if journal.get("previous"):
+        atomic_json(manifest_file, journal["previous"])
+    else:
+        manifest_file.unlink(missing_ok=True)
+    finish_publication(root, cid)

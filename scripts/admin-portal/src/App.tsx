@@ -251,10 +251,14 @@ export default function App() {
   }, [applyGlobalKeys, applyCompanyKeys, globalKeys, companyKeysById]);
 
   const refreshCompanies = useCallback(async () => {
+    if (!activeApiKeys.superAdminKey && !activeApiKeys.companyAdminKey) {
+      setCompanies([]);
+      return;
+    }
     setLoading(true);
     try {
       const data = await api.loadCompanies(activeApiKeys, activeCompany?.company_id);
-      const list = data?.items || (data as any)?.companies || [];
+      const list = data?.items || data?.companies || [];
       setCompanies(list);
       showToast(`${list.length} companies loaded`, 'success');
     } catch (err) {
@@ -295,6 +299,7 @@ export default function App() {
     setCompanies([data.company]);
     setTab('companyOverview');
     window.location.hash = buildHash('companyOverview', id);
+    showToast(lang === 'he' ? `נכנסת לחברה ${data.company.name}` : `Signed in to ${data.company.name}`, 'success');
   };
 
   const handleCloseWorkspace = useCallback(() => {

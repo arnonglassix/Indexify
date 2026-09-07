@@ -50,20 +50,6 @@ export function TopBar({
                     <span className="topbar-logo">🐮</span>
                     <span className="topbar-brand">{t.brandName}</span>
                     <span className="topbar-sub">{t.brandSub}</span>
-                    <span
-                        style={{
-                            background: 'var(--accent-emerald-pastel)',
-                            border: '1px solid rgba(5, 150, 105, 0.25)',
-                            color: 'var(--accent-emerald)',
-                            fontSize: '11px',
-                            fontWeight: 800,
-                            padding: '4px 10px',
-                            borderRadius: '20px',
-                            letterSpacing: '0.4px',
-                        }}
-                    >
-                        {t.systemCoreReady}
-                    </span>
                     {activeCompany && (
                         <div className="topbar-company">
                             <span className="topbar-company-dot" />

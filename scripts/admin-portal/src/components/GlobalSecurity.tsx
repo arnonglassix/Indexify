@@ -1,3 +1,4 @@
+import { errorMessage } from '../errors';
 import { useState, useEffect, useCallback } from 'react';
 import type { ApiKeys } from '../types';
 import * as api from '../api';
@@ -26,8 +27,8 @@ export function GlobalSecurity({ keys, onToast }: GlobalSecurityProps) {
                     : `Global security loaded. Client IP: ${data.client_ip || 'unknown'}`,
                 'success'
             );
-        } catch (err: any) {
-            onToast(`Load failed: ${err.message}`, 'error');
+        } catch (err: unknown) {
+            onToast(`Load failed: ${errorMessage(err)}`, 'error');
         } finally {
             setBusy(false);
         }
@@ -47,8 +48,8 @@ export function GlobalSecurity({ keys, onToast }: GlobalSecurityProps) {
             setEnabled(data.ip_allowlist_enabled);
             setIpList((data.ip_allowlist || []).join(', '));
             onToast(lang === 'he' ? 'הגדרות אבטחה גלובליות נשמרו' : 'Global security settings saved', 'success');
-        } catch (err: any) {
-            onToast(`Save failed: ${err.message}`, 'error');
+        } catch (err: unknown) {
+            onToast(`Save failed: ${errorMessage(err)}`, 'error');
         } finally {
             setBusy(false);
         }

@@ -140,7 +140,7 @@ def normalize_company_scope(value: Any) -> str:
 
 
 def _matches(key: str, allowed) -> bool:
-    return bool(key) and any(hmac.compare_digest(key, str(item)) for item in allowed if item)
+    return bool(key) and any(hmac.compare_digest(key.encode("utf-8"), str(item).encode("utf-8")) for item in allowed if item)
 
 
 def authenticate(headers: Any, company_id: str = "", *, allow_anonymous: bool = False) -> Principal:
@@ -220,6 +220,7 @@ def local_bootstrap_allowed(request: Request) -> bool:
 
 async def authorize_management(request: Request) -> Principal:
     if request.url.path == "/v1/auth/company-login":
+        enforce_network_policy(request, Principal("anonymous"))
         return Principal("anonymous")
     cid = await request_company_scope(request)
     if request.url.path == "/v1/admin/session/bootstrap" and local_bootstrap_allowed(request):

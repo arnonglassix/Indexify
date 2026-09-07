@@ -82,7 +82,21 @@ def load_checkpoint(path: str) -> Dict[str, Any]:
 
 
 def save_checkpoint(path: str, checkpoint: Dict[str, Any]) -> None:
-    write_json(path, checkpoint)
+    import tempfile
+
+    parent = os.path.dirname(path) or "."
+    os.makedirs(parent, exist_ok=True)
+    temporary = ""
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=parent, delete=False) as handle:
+            temporary = handle.name
+            json.dump(checkpoint, handle, ensure_ascii=False, indent=2)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    finally:
+        if temporary and os.path.exists(temporary):
+            os.remove(temporary)
 
 
 def remove_checkpoint(path: str) -> None:

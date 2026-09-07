@@ -4,11 +4,12 @@ import json
 import logging
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Header, Request
+from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from .tools import MCP_TOOLS_DEFINITIONS, execute_mcp_tool
 from ..core.config import settings
+from ..core.security import authenticate, enforce_network_policy
 from ..services.company_service import company_service
 
 logger = logging.getLogger("holycow.mcp.server")
@@ -33,18 +34,11 @@ def _mcp_auth_scope(token: str, path_cid: str) -> tuple[bool, str]:
     """
     key = str(token or "").strip()
     path = str(path_cid or "").strip().lower()
-    if key and _is_operator_token(key):
-        return True, path
-    tenant = company_service.company_id_for_key(key) if key else ""
-    if tenant:
-        if path and path != tenant:
-            return False, ""
-        return True, tenant
-    if path and company_service.verify_company_key(path, key):
-        return True, path
-    if not settings.REQUIRE_API_KEY:
-        return True, path
-    return False, ""
+    try:
+        principal = authenticate({"x-api-key": key}, path, allow_anonymous=not settings.REQUIRE_API_KEY)
+    except HTTPException:
+        return False, ""
+    return True, principal.company_id or path
 
 
 def _mcp_authorized(token: str, scoped_cid: str) -> bool:
@@ -134,6 +128,8 @@ async def handle_mcp_jsonrpc(
     allowed, scoped_cid = _mcp_auth_scope(token, path_cid)
     if not allowed:
         return _unauthorized()
+    principal = authenticate({"x-api-key": token}, scoped_cid, allow_anonymous=not settings.REQUIRE_API_KEY)
+    enforce_network_policy(request, principal)
 
     try:
         body = await request.json()
@@ -149,6 +145,8 @@ async def handle_mcp_jsonrpc(
 
 
 def _process_single_mcp_request(req: Dict[str, Any], scoped_company_id: str = "") -> Dict[str, Any]:
+    if not isinstance(req, dict) or not isinstance(req.get("params") or {}, dict):
+        return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}}
     req_id = req.get("id")
     method = req.get("method")
     params = req.get("params") or {}
@@ -189,6 +187,8 @@ def _process_single_mcp_request(req: Dict[str, Any], scoped_company_id: str = ""
     if method == "tools/call":
         tool_name = params.get("name")
         tool_args = params.get("arguments") or {}
+        if not isinstance(tool_args, dict):
+            return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": "Invalid tool arguments"}}
         if scoped_company_id:
             tool_args["company_id"] = scoped_company_id
         try:

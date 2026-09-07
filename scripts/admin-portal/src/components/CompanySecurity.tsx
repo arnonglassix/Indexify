@@ -1,3 +1,4 @@
+import { errorMessage } from '../errors';
 import { useState, useEffect, useCallback } from 'react';
 import type { Company, ApiKeys } from '../types';
 import * as api from '../api';
@@ -24,8 +25,8 @@ export function CompanySecurity({ company, keys, onToast }: CompanySecurityProps
             setIpList((data.ip_allowlist || []).join(', '));
             setApiKeysInput('');
             onToast(lang === 'he' ? 'הגדרות אבטחה נטענו בהצלחה' : 'Security settings loaded', 'success');
-        } catch (err: any) {
-            onToast(`Load failed: ${err.message}`, 'error');
+        } catch (err: unknown) {
+            onToast(`Load failed: ${errorMessage(err)}`, 'error');
         } finally {
             setBusy(false);
         }
@@ -47,8 +48,8 @@ export function CompanySecurity({ company, keys, onToast }: CompanySecurityProps
             setIpList((data.ip_allowlist || []).join(', '));
             setApiKeysInput('');
             onToast(lang === 'he' ? 'הגדרות אבטחה נשמרו בהצלחה' : 'Security settings saved', 'success');
-        } catch (err: any) {
-            onToast(`Save failed: ${err.message}`, 'error');
+        } catch (err: unknown) {
+            onToast(`Save failed: ${errorMessage(err)}`, 'error');
         } finally {
             setBusy(false);
         }

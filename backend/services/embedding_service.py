@@ -9,8 +9,13 @@ import logging
 import math
 import os
 import re
+import sqlite3
+import json
+from importlib.metadata import version
+from pathlib import Path
 from typing import List, Optional, Tuple
 import numpy as np
+from ..core.config import settings
 
 logger = logging.getLogger("holycow.embedding_service")
 
@@ -28,13 +33,19 @@ class EmbeddingService:
         self._model = None       # sentence-transformers
         self._fastembed = None   # fastembed (ONNX, no torch)
         self._init_model()
+        provider = "fastembed" if self._fastembed is not None else "sentence-transformers" if self._model is not None else "hash"
+        release = version(provider) if provider != "hash" else "1"
+        model = os.environ.get("HOLYCOW_EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL) if provider != "hash" else "feature-hash"
+        self.fingerprint = f"{provider}:{release}:{model}:{self.dim}:normalized-v1"
 
     def _init_model(self) -> None:
+        if os.environ.get("HOLYCOW_EMBEDDING_BACKEND") == "hash":
+            return
         model_name = os.environ.get("HOLYCOW_EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL)
         # Prefer fastembed: lightweight ONNX runtime, multilingual, no torch.
         try:
             from fastembed import TextEmbedding
-            self._fastembed = TextEmbedding(model_name)
+            self._fastembed = TextEmbedding(model_name, cache_dir=os.environ.get("HOLYCOW_MODEL_CACHE") or None)
             logger.info("fastembed model loaded: %s (%d dims)", model_name, self.dim)
             return
         except Exception as exc:
@@ -49,6 +60,8 @@ class EmbeddingService:
 
     def _normalize(self, vec) -> List[float]:
         arr = np.asarray(vec, dtype=np.float32)
+        if arr.shape != (self.dim,) or not np.isfinite(arr).all():
+            raise ValueError("Embedding dimensions or values do not match the active model")
         norm = float(np.linalg.norm(arr))
         if norm > 0:
             arr = arr / norm
@@ -63,38 +76,61 @@ class EmbeddingService:
 
     @lru_cache(maxsize=4096)
     def _cached_embed_text(self, text: str) -> Tuple[float, ...]:
+        cached = self._disk_cache(text)
+        if cached is not None:
+            return tuple(cached)
         if self._fastembed is not None:
-            try:
-                vec = next(iter(self._fastembed.embed([text])))
-                return tuple(self._normalize(vec))
-            except Exception as exc:
-                logger.warning("fastembed embedding failed, falling back: %s", exc)
-        if self._model is not None:
-            try:
-                vec = self._model.encode(text, normalize_embeddings=True)
-                return tuple(float(x) for x in vec)
-            except Exception as exc:
-                logger.warning("Model embedding failed, falling back to hash vectorizer: %s", exc)
+            vec = self._normalize(next(iter(self._fastembed.embed([text]))))
+        elif self._model is not None:
+            vec = self._normalize(self._model.encode(text, normalize_embeddings=True))
+        else:
+            vec = self._hash_vector(text)
+        self._disk_cache(text, vec)
+        return tuple(vec)
 
-        return tuple(self._hash_vector(text))
+    def _disk_cache(self, text: str, value: Optional[List[float]] = None) -> Optional[List[float]]:
+        key = hashlib.sha256((self.fingerprint + "\0" + text).encode()).hexdigest()
+        try:
+            path = Path(settings.STATE_ROOT) / "embedding_cache.sqlite3"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with sqlite3.connect(path, timeout=1) as conn:
+                conn.execute("CREATE TABLE IF NOT EXISTS vectors (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated REAL NOT NULL)")
+                if value is None:
+                    row = conn.execute("SELECT value FROM vectors WHERE key = ?", (key,)).fetchone()
+                    return self._normalize(json.loads(row[0])) if row else None
+                conn.execute("INSERT OR REPLACE INTO vectors VALUES (?, ?, julianday('now'))", (key, json.dumps(value)))
+                if key.startswith("00"):
+                    conn.execute("DELETE FROM vectors WHERE key IN (SELECT key FROM vectors ORDER BY updated DESC LIMIT -1 OFFSET 50000)")
+        except (sqlite3.Error, OSError, ValueError):
+            logger.debug("Persistent embedding cache unavailable")
+        return None
 
     def embed_batch(self, texts: List[str]) -> List[List[float]]:
         """Generate embeddings for a list of texts in batch."""
         if not texts:
             return []
-        if self._fastembed is not None:
-            try:
-                return [self._normalize(v) for v in self._fastembed.embed(list(texts))]
-            except Exception as exc:
-                logger.warning("fastembed batch embedding failed: %s", exc)
-        if self._model is not None:
-            try:
-                vecs = self._model.encode(texts, normalize_embeddings=True, batch_size=64)
-                return [[float(x) for x in v] for v in vecs]
-            except Exception as exc:
-                logger.warning("Batch model embedding failed: %s", exc)
-
-        return [self.embed_text(t) for t in texts]
+        result = {}
+        missing = []
+        for text in dict.fromkeys(texts):
+            cached = self._disk_cache(text)
+            if cached is not None:
+                result[text] = cached
+            else:
+                missing.append(text)
+        if missing:
+            if self._fastembed is not None:
+                vectors = list(self._fastembed.embed(missing))
+            elif self._model is not None:
+                vectors = self._model.encode(missing, normalize_embeddings=True, batch_size=64)
+            else:
+                vectors = [self._hash_vector(text) for text in missing]
+            if len(vectors) != len(missing):
+                raise ValueError("Incomplete embedding batch")
+            for text, raw in zip(missing, vectors):
+                vector = self._normalize(raw)
+                self._disk_cache(text, vector)
+                result[text] = vector
+        return [result[text] for text in texts]
 
     def _hash_vector(self, text: str) -> List[float]:
         """Fast, deterministic feature-hashing vector with cosine normalization."""

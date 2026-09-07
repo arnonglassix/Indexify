@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import { errorMessage } from '../errors';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
     getAiConfig,
     saveAiConfig,
@@ -34,12 +35,11 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
     // Current company or global scope
     const companyScope = currentCompanyId || 'כללי';
     // Admin endpoints require auth headers; fall back to empty keys when unset.
-    const resolvedKeys: ApiKeys = keys || { apiKey: '', companyEndpointKey: '', superAdminKey: '', companyAdminKey: '' };
+    const resolvedKeys = useMemo<ApiKeys>(() => keys || { apiKey: '', companyEndpointKey: '', superAdminKey: '', companyAdminKey: '' }, [keys]);
     // Config State
     const [apiKey, setApiKey] = useState('');
     const [model, setModel] = useState('gemini-3.7-flash');
     const [autoHeal, setAutoHeal] = useState(true);
-    const [_showKey, _setShowKey] = useState(false);
     const [configData, setConfigData] = useState<AiConfigData | null>(null);
     const [savingConfig, setSavingConfig] = useState(false);
     const [configSuccess, setConfigSuccess] = useState('');
@@ -73,20 +73,18 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
     const [savingRules, setSavingRules] = useState(false);
     const [saveRulesSuccess, setSaveRulesSuccess] = useState('');
 
-    useEffect(() => {
-        loadConfig();
-    }, []);
-
-    async function loadConfig() {
+    const loadConfig = useCallback(async () => {
         try {
             const res = await getAiConfig(resolvedKeys);
             setConfigData(res);
             setModel(res.gemini_model || 'gemini-2.5-flash');
             setAutoHeal(res.auto_heal_enabled);
-        } catch (err: any) {
+        } catch (err: unknown) {
             console.error('Failed loading AI config:', err);
         }
-    }
+    }, [resolvedKeys]);
+
+    useEffect(() => { void loadConfig(); }, [loadConfig]);
 
     async function handleSaveConfig(e: React.FormEvent) {
         e.preventDefault();
@@ -101,8 +99,8 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
             setConfigSuccess('הגדרות Gemini AI נשמרו בהצלחה!');
             setApiKey('');
             await loadConfig();
-        } catch (err: any) {
-            alert('שגיאה בשמירת הגדרות: ' + err.message);
+        } catch (err: unknown) {
+            alert('שגיאה בשמירת הגדרות: ' + errorMessage(err));
         } finally {
             setSavingConfig(false);
         }
@@ -129,10 +127,10 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                     latency: res.latency_ms,
                 });
             }
-        } catch (err: any) {
+        } catch (err: unknown) {
             setTestResult({
                 ok: false,
-                message: `שגיאה בבדיקת חיבור: ${err.message}`,
+                message: `שגיאה בבדיקת חיבור: ${errorMessage(err)}`,
             });
         } finally {
             setTestingKey(false);
@@ -164,7 +162,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
             onVendorUpdated?.();
             onToast?.(companyName ? `חוקים נשמרו עבור ${companyName}` : 'חוקי סחיבה נשמרו', 'success');
         } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'שמירת חוקים נכשלה';
+            const message = err instanceof Error ? errorMessage(err) : 'שמירת חוקים נכשלה';
             onToast?.(message, 'error');
         } finally {
             setSavingRules(false);
@@ -185,8 +183,8 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                 company_id: currentCompanyId || undefined,
             });
             setDiagnosisResult(res);
-        } catch (err: any) {
-            setDiagnosisError(err.message || 'ניתוח הדף ע״י Gemini נכשל');
+        } catch (err: unknown) {
+            setDiagnosisError(errorMessage(err) || 'ניתוח הדף ע״י Gemini נכשל');
         } finally {
             setDiagnosing(false);
         }
@@ -216,8 +214,8 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                 company_id: currentCompanyId || undefined,
             });
             setProbeRecipe(res.recipe);
-        } catch (err: any) {
-            setProbeError(err.message || 'חקירת האתר נכשלה');
+        } catch (err: unknown) {
+            setProbeError(errorMessage(err) || 'חקירת האתר נכשלה');
         } finally {
             setProbing(false);
         }
@@ -241,10 +239,10 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                 ok: res.ok,
                 message: res.message || 'ההתחברות הצליחה!',
             });
-        } catch (err: any) {
+        } catch (err: unknown) {
             setLoginTestResult({
                 ok: false,
-                message: `שגיאת התחברות: ${err.message}`,
+                message: `שגיאת התחברות: ${errorMessage(err)}`,
             });
         } finally {
             setTestingLogin(false);
@@ -266,8 +264,8 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
             if (onVendorUpdated) {
                 onVendorUpdated();
             }
-        } catch (err: any) {
-            alert('שגיאה בשמירת מתכון הסחיבה: ' + err.message);
+        } catch (err: unknown) {
+            alert('שגיאה בשמירת מתכון הסחיבה: ' + errorMessage(err));
         } finally {
             setApplyingRecipe(false);
         }

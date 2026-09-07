@@ -81,6 +81,12 @@ class Settings:
 
     RATE_LIMIT_MAX: int = int(os.environ.get("RETRIEVAL_RATE_LIMIT_MAX", "120"))
     RATE_LIMIT_WINDOW_SEC: int = int(os.environ.get("RETRIEVAL_RATE_LIMIT_WINDOW_SEC", "60"))
+    DB_POOL_SIZE: int = max(1, int(os.environ.get("RETRIEVAL_DB_POOL_SIZE", "8")))
+    DB_POOL_TIMEOUT: float = max(0.1, float(os.environ.get("RETRIEVAL_DB_POOL_TIMEOUT", "2")))
+    QUERY_AI_TIMEOUT: float = max(0.1, float(os.environ.get("RETRIEVAL_QUERY_AI_TIMEOUT", "2")))
+    QUERY_AI_BUDGET: int = max(0, int(os.environ.get("RETRIEVAL_QUERY_AI_BUDGET", "30")))
+    QUERY_CACHE_TTL: int = max(60, int(os.environ.get("RETRIEVAL_QUERY_CACHE_TTL", "604800")))
+    GEMINI_QUERY_FALLBACK: bool = _env_bool("RETRIEVAL_GEMINI_QUERY_FALLBACK", True)
     STRICT_COMPANY_SCOPE: bool = _env_bool("RETRIEVAL_STRICT_COMPANY_SCOPE", True)
 
     # Server

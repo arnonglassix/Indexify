@@ -12,7 +12,7 @@ import uuid
 from typing import Any, Dict, List, Optional, Set
 
 from ..core.config import settings
-from .catalog_storage import active_manifest, atomic_json, publish_run
+from .catalog_storage import active_manifest, atomic_json, publication_pending, _company_id
 
 logger = logging.getLogger("holycow.automation_service")
 
@@ -28,6 +28,7 @@ class AutomationService:
         self._running_phase: Optional[str] = None
         self._running_output_root: Optional[str] = None
         self._running_pid: Optional[int] = None
+        self._cancelled_jobs: Set[str] = set()
         self._pending_jobs: Dict[str, Dict[str, Any]] = {}
         self._interrupted: Dict[str, Dict[str, Any]] = {}
         self._loaded_state_path: Optional[str] = None
@@ -51,7 +52,8 @@ class AutomationService:
         self._stop.set()
         if self._thread:
             self._thread.join(timeout=2)
-            self._thread = None
+            if not self._thread.is_alive():
+                self._thread = None
 
     def _loop(self) -> None:
         while not self._stop.is_set():
@@ -78,6 +80,8 @@ class AutomationService:
             "interrupted": self._interrupted,
             "retry_after": self._retry_after,
             "watchdog_retried": sorted(self._watchdog_retried),
+            "watchdog_pending_retry": sorted(self._watchdog_pending_retry),
+            "cancelled_jobs": sorted(self._cancelled_jobs),
         })
 
     def _load_state(self) -> None:
@@ -98,12 +102,26 @@ class AutomationService:
             running = data.get("running") or {}
             cid = str(running.get("company_id") or "")
             if cid:
-                self._interrupted[cid] = {**running, "phase": "interrupted", "interrupted_at": int(time.time()),
-                                          "error": "Worker restarted before this job completed; resume explicitly"}
-                self.append_job(cid, {"event": "interrupted", "job_id": running.get("job_id"),
-                                      "error": self._interrupted[cid]["error"]})
+                manifest = active_manifest(settings.OUT_ROOT, cid)
+                completed = (running.get("phase") == "publishing" and running.get("output_root")
+                             and manifest.get("version") == Path(running["output_root"]).name)
+                if completed:
+                    from .company_service import company_service
+                    company_service.save_company_crawl_schedule(cid, {
+                        "last_run_status": "mcp_ready", "mcp_ready_at": manifest["published_at"],
+                        "last_ingest_at": manifest["published_at"],
+                    })
+                    self._interrupted.pop(cid, None)
+                    self.append_job(cid, {"event": "ready", "job_id": running.get("job_id"), "reason": "recovered_completed"})
+                else:
+                    self._interrupted[cid] = {**running, "phase": "interrupted", "interrupted_at": int(time.time()),
+                                              "error": "Worker restarted before this job completed; resume explicitly"}
+                    self.append_job(cid, {"event": "interrupted", "job_id": running.get("job_id"),
+                                          "error": self._interrupted[cid]["error"]})
             self._retry_after = dict(data.get("retry_after") or {})
             self._watchdog_retried = set(data.get("watchdog_retried") or [])
+            self._watchdog_pending_retry = set(data.get("watchdog_pending_retry") or [])
+            self._cancelled_jobs = set(data.get("cancelled_jobs") or [])
             self._persist_state()
         except (ValueError, OSError, TypeError) as exc:
             # A damaged queue must be visible, never silently replaced with an empty one.
@@ -116,14 +134,20 @@ class AutomationService:
             return False
         if os.name == "nt":
             import ctypes
-            handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, int(pid))
+            from ctypes import wintypes
+            kernel = ctypes.windll.kernel32
+            kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+            kernel.OpenProcess.restype = wintypes.HANDLE
+            kernel.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+            kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+            handle = kernel.OpenProcess(0x1000, False, int(pid))
             if not handle:
                 return False
             try:
-                code = ctypes.c_ulong()
-                return bool(ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259
+                code = wintypes.DWORD()
+                return bool(kernel.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259
             finally:
-                ctypes.windll.kernel32.CloseHandle(handle)
+                kernel.CloseHandle(handle)
         try:
             os.kill(int(pid), 0)
             return True
@@ -173,7 +197,60 @@ class AutomationService:
                 "running_phase": self._running_phase,
                 "pending": list(self._queue),
                 "pending_count": len(self._queue),
+                "interrupted": dict(self._interrupted),
             }
+
+    def _recovered_process_alive(self) -> bool:
+        from .crawler_process import process_owner
+
+        owner = process_owner(settings.STATE_ROOT)
+        return self._pid_alive(owner.get("pid")) or any(self._pid_alive(job.get("pid")) for job in self._interrupted.values())
+
+    def _set_phase(self, phase: str) -> None:
+        with self._lock:
+            self._running_phase = phase
+            self._persist_state()
+
+    def start_live(self, request: Any) -> Dict[str, Any]:
+        from .crawler_service import crawler_service
+
+        with self._dispatch_lock:
+            self._load_state()
+            if self._running_company or self._recovered_process_alive():
+                raise RuntimeError("A crawl or recovered crawler is still active")
+            cid = _company_id(request.company_id)
+            if publication_pending(settings.OUT_ROOT, cid):
+                raise RuntimeError("Catalog publication needs recovery before another crawl")
+            result = crawler_service.start_crawl(request)
+            return {**result, **self.adopt_running_crawl(cid, reason="live")}
+
+    def cancel(self, company_id: str) -> Dict[str, Any]:
+        from .crawler_service import crawler_service
+        from .company_service import company_service
+
+        cid = _company_id(company_id)
+        with self._dispatch_lock:
+            self._load_state()
+            status = "idle"
+            if self._running_company == cid:
+                self._cancelled_jobs.add(str(self._running_job_id))
+                crawler_service.stop_crawl(company_id=cid)
+                status = "stopping"
+            elif cid in self._queue:
+                self._queue.remove(cid)
+                self._pending_jobs.pop(cid, None)
+                status = "cancelled"
+            elif cid in self._interrupted:
+                if self._pid_alive(self._interrupted[cid].get("pid")):
+                    raise RuntimeError("Recovered crawler still runs; wait for its exit before cancellation")
+                self._interrupted.pop(cid, None)
+                status = "cancelled"
+            self._retry_after.pop(cid, None)
+            self._persist_state()
+            if status != "idle":
+                company_service.save_company_crawl_schedule(cid, {"last_run_status": status})
+                self.append_job(cid, {"event": status})
+            return {"ok": True, "company_id": cid, "status": status}
 
     def enqueue(self, company_id: str, *, reason: str = "manual", company_svc: Any = None) -> Dict[str, Any]:
         with self._dispatch_lock:
@@ -186,15 +263,17 @@ class AutomationService:
         from .index_service import index_service
 
         cs = company_svc or default_cs
-        cid = str(company_id or "").strip().lower()
-        if not cid:
-            raise ValueError("company_id is required")
+        cid = _company_id(company_id)
 
         now = int(time.time())
         interrupted = self._interrupted.get(cid)
+        if interrupted and reason not in {"manual", "live", "company_trigger"}:
+            return {"ok": False, "company_id": cid, "status": "interrupted", "error": interrupted.get("error")}
         if interrupted and self._pid_alive(interrupted.get("pid")):
             raise RuntimeError("Previous crawler process is still alive; wait for it to exit before restarting")
         self._interrupted.pop(cid, None)
+        if reason != "watchdog_retry":
+            self._watchdog_retried.discard(cid)
         job_id = (self._pending_jobs.get(cid) or {}).get("job_id") or f"crawl_{cid}_{uuid.uuid4().hex}"
         sched = cs.get_company_crawl_schedule(cid)
 
@@ -213,7 +292,7 @@ class AutomationService:
                 "message": f"סחיבה עבור {cid} כבר רצה",
             }
 
-        if crawler_service.is_running() or already_queued or (self._running_company and self._running_company != cid):
+        if crawler_service.is_running() or already_queued or self._recovered_process_alive() or publication_pending(settings.OUT_ROOT, cid) or (self._running_company and self._running_company != cid):
             if not already_queued:
                 with self._lock:
                     if cid not in self._queue:
@@ -276,6 +355,8 @@ class AutomationService:
             self._running_company = cid
             self._running_job_id = job_id
             self._running_phase = "starting"
+            self._running_output_root = None
+            self._running_pid = None
             self._queue = [item for item in self._queue if item != cid]
             self._persist_state()
 
@@ -306,6 +387,8 @@ class AutomationService:
                 self._running_company = None
                 self._running_job_id = None
                 self._running_phase = None
+                self._running_output_root = None
+                self._running_pid = None
                 if cid not in self._queue:
                     self._queue.append(cid)
                 self._pending_jobs[cid] = {"job_id": job_id, "reason": reason}
@@ -447,35 +530,34 @@ class AutomationService:
         # and only fall back to the published/legacy tree when neither is set.
         root = out_root or (self._running_output_root if self._running_company == cid else None) or str(settings.OUT_ROOT)
         try:
-            result = search_service.ingest_from_out(out_root=root, company_id=cid)
+            if Path(root).resolve() != Path(settings.OUT_ROOT).resolve():
+                result = search_service.publish_catalog(cid, root)
+            else:
+                result = search_service.ingest_from_out(out_root=root, company_id=cid)
             result["ok"] = not result.get("error")
             return result
         except Exception as exc:
             logger.error("Ingest failed for %s (catalog files left in place): %s", cid, exc)
             return {"ok": False, "ingested": 0, "error": str(exc)}
 
-    def _publish_version(self, cid: str, staging_root: str, products: int) -> Dict[str, Any]:
-        """Atomically promote a staged crawl to the active catalog pointer."""
-        manifest = publish_run(settings.OUT_ROOT, cid, staging_root, products=products)
-        self.append_job(cid, {"event": "published", "version": manifest.get("version"), "products": products})
-        return manifest
-
     def ingest_now(self, cid: str, out_root: Optional[str] = None) -> Dict[str, Any]:
-        from .company_service import company_service
+        with self._dispatch_lock:
+            return self._ingest_now(cid, out_root)
 
-        cid = str(cid or "").strip().lower()
+    def _ingest_now(self, cid: str, out_root: Optional[str] = None) -> Dict[str, Any]:
+        from .company_service import company_service
+        from .catalog_quality import measure_company
+
+        cid = _company_id(cid)
+        if out_root:
+            quality = measure_company(cid, out_root=out_root)
+            if quality.get("needs_heal"):
+                error = "Catalog quality is below the required 60% coverage or an index is empty"
+                self.append_job(cid, {"event": "quality_failed", "error": error})
+                return {"ok": False, "ingested": 0, "error": error}
         ingest = self._ingest_company(cid, out_root=out_root)
         now = int(time.time())
         if ingest.get("ok") and int(ingest.get("ingested") or 0) > 0:
-            # Swap the active file pointer only after the DB transaction committed,
-            # so a failed ingest leaves the previous good version searchable.
-            if out_root:
-                try:
-                    self._publish_version(cid, out_root, int(ingest.get("ingested") or 0))
-                except Exception as exc:
-                    logger.error("Publish failed for %s after ingest: %s", cid, exc)
-                    self.append_job(cid, {"event": "publish_failed", "error": str(exc)})
-                    return {**ingest, "ok": False, "error": f"publish failed: {exc}"}
             company_service.save_company_crawl_schedule(cid, {
                 "mcp_ready_at": now,
                 "last_ingest_at": now,
@@ -505,11 +587,15 @@ class AutomationService:
 
     def bootstrap_existing_catalogs(self) -> List[str]:
         from .company_service import company_service
+        from .search_service import search_service
 
         promoted: List[str] = []
+        self._recover_publications(search_service)
         for company in company_service.list_companies():
             cid = str(company.get("company_id") or "").strip().lower()
             if not cid:
+                continue
+            if publication_pending(settings.OUT_ROOT, cid):
                 continue
             # On a fresh/empty DB (e.g. a new server with restored state), load the
             # catalog even if the saved schedule claims it was ready before. Only
@@ -544,10 +630,15 @@ class AutomationService:
                     "already": self._running_company,
                     "job_id": self._running_job_id,
                 }
-            job_id = f"crawl_{cid}_{now}"
+            job_id = f"crawl_{cid}_{uuid.uuid4().hex}"
             self._running_company = cid
             self._running_job_id = job_id
             self._running_phase = "crawling"
+            self._running_output_root = crawler_service.get_output_root(cid)
+            self._running_pid = crawler_service.process_id()
+            self._queue = [item for item in self._queue if item != cid]
+            self._pending_jobs.pop(cid, None)
+            self._persist_state()
         self.append_job(cid, {"event": "crawling", "job_id": job_id, "reason": reason})
         return {"adopted": True, "company_id": cid, "job_id": job_id}
 
@@ -606,6 +697,7 @@ class AutomationService:
             })
             if cid and cid not in self._watchdog_retried:
                 self._watchdog_pending_retry.add(cid)
+                self._persist_state()
 
     def _start_heal_recrawl(self, cid: str, *, job_id: str, vendors: List[str], company_svc: Any) -> bool:
         from ..schemas.crawler import CrawlerRunRequest
@@ -615,7 +707,7 @@ class AutomationService:
             return False
         sched = company_svc.get_company_crawl_schedule(cid)
         try:
-            crawler_service.start_crawl(
+            started = crawler_service.start_crawl(
                 CrawlerRunRequest(
                     mode=sched.get("mode", "crawl-sync"),
                     company_id=cid,
@@ -625,7 +717,8 @@ class AutomationService:
                     force_playwright=sched.get("force_playwright", False),
                     sync_to_glassix=False,
                     save_html_snapshots=True,
-                )
+                ),
+                seed_root=self._running_output_root,
             )
         except Exception as exc:
             logger.warning("Heal recrawl could not start for %s: %s", cid, exc)
@@ -634,6 +727,9 @@ class AutomationService:
             self._running_company = cid
             self._running_job_id = job_id
             self._running_phase = "healing"
+            self._running_output_root = started.get("output_root")
+            self._running_pid = started.get("pid")
+            self._persist_state()
         self.append_job(cid, {"event": "heal_recrawl", "job_id": job_id, "vendors": vendors})
         return True
 
@@ -657,20 +753,25 @@ class AutomationService:
         exit_code = status.last_exit_code
         # A process we never saw exit cleanly (None or non-zero) is NOT a success:
         # never publish its partial output as the active catalog.
-        process_ok = exit_code == 0
+        cancelled = str(job_id) in self._cancelled_jobs or bool(getattr(status, "stopped", False))
+        process_ok = exit_code == 0 and not cancelled
         if process_ok:
             run_status = "completed_success"
+        elif cancelled:
+            run_status = "cancelled"
         elif exit_code is None:
             run_status = "failed_unknown"
         else:
             run_status = f"failed_{exit_code}"
+        self._set_phase("validating")
         quality = self._measure_quality(cid)
         self._persist_index_quality(cid, quality, status="success" if process_ok else "failed")
 
         features = company_service.get_company_features(cid)
         weak = [str(name) for name in (quality.get("weak_vendors") or []) if str(name).strip()]
         can_heal = (
-            phase != "healing"
+            process_ok
+            and phase != "healing"
             and job_id not in self._healed_jobs
             and bool(quality.get("needs_heal"))
             and bool(features.get("auto_healing_enabled", True))
@@ -701,7 +802,8 @@ class AutomationService:
         schedule_update: Dict[str, Any] = {
             "last_run_status": run_status,
             "next_run_at": next_run,
-            "last_ingest_at": now,
+            "last_collected_at": now,
+            "collected_products": int(quality.get("products_total") or 0),
         }
 
         if not process_ok:
@@ -714,32 +816,25 @@ class AutomationService:
                 "exit_code": exit_code,
                 "published": False,
             })
+        elif quality.get("needs_heal"):
+            schedule_update["last_run_status"] = "quality_failed"
+            self.append_job(cid, {"event": "quality_failed", "job_id": job_id,
+                                  "error": "Catalog coverage is below 60% or an enabled index is empty; previous catalog retained"})
         else:
+            self._set_phase("publishing")
             self.append_job(cid, {"event": "ingesting", "job_id": job_id, "coverage": quality.get("catalog_coverage_pct")})
             ingest = self._ingest_company(cid, out_root=staging_root)
             if ingest.get("ok") and int(ingest.get("ingested") or 0) > 0:
-                published = True
-                if staging_root:
-                    try:
-                        self._publish_version(cid, staging_root, int(ingest.get("ingested") or 0))
-                    except Exception as exc:
-                        published = False
-                        logger.error("Publish failed for %s (kept previous active): %s", cid, exc)
-                        self.append_job(cid, {"event": "publish_failed", "job_id": job_id, "error": str(exc)})
-                if published:
-                    schedule_update["mcp_ready_at"] = now
-                    schedule_update["last_run_status"] = "mcp_ready"
-                    index_service.mark_run(cid, status="mcp_ready")
-                    self.append_job(cid, {
-                        "event": "ready",
-                        "job_id": job_id,
-                        "ingested": ingest.get("ingested"),
-                        "coverage": quality.get("catalog_coverage_pct"),
-                    })
-                else:
-                    schedule_update["last_run_status"] = "publish_failed"
+                schedule_update["mcp_ready_at"] = now
+                schedule_update["last_ingest_at"] = now
+                schedule_update["last_run_status"] = "mcp_ready"
+                index_service.mark_run(cid, status="mcp_ready")
+                self.append_job(cid, {
+                    "event": "ready", "job_id": job_id,
+                    "ingested": ingest.get("ingested"), "coverage": quality.get("catalog_coverage_pct"),
+                })
             elif ingest.get("error"):
-                schedule_update["last_run_status"] = "ingest_failed"
+                schedule_update["last_run_status"] = "publication_pending" if ingest.get("publication_pending") else "ingest_failed"
                 self.append_job(cid, {
                     "event": "ingest_failed",
                     "job_id": job_id,
@@ -760,6 +855,11 @@ class AutomationService:
             self._running_company = None
             self._running_job_id = None
             self._running_phase = None
+            self._running_output_root = None
+            self._running_pid = None
+            self._healed_jobs.discard(job_id)
+            self._cancelled_jobs.discard(str(job_id))
+            self._persist_state()
         if retry_cid:
             self.append_job(retry_cid, {"event": "watchdog_retry_scheduled", "job_id": job_id, "retry_at": now + 60})
 
@@ -770,10 +870,11 @@ class AutomationService:
             for cid, when in list(self._retry_after.items()):
                 if int(when) <= now:
                     due.append(cid)
-                    self._retry_after.pop(cid, None)
         for cid in due:
             try:
                 self.enqueue(cid, reason="watchdog_retry")
+                self._retry_after.pop(cid, None)
+                self._persist_state()
             except Exception as exc:
                 logger.warning("Watchdog retry enqueue failed for %s: %s", cid, exc)
 
@@ -806,25 +907,46 @@ class AutomationService:
     def _start_next_if_idle(self) -> None:
         from .crawler_service import crawler_service
 
-        if crawler_service.is_running():
+        if crawler_service.is_running() or self._recovered_process_alive():
             return
         with self._lock:
             if self._running_company:
                 return
             if not self._queue:
                 return
-            cid = self._queue.pop(0)
-        now = int(time.time())
-        self._start_company(cid, job_id=f"crawl_{cid}_{now}", reason="queue")
+            cid = self._queue[0]
+            if publication_pending(settings.OUT_ROOT, cid):
+                return
+            job = self._pending_jobs.get(cid) or {}
+        self._start_company(cid, job_id=job.get("job_id") or f"crawl_{cid}_{uuid.uuid4().hex}", reason=job.get("reason") or "queue")
+
+    def _recover_publications(self, search_svc: Any) -> None:
+        from .company_service import company_service
+
+        for result in search_svc.recover_publications():
+            cid = result["company_id"]
+            if result.get("ok"):
+                now = int(time.time())
+                company_service.save_company_crawl_schedule(cid, {"last_run_status": "mcp_ready",
+                                                                  "mcp_ready_at": now, "last_ingest_at": now})
+                self._interrupted.pop(cid, None)
+                self.append_job(cid, {"event": "ready", "reason": "publication_recovery", "ingested": result["ingested"]})
+                self._persist_state()
 
     def tick(self) -> Dict[str, Any]:
-        self._adopt_orphan_crawler()
-        self._finish_running_if_idle()
-        self._enqueue_due_retries()
-        self._enqueue_recipe_recrawls()
-        self._enqueue_due_schedules()
-        self._start_next_if_idle()
-        return self.queue_snapshot()
+        from .search_service import search_service
+
+        with self._dispatch_lock:
+            self._load_state()
+            if publication_pending(settings.OUT_ROOT):
+                self._recover_publications(search_service)
+            self._adopt_orphan_crawler()
+            self._finish_running_if_idle()
+            self._enqueue_due_retries()
+            self._enqueue_recipe_recrawls()
+            self._enqueue_due_schedules()
+            self._start_next_if_idle()
+            return self.queue_snapshot()
 
     def get_company_status(self, company_id: str) -> Dict[str, Any]:
         from .company_service import company_service
@@ -862,23 +984,36 @@ class AutomationService:
         except ValueError:
             manifest = {}
         recent = self.recent_jobs(cid, 12)
-        last_error = next((row.get("error") for row in recent if row.get("error")), None)
+        last_error = None
+        for row in recent:
+            if row.get("event") in {"ready", "crawling", "queued"}:
+                break
+            if row.get("error"):
+                last_error = row["error"]
+                break
         phase = snap["running_phase"] if snap["running_company_id"] == cid else None
+        if cid in self._interrupted:
+            phase = "interrupted"
+            last_error = self._interrupted[cid].get("error")
+        elif cid in snap["pending"]:
+            phase = "queued"
+        elif publication_pending(settings.OUT_ROOT, cid):
+            phase = "publishing"
         # "Searchable" = rows actually in the DB; fall back to the published
         # manifest count only when the DB is unreachable.
         db_count = self._db_product_count(cid)
-        searchable = db_count if db_count is not None else int(manifest.get("products") or 0)
+        searchable = db_count if db_count is not None and not publication_pending(settings.OUT_ROOT, cid) else int(manifest.get("products") or 0)
 
         return {
             "ok": True,
             "company_id": cid,
             "phase": phase,
             "error": last_error,
-            "collected_products": int(quality.get("products_total") or 0),
+            "collected_products": int(quality.get("products_total") or 0) if self._running_company == cid else int(sched.get("collected_products", quality.get("products_total")) or 0),
             "searchable_products": int(searchable),
-            "last_collected_at": sched.get("last_run_at"),
+            "last_collected_at": sched.get("last_collected_at"),
             "active_catalog_version": manifest.get("version"),
-            "catalog_available": bool(manifest),
+            "catalog_available": searchable > 0,
             "queue": {
                 "position": position,
                 "running_company_id": snap["running_company_id"],
