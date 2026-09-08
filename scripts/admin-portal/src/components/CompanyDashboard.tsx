@@ -1,4 +1,5 @@
 import type { Company } from '../types';
+import { Icon } from './icons';
 import { useI18n } from '../i18n';
 
 interface CompanyDashboardProps {
@@ -34,10 +35,10 @@ export function CompanyDashboard({ company }: CompanyDashboardProps) {
                         className="btn ghost"
                         onClick={() => window.open(src, '_blank', 'noopener,noreferrer')}
                     >
-                        {lang === 'he' ? 'פתח בכרטיסייה נפרדת ↗' : 'Open in Tab ↗'}
+                        {lang === 'he' ? 'פתח בכרטיסייה נפרדת' : 'Open in Tab'} <Icon name="external" size={14} />
                     </button>
                     <button className="btn ghost" onClick={openFullscreen}>
-                        {lang === 'he' ? 'מסך מלא ⛶' : 'Full Screen ⛶'}
+                        {lang === 'he' ? 'מסך מלא' : 'Full Screen'} <Icon name="expand" size={14} />
                     </button>
                 </div>
             </div>

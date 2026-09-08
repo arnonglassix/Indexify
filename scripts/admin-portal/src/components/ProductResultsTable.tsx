@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Icon } from './icons';
 import { extractProductFields, formatPrice } from '../productDisplay';
 import { ProductThumb } from './ProductThumb';
 import { useI18n } from '../i18n';
@@ -123,7 +124,7 @@ export function ProductResultsTable({ rows, showScore = false, emptyLabel }: Pro
                     <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
                         <div className="modal-header">
                             <h2>{rawPreview.title}</h2>
-                            <button className="modal-close" onClick={() => setRawPreview(null)}>✕</button>
+                            <button className="modal-close" onClick={() => setRawPreview(null)}><Icon name="close" size={15} /></button>
                         </div>
                         <pre className="json-pre">{JSON.stringify(rawPreview.data, null, 2)}</pre>
                     </div>

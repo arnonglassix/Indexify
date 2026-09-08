@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react';
+import { Icon } from './icons';
 import type { Company, ApiKeys } from '../types';
 
 interface VectorSearchSandboxProps {
@@ -203,7 +204,7 @@ export function VectorSearchSandbox({ activeCompany, apiKeys, showToast }: Vecto
                     <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, padding: 16, height: 'fit-content' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                             <h3 style={{ fontSize: 16, margin: 0 }}> Product Specs</h3>
-                            <button className="btn" style={{ padding: '2px 8px', fontSize: 12 }} onClick={() => setSelectedProduct(null)}>✕</button>
+                            <button className="btn" style={{ padding: '2px 8px', fontSize: 12 }} onClick={() => setSelectedProduct(null)}><Icon name="close" size={13} /></button>
                         </div>
 
                         {selectedProduct.image_url && (

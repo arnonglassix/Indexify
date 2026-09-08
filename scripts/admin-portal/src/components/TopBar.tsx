@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Icon } from './icons';
 import type { Company, GlobalKeys, CompanyScopedKeys } from '../types';
 import { useI18n } from '../i18n';
 
@@ -92,7 +93,7 @@ export function TopBar({
                                 <span></span>
                                 <span>{lang === 'he' ? 'הגדרות מפתחות והרשאות מערכת' : 'API Keys & System Authorization'}</span>
                             </h2>
-                            <button className="modal-close" onClick={() => setOpen(false)}>✕</button>
+                            <button className="modal-close" onClick={() => setOpen(false)}><Icon name="close" size={15} /></button>
                         </div>
                         <div className="modal-body">
                             {loginError && <p role="alert" className="status-error">{loginError}</p>}

@@ -2,6 +2,7 @@ import { errorMessage } from '../errors';
 import { useState } from 'react';
 import type { Company, ApiKeys, TabId } from '../types';
 import * as api from '../api';
+import { Icon } from './icons';
 import { useI18n } from '../i18n';
 
 interface CompanyFormProps {
@@ -17,7 +18,7 @@ interface CompanyFormProps {
 const DOMAIN_OPTIONS = [
     {
         id: 'medical_doctors',
-        icon: '',
+        icon: <Icon name="stethoscope" size={18} />,
         nameHe: 'אינדקס רופאים ומרפאות',
         nameEn: 'Medical Doctors & Clinics',
         descHe: 'אבחון תסמינים (למשל: "כואב לי ביד" -> כירורג כף יד) והתאמת רופא מומחה.',
@@ -26,7 +27,7 @@ const DOMAIN_OPTIONS = [
     },
     {
         id: 'auto_parts',
-        icon: '',
+        icon: <Icon name="car" size={18} />,
         nameHe: 'חלקי רכב ומוסכים',
         nameEn: 'Automotive Spare Parts',
         descHe: 'אבחון תקלות רכב (למשל: "חריקות בבלימה" -> רפידות וצלחות בלם) והתאמת מק"ט.',
@@ -35,7 +36,7 @@ const DOMAIN_OPTIONS = [
     },
     {
         id: 'safety_industrial',
-        icon: '',
+        icon: <Icon name="vest" size={18} />,
         nameHe: 'בטיחות ותעשייה',
         nameEn: 'Safety Equipment & PPE',
         descHe: 'התאמת ציוד מגן לסיכוני עבודה (למשל: "עבודה בגובה" -> רתמות, קסדות ובולמי נפילה).',
@@ -44,7 +45,7 @@ const DOMAIN_OPTIONS = [
     },
     {
         id: 'ecommerce',
-        icon: '',
+        icon: <Icon name="cart" size={18} />,
         nameHe: 'חנות מסחר ומוצרים',
         nameEn: 'Retail & Consumer Goods',
         descHe: 'חיפוש סמנטי של שואבים, מחשבים, אלקטרוניקה ומוצרי צריכה.',
@@ -53,7 +54,7 @@ const DOMAIN_OPTIONS = [
     },
     {
         id: 'general',
-        icon: '',
+        icon: <Icon name="package" size={18} />,
         nameHe: 'אינדקס כללי / B2B',
         nameEn: 'Universal Multi-Domain',
         descHe: 'אינדקס כללי לכל סוגי המוצרים והישויות.',
@@ -384,10 +385,10 @@ export function CompanyForm({
                 }}
             >
                 {[
-                    { id: 'wizard', icon: '', label: t.studioTabWizard },
-                    { id: 'endpoints', icon: '', label: t.studioTabEndpoints },
-                    { id: 'features', icon: '', label: lang === 'he' ? 'אפשרויות מופעלות' : 'Capabilities & Features' },
-                    { id: 'list', icon: '', label: `${t.studioTabList} (${companies.length})` },
+                    { id: 'wizard', icon: <Icon name="wand" size={18} />, label: t.studioTabWizard },
+                    { id: 'endpoints', icon: <Icon name="link" size={18} />, label: t.studioTabEndpoints },
+                    { id: 'features', icon: <Icon name="sliders" size={18} />, label: lang === 'he' ? 'אפשרויות מופעלות' : 'Capabilities & Features' },
+                    { id: 'list', icon: <Icon name="clipboard" size={18} />, label: `${t.studioTabList} (${companies.length})` },
                 ].map((tab) => (
 
                     <button
@@ -990,7 +991,7 @@ export function CompanyForm({
                         {[
                             {
                                 key: 'crawling_enabled',
-                                icon: '',
+                                icon: <Icon name="crawl" size={18} />,
                                 titleHe: 'סחיבה אוטונומית (Autonomous Crawling)',
                                 titleEn: 'Autonomous Web Crawling',
                                 descHe: 'הפעלת מנוע הזחלנים האוטונומי לסריקת אתרי ספקים ואיסוף קטלוגים.',
@@ -998,7 +999,7 @@ export function CompanyForm({
                             },
                             {
                                 key: 'smart_ai_enabled',
-                                icon: '',
+                                icon: <Icon name="brain" size={18} />,
                                 titleHe: 'מנוע AI וכיול אתרים (Smart AI Engine)',
                                 titleEn: 'Smart AI & Reasoning',
                                 descHe: 'שימוש במודלי שפה (Gemini 3.8 Flash / Claude / GPT) לפענוח DOM והבנת שאילתות.',
@@ -1006,7 +1007,7 @@ export function CompanyForm({
                             },
                             {
                                 key: 'vector_search_enabled',
-                                icon: '',
+                                icon: <Icon name="search" size={18} />,
                                 titleHe: 'חיפוש סמנטי ב-PGVector (Vector Search)',
                                 titleEn: 'PGVector Semantic Search',
                                 descHe: 'ביצוע חיפושים היברידיים וסמנטיים מבוססי Embeddings במחיצה הייעודית.',
@@ -1014,7 +1015,7 @@ export function CompanyForm({
                             },
                             {
                                 key: 'glassix_mcp_enabled',
-                                icon: '',
+                                icon: <Icon name="robot" size={18} />,
                                 titleHe: 'מחבר Glassix MCP Bot (MCP Connector)',
                                 titleEn: 'Glassix MCP Connector',
                                 descHe: 'Glassix מתחבר ל-MCP שלנו ושואל את הקטלוג של החברה. אנחנו לא מתחברים החוצה ל-Glassix לצ׳אט.',
@@ -1022,7 +1023,7 @@ export function CompanyForm({
                             },
                             {
                                 key: 'auth_crawling_enabled',
-                                icon: '',
+                                icon: <Icon name="lock" size={18} />,
                                 titleHe: 'סחיבת אתרים מאובטחים (Protected Sites)',
                                 titleEn: 'Protected Sites / Auth Crawling',
                                 descHe: 'אישור כניסה עם שם משתמש וסיסמה לאתרים סגורים וסחיבת קטלוגים מוגנים.',
@@ -1030,7 +1031,7 @@ export function CompanyForm({
                             },
                             {
                                 key: 'auto_healing_enabled',
-                                icon: '',
+                                icon: <Icon name="tools" size={18} />,
                                 titleHe: 'כיול וריפוי עצמי (Auto-Healing Selectors)',
                                 titleEn: 'Auto-Healing Selectors',
                                 descHe: 'זיהוי ועדכון אוטומטי של סלקטורים שנשברו עקב שינוי עיצוב באתר היצרן.',

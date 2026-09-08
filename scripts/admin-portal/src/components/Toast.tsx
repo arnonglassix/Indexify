@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { Icon } from './icons';
 
 interface ToastProps {
     message: string;
@@ -18,7 +19,7 @@ export function Toast({ message, type, onClose }: ToastProps) {
         <div className={`toast toast-${type}`} onClick={onClose}>
             <span className="toast-icon">{icons[type]}</span>
             <span className="toast-msg">{message}</span>
-            <button className="toast-close">✕</button>
+            <button className="toast-close"><Icon name="close" size={14} /></button>
         </div>
     );
 }

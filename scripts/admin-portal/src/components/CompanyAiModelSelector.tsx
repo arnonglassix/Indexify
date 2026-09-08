@@ -1,7 +1,9 @@
+import type { ReactNode } from 'react';
 import { errorMessage } from '../errors';
 import React, { useState, useEffect, useCallback } from 'react';
 import type { ApiKeys, AiModelOption, AiProvider, CompanyAiConfig } from '../types';
 import * as api from '../api';
+import { Icon } from './icons';
 import { useI18n } from '../i18n';
 
 interface CompanyAiModelSelectorProps {
@@ -14,9 +16,9 @@ interface CompanyAiModelSelectorProps {
     compact?: boolean;
 }
 
-const PROVIDER_METAS: Record<AiProvider, { icon: string; name: string; keyPrefix: string; placeholder: string; color: string; bg: string }> = {
+const PROVIDER_METAS: Record<AiProvider, { icon: ReactNode; name: string; keyPrefix: string; placeholder: string; color: string; bg: string }> = {
     gemini: {
-        icon: '',
+        icon: <Icon name="brain" size={18} />,
         name: 'Google Gemini',
         keyPrefix: 'AIzaSy',
         placeholder: 'AIzaSy... (או השאר ריק למפתח מערכת)',
@@ -24,7 +26,7 @@ const PROVIDER_METAS: Record<AiProvider, { icon: string; name: string; keyPrefix
         bg: 'var(--accent-pastel)',
     },
     claude: {
-        icon: '',
+        icon: <Icon name="theater" size={18} />,
         name: 'Anthropic Claude',
         keyPrefix: 'sk-ant',
         placeholder: 'sk-ant-... (או השאר ריק למפתח מערכת)',
@@ -32,7 +34,7 @@ const PROVIDER_METAS: Record<AiProvider, { icon: string; name: string; keyPrefix
         bg: 'var(--accent-peach-pastel)',
     },
     openai: {
-        icon: '',
+        icon: <Icon name="globe" size={18} />,
         name: 'OpenAI GPT',
         keyPrefix: 'sk-',
         placeholder: 'sk-... (או השאר ריק למפתח מערכת)',

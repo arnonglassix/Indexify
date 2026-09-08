@@ -2,6 +2,7 @@ import { errorMessage } from '../errors';
 import React, { useState, useEffect, useCallback } from 'react';
 import type { Company, ApiKeys, CompanyUser } from '../types';
 import * as api from '../api';
+import { Icon } from './icons';
 import { useI18n } from '../i18n';
 
 interface CompanyUsersProps {
@@ -13,7 +14,7 @@ interface CompanyUsersProps {
 const ROLE_DEFINITIONS = [
     {
         id: 'owner',
-        icon: '',
+        icon: <Icon name="crown" size={18} />,
         nameHe: 'בעלים (Owner)',
         nameEn: 'Owner',
         badgeColor: '#b45309',
@@ -23,7 +24,7 @@ const ROLE_DEFINITIONS = [
     },
     {
         id: 'admin',
-        icon: '',
+        icon: <Icon name="shield" size={18} />,
         nameHe: 'מנהל מערכת (Admin)',
         nameEn: 'Admin',
         badgeColor: '#4338ca',
@@ -33,7 +34,7 @@ const ROLE_DEFINITIONS = [
     },
     {
         id: 'catalog_editor',
-        icon: '✏',
+        icon: <Icon name="edit" size={18} />,
         nameHe: 'עורך קטלוג (Editor)',
         nameEn: 'Catalog Editor',
         badgeColor: '#047857',
@@ -43,7 +44,7 @@ const ROLE_DEFINITIONS = [
     },
     {
         id: 'viewer',
-        icon: '',
+        icon: <Icon name="eye" size={18} />,
         nameHe: 'צופה (Viewer)',
         nameEn: 'Viewer',
         badgeColor: '#475569',
@@ -333,7 +334,7 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
                                 {t.addUserBtn} - {company.name}
                             </h2>
                             <button className="modal-close" onClick={() => setShowModal(false)}>
-                                ✕
+                                <Icon name="close" size={15} />
                             </button>
                         </div>
                         <div className="modal-body">
