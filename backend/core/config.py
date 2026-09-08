@@ -83,7 +83,7 @@ class Settings:
     RATE_LIMIT_WINDOW_SEC: int = int(os.environ.get("RETRIEVAL_RATE_LIMIT_WINDOW_SEC", "60"))
     DB_POOL_SIZE: int = max(1, int(os.environ.get("RETRIEVAL_DB_POOL_SIZE", "8")))
     DB_POOL_TIMEOUT: float = max(0.1, float(os.environ.get("RETRIEVAL_DB_POOL_TIMEOUT", "2")))
-    QUERY_AI_TIMEOUT: float = max(0.1, float(os.environ.get("RETRIEVAL_QUERY_AI_TIMEOUT", "2")))
+    QUERY_AI_TIMEOUT: float = max(0.1, float(os.environ.get("RETRIEVAL_QUERY_AI_TIMEOUT", "8")))
     QUERY_AI_BUDGET: int = max(0, int(os.environ.get("RETRIEVAL_QUERY_AI_BUDGET", "30")))
     QUERY_CACHE_TTL: int = max(60, int(os.environ.get("RETRIEVAL_QUERY_CACHE_TTL", "604800")))
     GEMINI_QUERY_FALLBACK: bool = _env_bool("RETRIEVAL_GEMINI_QUERY_FALLBACK", True)
@@ -96,7 +96,7 @@ class Settings:
     # AI & Google Gemini Auto-Healing
     AI_CONFIG_FILE: Path = STATE_ROOT / "ai_config.json"
     GEMINI_API_KEY: str = _compact(os.environ.get("GEMINI_API_KEY", ""))
-    GEMINI_MODEL: str = os.environ.get("GEMINI_MODEL", "gemini-3.7-flash")
+    GEMINI_MODEL: str = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash")
     AUTO_HEAL_ENABLED: bool = _env_bool("AUTO_HEAL_ENABLED", True)
 
     def load_ai_config(self) -> dict:
@@ -120,10 +120,10 @@ class Settings:
             "auto_heal_enabled": self.AUTO_HEAL_ENABLED,
         }
 
-    def save_ai_config(self, key: str, model: str = "gemini-3.7-flash", auto_heal: bool = True) -> None:
+    def save_ai_config(self, key: str, model: str = "gemini-3.8-flash", auto_heal: bool = True) -> None:
         import json
         self.GEMINI_API_KEY = key.strip()
-        self.GEMINI_MODEL = model.strip() or "gemini-3.7-flash"
+        self.GEMINI_MODEL = model.strip() or "gemini-3.8-flash"
         self.AUTO_HEAL_ENABLED = auto_heal
         self.STATE_ROOT.mkdir(parents=True, exist_ok=True)
         with open(self.AI_CONFIG_FILE, "w", encoding="utf-8") as f:

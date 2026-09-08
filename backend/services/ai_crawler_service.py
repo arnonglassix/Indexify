@@ -349,7 +349,7 @@ Return ONLY a valid JSON object matching this schema:
             )
 
         try:
-            model = settings.GEMINI_MODEL or "gemini-3.7-flash"
+            model = settings.GEMINI_MODEL or "gemini-3.8-flash"
             endpoint = f"{gemini_service.base_url}/{model}:generateContent?key={api_key}"
             payload = {
                 "contents": [{"parts": [{"text": prompt}]}],
@@ -437,7 +437,7 @@ Return ONLY a valid JSON object matching this schema:
 }}
 """
         try:
-            model = settings.GEMINI_MODEL or "gemini-3.7-flash"
+            model = settings.GEMINI_MODEL or "gemini-3.8-flash"
             endpoint = f"{gemini_service.base_url}/{model}:generateContent?key={key}"
             payload = {
                 "contents": [{"parts": [{"text": prompt}]}],
@@ -453,7 +453,7 @@ Return ONLY a valid JSON object matching this schema:
                     clean_json = re.sub(r"\s*```$", "", clean_json)
                     parsed = json.loads(clean_json)
                     parsed["url"] = url
-                    parsed["extracted_by"] = "gemini-3.7-flash"
+                    parsed["extracted_by"] = "gemini-3.8-flash"
                     return parsed
         except Exception as exc:
             logger.warning("AI structured item extraction error: %s", exc)

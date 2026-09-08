@@ -26,7 +26,7 @@ class GeminiService:
         if not key:
             return {"ok": False, "error": "No Gemini API key provided"}
 
-        selected_model = (model or settings.GEMINI_MODEL or "gemini-3.7-flash").strip()
+        selected_model = (model or settings.GEMINI_MODEL or "gemini-3.8-flash").strip()
         endpoint = f"{self.base_url}/{selected_model}:generateContent?key={key}"
 
         start_time = time.time()
@@ -110,7 +110,7 @@ class GeminiService:
         if not key:
             return {"ok": False, "error": "Gemini API Key is not configured. Please set it in AI Settings."}
 
-        model = settings.GEMINI_MODEL or "gemini-3.7-flash"
+        model = settings.GEMINI_MODEL or "gemini-3.8-flash"
         cleaned_dom = self.clean_html_for_llm(raw_html)
 
         system_instruction = (

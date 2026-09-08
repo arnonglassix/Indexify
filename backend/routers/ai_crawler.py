@@ -27,7 +27,7 @@ router = APIRouter(tags=["AI Smart Crawler & Gemini"])
 
 class AiConfigPayload(BaseModel):
     gemini_api_key: str
-    gemini_model: str = "gemini-3.7-flash"
+    gemini_model: str = "gemini-3.8-flash"
     auto_heal_enabled: bool = True
 
 
@@ -82,7 +82,7 @@ def get_ai_config():
         "ok": True,
         "is_configured": bool(key),
         "masked_key": masked_key,
-        "gemini_model": cfg.get("gemini_model", "gemini-3.7-flash"),
+        "gemini_model": cfg.get("gemini_model", "gemini-3.8-flash"),
         "auto_heal_enabled": cfg.get("auto_heal_enabled", True),
     }
 

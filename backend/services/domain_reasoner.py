@@ -283,7 +283,7 @@ Return ONLY a valid JSON object matching this schema:
 }}
 """
         try:
-            model = settings.GEMINI_MODEL or "gemini-3.7-flash"
+            model = settings.GEMINI_MODEL or "gemini-3.8-flash"
             import httpx
             with httpx.Client(timeout=8.0) as client:
                 endpoint = f"{gemini_service.base_url}/{model}:generateContent?key={key}"

@@ -295,17 +295,27 @@ def _gemini_understand(query: str) -> Optional[Dict[str, Any]]:
     )
     try:
         import httpx
-        model = settings.GEMINI_MODEL or "gemini-1.5-flash"
+        model = settings.GEMINI_MODEL or "gemini-3.8-flash"
         endpoint = f"{gemini_service.base_url}/{model}:generateContent"
         with httpx.Client(timeout=settings.QUERY_AI_TIMEOUT) as client:
             resp = client.post(endpoint, json={
                 "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1, "maxOutputTokens": 160},
+                # gemini-3.x flash are thinking models: disable thinking for this simple
+                # keyword-extraction task (faster/cheaper) and give the answer real room,
+                # otherwise reasoning tokens exhaust the budget and the output comes back empty.
+                "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1,
+                                     "maxOutputTokens": 1024, "thinkingConfig": {"thinkingBudget": 0}},
             }, headers={"x-goog-api-key": key})
         if resp.status_code == 200:
-            raw = resp.json().get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "")
+            parts = ((resp.json().get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
+            raw = "".join(p.get("text", "") for p in parts if isinstance(p, dict))
             cleaned = re.sub(r"^```(?:json)?\s*", "", str(raw).strip())
-            cleaned = re.sub(r"\s*```$", "", cleaned)
+            cleaned = re.sub(r"\s*```$", "", cleaned).strip()
+            match = re.search(r"\{.*\}", cleaned, re.S)
+            if match:
+                cleaned = match.group(0)
+            if not cleaned:
+                return None
             parsed = json.loads(cleaned)
             if isinstance(parsed, dict):
                 terms: List[str] = []

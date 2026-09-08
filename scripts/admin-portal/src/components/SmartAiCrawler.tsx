@@ -38,7 +38,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
     const resolvedKeys = useMemo<ApiKeys>(() => keys || { apiKey: '', companyEndpointKey: '', superAdminKey: '', companyAdminKey: '' }, [keys]);
     // Config State
     const [apiKey, setApiKey] = useState('');
-    const [model, setModel] = useState('gemini-3.7-flash');
+    const [model, setModel] = useState('gemini-3.8-flash');
     const [autoHeal, setAutoHeal] = useState(true);
     const [configData, setConfigData] = useState<AiConfigData | null>(null);
     const [savingConfig, setSavingConfig] = useState(false);
