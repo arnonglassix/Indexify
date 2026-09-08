@@ -170,7 +170,11 @@ def authenticate(headers: Any, company_id: str = "", *, allow_anonymous: bool = 
 
     if any(_matches(key, settings.GLOBAL_API_KEYS) for key in api_keys):
         return Principal("operator_api", cid)
-    if allow_anonymous and not any([super_key, admin_key, *api_keys]):
+    # When anonymous catalog access is permitted (REQUIRE_API_KEY off), an unrecognized
+    # key must not be stricter than sending no key at all — fall back to anonymous instead
+    # of 401. A key that matches a *different* company already raised a 403 scope error
+    # above; management and WebSocket auth never pass allow_anonymous, so they stay strict.
+    if allow_anonymous:
         return Principal("anonymous", cid)
     raise HTTPException(status_code=401, detail="Valid credentials are required")
 
