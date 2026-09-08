@@ -280,10 +280,24 @@ class CrawlerService:
         with self._lock:
             self._require_owner(company_id)
             self.set_flag("stop", True)
-            if self._process and self._process.poll() is None:
-                # Soft stop via flag first, terminate if not responding
-                pass
-            return {"stopped": True, "stop_flag": True}
+            proc = self._process
+        # Escalate so "stop" reliably stops. Give the crawler a short grace period to
+        # halt cleanly at the next page boundary (so it keeps its checkpoint), then
+        # terminate, then hard-kill. The soft flag alone can leave a slow real crawl
+        # "stopping" indefinitely, which reads to the operator as "cannot stop".
+        if proc is not None and proc.poll() is None:
+            for _ in range(10):  # ~5s grace for a clean stop
+                if proc.poll() is not None:
+                    return {"stopped": True, "stop_flag": True, "method": "graceful"}
+                time.sleep(0.5)
+            proc.terminate()
+            try:
+                proc.wait(timeout=3)
+                return {"stopped": True, "stop_flag": True, "method": "terminated"}
+            except Exception:
+                proc.kill()
+                return {"stopped": True, "stop_flag": True, "method": "killed"}
+        return {"stopped": True, "stop_flag": True, "method": "not_running"}
 
     def pause_crawl(self, company_id: Optional[str] = None) -> Dict[str, Any]:
         with self._lock:
