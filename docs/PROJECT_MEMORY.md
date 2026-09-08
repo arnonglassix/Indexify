@@ -1,6 +1,26 @@
 # זיכרון הפרויקט וחלוקת העבודה
 
-עודכן: 2026-09-07 — כל שלבי הקוד בתכנית הושלמו ואומתו מקומית ונשמרו ב-commit `49f876a`. נותרו רק פריטים חסומי-סביבה (רשת/יעד/Docker). למטה הפירוט.
+עודכן: 2026-09-08 — Docker שוחזר; PostgreSQL אמיתי ב-Docker אומת מקצה-לקצה; תוקנו באגים בפרודקשן ונוספו יכולות. הסטטוס המפורט של הסשן הזה למטה, ואחריו סשן 2026-09-07.
+
+## סשן 2026-09-08 — Docker חי, תיקוני פרודקשן, כיול
+
+**סביבת ההרצה הנוכחית (חשוב להמשך):** ה-DB רץ ב-Docker (`gamida-pgvector-1`, PostgreSQL 16.15 + pgvector 0.8.6). ה-**backend רץ מקומית** (uvicorn, הקוד הנוכחי המתוקן) על 127.0.0.1:8777 מול ה-DB ב-Docker, לא בקונטיינר — כי image ה-backend בקונטיינר ישן (Sep-3) ו-C: צפוף (~4GB) מכדי לבצע rebuild עם Playwright. הרצה: `DATABASE_URL=postgresql://holycow:holycow_secret@127.0.0.1:5432/holycow_index RETRIEVAL_REQUIRE_API_KEY=false RETRIEVAL_SUPER_ADMIN_KEYS=holycow-local-2026 HOLYCOW_MODEL_CACHE=state/models python -m uvicorn backend.app:app --port 8777`. הפורטל מוגש מ-`scripts/admin-portal/dist` (נבנה מחדש). **מפתח מפעיל לבדיקות מקומיות: `holycow-local-2026`** (רק לבדיקות; לא סוד אמיתי). לפריסה יציבה: הוסף חריגת ESET ואז `docker compose up -d --build`.
+
+**Docker — שוחזר (הבאג פתור, ראה auto-memory):** הקריסה על AF_UNIX socket נגרמת מ-**ESET Security** שמשחית קבצי socket טריים (`Docker\run`, `docker-secrets-engine`). reboot לבדו לא מספיק. שחזור: עצירת Docker+`wsl --shutdown` → rename התיקיות התקועות הצידה → הפעלה מחדש. הפתרון הקבוע (פעולת המשתמש): חריגת ESET ל-`%LOCALAPPDATA%\Docker` ו-`docker-secrets-engine`. הקונטיינרים ב-`restart: unless-stopped` חוזרים אוטומטית.
+
+**אומת מול Docker/PG אמיתי:** `/health` `pgvector_connected:true`; חיפוש היברידי (מק"ט מדויק 100, PGVector סמנטי %, GIN); MCP (initialize/tools/list/tools/call); בידוד חברות; `tests/integration` 3/3 מול pgvector; pg_dump→restore (ספירות+pgvector+HNSW שורדים). גם **פיילוט סחיבה בסימולציה** (אתר-ספק מזויף → מנוע סחיבה אמיתי → publish → ingest ל-DB → חיפוש) עבד. רשת יוצאת **עובדת** כאן (bradyid.com נגיש) — סחיבה חיה אפשרית.
+
+**נתונים:** נטענו לחברת BUG כל 41 המוצרים שלה מ-`out_catalogs/companies/bug` (bambulab 5 + roborock 36) ל-DB; gamida=626.
+
+**תיקונים/יכולות שנוספו (commits):**
+- `3a4d84c` — Gemini query-understanding עובד עם **gemini-3.8-flash** (thinkingBudget=0, maxOutputTokens=1024, פרסינג עמיד, timeout 8s). ברירת המחדל של המודל עודכנה ל-3.8-flash בקוד וב-`state/ai_config.json`.
+- `204513c` — סף ה-Gemini fallback ניתן להגדרה: `RETRIEVAL_GEMINI_FALLBACK_MIN_SCORE` (ברירת מחדל 30; היה 20 קשיח).
+- `b535a37` — **תיקון 401 בחיפוש:** מפתח לא-תקין בקטלוג נופל ל-anonymous (כשאין דרישת מפתח) במקום 401; ניהול נשאר קפדני. (הבעיה: מפתח ישן ב-localStorage מסשן קונטיינר קודם.)
+- `29126f8` — **תיקון עצירת סחיבה:** `stop_crawl` מסלים (דגל→terminate→kill) במקום דגל-רך בלבד; cancel עוצר תוך ~5ש'.
+- `c9f70ef` — כפתור **"כייל מחדש"** לכל שורת אינדקס בפורטל (AI probe→apply לאינדקס בודד).
+- `290cd85` — מסמך אפיון Word: `docs/HOLYCOW_Architecture_Spec.docx`.
+
+**כיול (calibration):** קיים מזמן — (1) אוטומטי: `pipeline/crawler/engine.py` auto-heal כשסחיבה מחזירה 0 מוצרים או כיסוי<60% (דרך Gemini, אם AUTO_HEAL דלוק) → מסמן needs_recrawl; (2) ידני בעורך "כייל ושמור"; (3) חדש: "כייל מחדש" לכל שורה. אומת חי על Nightstick (recipe נוצר ונשמר). **Brady = Dirxion flipbook** — מקור קשה, ייתכן 0 מוצרים גם עם כיול (מגבלת מקור, לא באג).
 
 ## מצב מחייב להמשך
 
