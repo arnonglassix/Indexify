@@ -1130,3 +1130,11 @@ tr:hover td { background: rgba(99, 102, 241, 0.08); }
 .company-login { background: var(--bg); border: none; box-shadow: var(--neu-inset); }
 .json-pre { background: var(--bg); border: none; box-shadow: var(--neu-inset); }
 .automation-status { border-block: 1px solid var(--line); }
+
+/* professional monochrome SVG icons (replace emoji) */
+.menu-btn .icon { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; font-size: 0; }
+.menu-btn .icon svg { width: 18px; height: 18px; }
+.sidebar-company-icon { display: flex; align-items: center; justify-content: center; color: var(--accent); font-size: 0; }
+.sidebar-company-icon svg { width: 22px; height: 22px; }
+.hc-ico { display: inline-flex; align-items: center; justify-content: center; vertical-align: -0.18em; color: currentColor; }
+.hc-ico svg { display: block; }
