@@ -62,6 +62,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl }: Comp
     const [wizardName, setWizardName] = useState('');
     const [templateName, setTemplateName] = useState('');
     const [probing, setProbing] = useState(false);
+    const [recalibrating, setRecalibrating] = useState<number | null>(null);
     const [jsonInput, setJsonInput] = useState('');
     const [ingesting, setIngesting] = useState(false);
     const [triggering, setTriggering] = useState(false);
@@ -158,6 +159,28 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl }: Comp
     const toggleEnabled = async (index: number, enabled: boolean) => {
         const next = indexes.map((item, i) => (i === index ? { ...item, enabled } : item));
         await persist(next);
+    };
+
+    // Per-row AI (re-)calibration: probe the index's start URL, generate a fresh
+    // recipe, and save it to this index — without opening the editor.
+    const recalibrateIndex = async (idx: number) => {
+        const item = indexes[idx];
+        const url = ((item.start_urls || [])[0] || '').trim();
+        if (!url) {
+            onToast(lang === 'he' ? 'לאינדקס אין כתובת התחלה לכיול' : 'Index has no start URL to calibrate', 'error');
+            return;
+        }
+        setRecalibrating(idx);
+        try {
+            const res = await api.preCrawlProbeSite(keys, { url, vendor_name: item.name, domain_type: company.domain_type, company_id: companyId });
+            await api.applySiteRecipe(keys, { vendor_name: item.name, target_url: url, recipe: res.recipe, company_id: companyId });
+            onToast(lang === 'he' ? `האינדקס "${item.name}" כויל מחדש ונשמר` : `Index "${item.name}" re-calibrated`, 'success');
+            await loadIndexes(false);
+        } catch (err) {
+            onToast(`${lang === 'he' ? 'כיול נכשל' : 'Calibration failed'}: ${err instanceof Error ? err.message : String(err)}`, 'error');
+        } finally {
+            setRecalibrating(null);
+        }
     };
 
     const applyTemplate = (name: string) => {
@@ -275,11 +298,12 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl }: Comp
                                     <th>{t.indexesEnabled}</th>
                                     <th>{lang === 'he' ? 'כתובות' : 'URLs'}</th>
                                     <th>{lang === 'he' ? 'סטטוס' : 'Status'}</th>
+                                    <th>{lang === 'he' ? 'כיול' : 'Calibrate'}</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {filtered.length === 0 ? (
-                                    <tr><td colSpan={4} style={{ textAlign: 'center', color: 'var(--muted)' }}>{lang === 'he' ? 'אין אינדקסים עדיין' : 'No indexes yet'}</td></tr>
+                                    <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--muted)' }}>{lang === 'he' ? 'אין אינדקסים עדיין' : 'No indexes yet'}</td></tr>
                                 ) : filtered.map(({ item, index }) => (
                                     <tr key={`${item.name}-${index}`} className="clickable-row" onClick={() => setSelectedIndex(index)} style={{ background: selectedIndex === index ? 'var(--accent-pastel)' : undefined }}>
                                         <td>{item.name}</td>
@@ -293,6 +317,15 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl }: Comp
                                         </td>
                                         <td>{(item.start_urls || []).length}</td>
                                         <td>{item.last_run_status || 'idle'}</td>
+                                        <td>
+                                            <button
+                                                className="btn ghost btn-xs"
+                                                style={{ whiteSpace: 'nowrap' }}
+                                                disabled={recalibrating !== null}
+                                                title={lang === 'he' ? 'כיול AI מחדש של האינדקס לפי כתובת ההתחלה' : 'Re-run AI calibration for this index'}
+                                                onClick={(e) => { e.stopPropagation(); void recalibrateIndex(index); }}
+                                            >{recalibrating === index ? '...' : (lang === 'he' ? 'כייל מחדש' : 'Re-calibrate')}</button>
+                                        </td>
                                     </tr>
                                 ))}
                             </tbody>
