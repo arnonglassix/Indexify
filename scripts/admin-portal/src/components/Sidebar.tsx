@@ -15,7 +15,8 @@ const INDEX_TABS: TabId[] = ['companyIndexes', 'vendorSources', 'smartAiCrawler'
 
 export function Sidebar({ activeTab, onSetTab, activeCompany, onCloseWorkspace }: SidebarProps) {
     const hasCompany = !!activeCompany;
-    const { t } = useI18n();
+    const { t, lang } = useI18n();
+    const he = lang === 'he';
 
     const isActive = (tab: TabId, aliases: TabId[] = []) => activeTab === tab || aliases.includes(activeTab);
 
@@ -47,21 +48,26 @@ export function Sidebar({ activeTab, onSetTab, activeCompany, onCloseWorkspace }
                         </div>
                     </div>
 
+                    {/* Menu ordered by the product lifecycle: overview -> build -> use -> manage */}
                     <div className="sidebar-section">
-                        <div className="sidebar-section-title">{t.navCoreConsole}</div>
+                        <div className="sidebar-section-title">{he ? 'סקירה' : 'Overview'}</div>
                         {btn('companyOverview', '📋', t.tabCompanyOverview)}
-                        {btn('companyIndexes', '📚', t.tabIndexes, INDEX_TABS)}
-                        {btn('crawlerDashboard', '🕸️', t.tabLiveCrawl)}
-                        {btn('companySearch', '🔍', t.tabSearch, COMPANY_SEARCH_TABS)}
                     </div>
 
                     <div className="sidebar-section">
-                        <div className="sidebar-section-title">{t.navAiAgents}</div>
+                        <div className="sidebar-section-title">{he ? 'בניית הקטלוג' : 'Build catalog'}</div>
+                        {btn('companyIndexes', '📚', t.tabIndexes, INDEX_TABS)}
+                        {btn('crawlerDashboard', '🕸️', t.tabLiveCrawl)}
+                    </div>
+
+                    <div className="sidebar-section">
+                        <div className="sidebar-section-title">{he ? 'שימוש בקטלוג' : 'Use catalog'}</div>
+                        {btn('companySearch', '🔍', t.tabSearch, COMPANY_SEARCH_TABS)}
                         {btn('glassixMcp', '🤖', t.tabGlassix, GLASSIX_TABS)}
                     </div>
 
                     <div className="sidebar-section">
-                        <div className="sidebar-section-title">{t.navTeamSecurity}</div>
+                        <div className="sidebar-section-title">{he ? 'ניהול' : 'Manage'}</div>
                         {btn('companyUsers', '👥', t.tabTeam, TEAM_TABS)}
                     </div>
 
