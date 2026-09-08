@@ -1090,4 +1090,43 @@ body { background: var(--bg); }
 .toast-success { box-shadow: var(--shadow-md), inset 0 0 0 1.5px var(--good); }
 
 /* thumbnails inset well */
-.thumb-img, .thumb-placeholder { box-shadow: var(--neu-inset-sm); border: none; }
+.thumb-img, .thumb-placeholder { box-shadow: var(--neu-inset-sm); border: none; background: var(--bg); }
+
+/* ---- Embossed theme: full-coverage refinements (every remaining surface) ---- */
+/* topbar action buttons */
+.topbar-btn { background: var(--bg); border: none; box-shadow: var(--shadow-sm); }
+.topbar-btn:hover { background: var(--bg); box-shadow: var(--neu-inset-sm); }
+.lang-toggle-btn { background: var(--bg); border: none; box-shadow: var(--shadow-sm); }
+.lang-toggle-btn:hover { box-shadow: var(--neu-inset-sm); }
+
+/* tables: cells transparent on the embossed card, whisper-soft striping */
+th { background: transparent; border-bottom: 1px solid var(--line); color: var(--muted); }
+td { background: transparent; border-bottom: 1px solid var(--line); }
+tr:nth-child(even) td { background: rgba(163, 177, 198, 0.09); }
+tr:hover td { background: rgba(99, 102, 241, 0.08); }
+
+/* subtabs (segmented control) */
+.subtab { background: var(--bg); border: none; box-shadow: var(--shadow-sm); }
+.subtab.active { background: var(--bg); border: none; color: var(--accent); box-shadow: var(--neu-inset); }
+
+/* status chips keep their hue, lose the border, gain a soft press */
+.cc-status.active { background: var(--bg); border: none; box-shadow: var(--neu-inset-sm); color: var(--accent-emerald); }
+.cc-status.inactive { background: var(--bg); border: none; box-shadow: var(--neu-inset-sm); color: var(--muted); }
+.topbar-keys-badge.ok, .topbar-keys-badge.warn { border: none; box-shadow: var(--neu-inset-sm); }
+.sidebar-company-badge { background: var(--bg); border: none; box-shadow: var(--neu-inset-sm); }
+.menu-btn.active { border: none; }
+
+/* crawler panels */
+.crawler-vendor-item { background: var(--bg); border: none; box-shadow: var(--shadow-sm); }
+.crawler-vendor-item.active { background: var(--bg); border: none; box-shadow: var(--neu-inset); color: var(--accent); }
+.crawler-logs { border: none; box-shadow: var(--neu-inset); }   /* dark terminal, seated in a well */
+
+/* modal chrome */
+.modal-close { background: var(--bg); border: none; box-shadow: var(--shadow-sm); }
+.modal-close:hover { box-shadow: var(--neu-inset-sm); }
+.modal-header { border-bottom: 1px solid var(--line); }
+
+/* misc surfaces */
+.company-login { background: var(--bg); border: none; box-shadow: var(--neu-inset); }
+.json-pre { background: var(--bg); border: none; box-shadow: var(--neu-inset); }
+.automation-status { border-block: 1px solid var(--line); }
