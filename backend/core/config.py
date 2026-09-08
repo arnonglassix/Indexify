@@ -87,6 +87,9 @@ class Settings:
     QUERY_AI_BUDGET: int = max(0, int(os.environ.get("RETRIEVAL_QUERY_AI_BUDGET", "30")))
     QUERY_CACHE_TTL: int = max(60, int(os.environ.get("RETRIEVAL_QUERY_CACHE_TTL", "604800")))
     GEMINI_QUERY_FALLBACK: bool = _env_bool("RETRIEVAL_GEMINI_QUERY_FALLBACK", True)
+    # Weak-result threshold: a Hebrew query whose top local score is below this asks
+    # Gemini to understand & teach the local model. Higher = learn more (more calls).
+    GEMINI_FALLBACK_MIN_SCORE: float = max(0.0, float(os.environ.get("RETRIEVAL_GEMINI_FALLBACK_MIN_SCORE", "30")))
     STRICT_COMPANY_SCOPE: bool = _env_bool("RETRIEVAL_STRICT_COMPANY_SCOPE", True)
 
     # Server

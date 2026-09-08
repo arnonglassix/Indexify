@@ -1041,7 +1041,7 @@ class SearchService:
                 top = response.results[0].score if response.results else 0.0
                 top_name = (response.results[0].product_name or "").lower() if response.results else ""
                 top_is_accessory = bool(_ACCESSORY_RE.search(top_name)) and not _query_wants_accessory(q, _expand_english_terms(q))
-                if (not response.results) or top < 20.0 or top_is_accessory:
+                if (not response.results) or top < settings.GEMINI_FALLBACK_MIN_SCORE or top_is_accessory:
                     understanding = learn_once(q, _gemini_understand)
                     # Only persist a real understanding; a transient online failure is
                     # left uncached so it can be learned on a later attempt.
