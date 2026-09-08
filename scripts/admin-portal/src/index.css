@@ -1141,3 +1141,29 @@ tr:hover td { background: rgba(99, 102, 241, 0.08); }
 .toast-icon { display: inline-flex; align-items: center; color: var(--accent); flex: 0 0 auto; }
 .toast-success .toast-icon { color: var(--good); }
 .toast-error .toast-icon { color: var(--bad); }
+
+/* KPI "train": one horizontal scrolling row of embossed stat cards */
+.kpi-train {
+  display: flex; flex-wrap: nowrap; gap: 14px; margin-bottom: 18px;
+  overflow-x: auto; overflow-y: hidden; padding: 4px 2px 12px;
+  scroll-snap-type: x proximity; scrollbar-width: thin;
+  scrollbar-color: #c3cbd8 transparent;
+}
+.kpi-train > .card {
+  flex: 0 0 190px; margin-bottom: 0; scroll-snap-align: start;
+  border-radius: 20px; padding: 18px;
+}
+.kpi-train::-webkit-scrollbar { height: 8px; }
+.kpi-train::-webkit-scrollbar-thumb { background: #c3cbd8; border-radius: 8px; }
+.kpi-train::-webkit-scrollbar-track { background: transparent; }
+.kpi-label { display: flex; align-items: center; gap: 8px; }
+.kpi-label .hc-ico { color: var(--accent); flex: 0 0 auto; }
+
+/* professional dropdowns: inset well + custom chevron */
+select, .select, select.input {
+  appearance: none; -webkit-appearance: none; -moz-appearance: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%234f46e5' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");
+  background-repeat: no-repeat; background-position: left 14px center;
+  padding-left: 40px; cursor: pointer;
+}
+select option { background: #ffffff; color: var(--ink); }

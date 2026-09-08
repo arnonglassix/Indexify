@@ -1,5 +1,6 @@
 import { useEffect, useState, useMemo } from 'react';
 import type { ApiKeys, AutomationStatus, Company, CompanyIndex } from '../types';
+import { Icon } from './icons';
 import { useI18n } from '../i18n';
 import { CompanyCrawlScheduler } from './CompanyCrawlScheduler';
 import * as api from '../api';
@@ -109,15 +110,15 @@ export function CompanyOverview({ company, role, keys, onToast, onOpenIndexes, o
                 <p role="alert" className="status-error">{String(statusError)}</p>
             ) : null}
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 16 }}>
+            <div className="kpi-train">
                 <div className="card" style={{ marginBottom: 0 }}>
-                    <div className="label">{lang === 'he' ? 'שלב עבודה' : 'Work phase'}</div>
+                    <div className="label kpi-label"><Icon name="clock" size={16} />{lang === 'he' ? 'שלב עבודה' : 'Work phase'}</div>
                     <div style={{ fontWeight: 700 }}>
                         {phaseLabel(phase, lang)}
                     </div>
                 </div>
                 <div className="card" style={{ marginBottom: 0 }}>
-                    <div className="label">{lang === 'he' ? 'מוצרים' : 'Products'}</div>
+                    <div className="label kpi-label"><Icon name="package" size={16} />{lang === 'he' ? 'מוצרים' : 'Products'}</div>
                     <div style={{ fontSize: 15, fontWeight: 700, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
                         <span>{lang === 'he' ? 'נאספו' : 'collected'}: <strong style={{ fontSize: 20 }}>{collected}</strong></span>
                         <span>{lang === 'he' ? 'לחיפוש' : 'searchable'}: <strong style={{ fontSize: 20 }}>{searchable}</strong></span>
@@ -135,11 +136,11 @@ export function CompanyOverview({ company, role, keys, onToast, onOpenIndexes, o
                     <div className="meta">{lang === 'he' ? 'נטען לחיפוש: ' : 'Search indexed: '}{formatTime(automation?.last_ingest_at, lang)}</div>
                 </div>
                 <div className="card" style={{ marginBottom: 0 }}>
-                    <div className="label">{lang === 'he' ? 'כיסוי קטלוג' : 'Catalog coverage'}</div>
+                    <div className="label kpi-label"><Icon name="chart" size={16} />{lang === 'he' ? 'כיסוי קטלוג' : 'Catalog coverage'}</div>
                     <div style={{ fontSize: 22, fontWeight: 800 }}>{Math.round(coveragePct)}%</div>
                 </div>
                 <div className="card" style={{ marginBottom: 0 }}>
-                    <div className="label">{lang === 'he' ? 'MCP מוכן' : 'MCP ready'}</div>
+                    <div className="label kpi-label"><Icon name="robot" size={16} />{lang === 'he' ? 'MCP מוכן' : 'MCP ready'}</div>
                     <div style={{ fontWeight: 700 }}>
                         {mcpReadyAt
                             ? formatEpoch(mcpReadyAt, lang)
@@ -147,22 +148,22 @@ export function CompanyOverview({ company, role, keys, onToast, onOpenIndexes, o
                     </div>
                 </div>
                 <div className="card" style={{ marginBottom: 0 }}>
-                    <div className="label">{t.queuePosition}</div>
+                    <div className="label kpi-label"><Icon name="clock" size={16} />{t.queuePosition}</div>
                     <div style={{ fontSize: 22, fontWeight: 800 }}>
                         {queuePos === 0 ? (lang === 'he' ? 'רץ עכשיו' : 'Running') : queuePos == null ? (lang === 'he' ? 'לא בתור' : 'Idle') : `#${queuePos}`}
                     </div>
                 </div>
                 <div className="card" style={{ marginBottom: 0 }}>
-                    <div className="label">{t.nextRunLabel}</div>
+                    <div className="label kpi-label"><Icon name="calendar" size={16} />{t.nextRunLabel}</div>
                     <div style={{ fontWeight: 700 }}>{formatEpoch(automation?.schedule?.next_run_at, lang)}</div>
                 </div>
                 <div className="card" style={{ marginBottom: 0 }}>
-                    <div className="label">{t.lastRunLabel}</div>
+                    <div className="label kpi-label"><Icon name="refresh" size={16} />{t.lastRunLabel}</div>
                     <div style={{ fontWeight: 700 }}>{automation?.schedule?.last_run_status || 'idle'}</div>
                     <div style={{ fontSize: 12, color: 'var(--muted)' }}>{formatEpoch(automation?.schedule?.last_run_at, lang)}</div>
                 </div>
                 <div className="card" style={{ marginBottom: 0 }}>
-                    <div className="label">{t.indexesHealth}</div>
+                    <div className="label kpi-label"><Icon name="check" size={16} />{t.indexesHealth}</div>
                     <div style={{ fontWeight: 700 }}>
                         {health ? `${health.enabled}/${health.total}` : (company.vendors || []).length} {lang === 'he' ? 'פעילים' : 'enabled'}
                     </div>
