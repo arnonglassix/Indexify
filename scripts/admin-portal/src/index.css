@@ -986,3 +986,108 @@ code {
     grid-template-columns: 1fr;
   }
 }
+
+/* =======================================================================
+   2028 EMBOSSED THEME (light neumorphism + electric border)
+   System-wide re-skin via tokens + shared surfaces. Appended last so it
+   wins the cascade. Inspired by embossed/neumorphic UI with an animated
+   electric conic-gradient border, brand-tinted (cyan -> indigo).
+   ======================================================================= */
+:root {
+  --bg: #e7ebf0;
+  --bg-gradient: #e7ebf0;                 /* flat ground for embossing */
+  --card: #e7ebf0;
+  --card-glass: #e7ebf0;
+  --card-border: transparent;
+  --card-hover: #e7ebf0;
+  --line: #d5dbe4;
+  --radius: 22px;
+  --radius-sm: 15px;
+
+  /* embossed dual shadows */
+  --neu-dark: rgba(163, 177, 198, 0.60);
+  --neu-light: rgba(255, 255, 255, 0.95);
+  --shadow-sm: 5px 5px 10px rgba(163,177,198,.5), -5px -5px 10px rgba(255,255,255,.9);
+  --shadow-md: 9px 9px 18px rgba(163,177,198,.55), -9px -9px 18px rgba(255,255,255,.95);
+  --shadow-lg: 16px 16px 32px rgba(163,177,198,.6), -16px -16px 32px rgba(255,255,255,.95);
+  --neu-inset: inset 4px 4px 9px rgba(163,177,198,.6), inset -4px -4px 9px rgba(255,255,255,.95);
+  --neu-inset-sm: inset 3px 3px 6px rgba(163,177,198,.55), inset -3px -3px 6px rgba(255,255,255,.95);
+}
+
+@property --hc-ang { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+@keyframes hcElectric { to { --hc-ang: 360deg; } }
+
+body { background: var(--bg); }
+
+/* raised surfaces */
+.card {
+  background: var(--card);
+  backdrop-filter: none;
+  border: none;
+  box-shadow: var(--shadow-md);
+}
+.card:hover { border: none; box-shadow: var(--shadow-lg); }
+
+.topbar {
+  background: var(--bg);
+  backdrop-filter: none;
+  border-bottom: none;
+  box-shadow: 0 8px 20px rgba(163,177,198,.35);
+}
+.topbar-sub { background: var(--bg); border: none; box-shadow: var(--neu-inset-sm); }
+
+.sidebar { background: var(--bg); border-inline-end: none; }
+
+/* nav: active = pressed (inset) */
+.menu-btn { border-radius: 14px; }
+.menu-btn:hover { background: var(--bg); box-shadow: var(--shadow-sm); }
+.menu-btn.active {
+  background: var(--bg);
+  color: var(--accent);
+  box-shadow: var(--neu-inset);
+}
+
+/* inputs: pressed wells; active field glows */
+.input, .select, textarea.input {
+  background: var(--bg);
+  border: none;
+  box-shadow: var(--neu-inset);
+}
+.input:focus, .select:focus, textarea.input:focus {
+  border: none;
+  box-shadow: var(--neu-inset), 0 0 0 2px rgba(99,102,241,.4);
+}
+
+/* primary buttons: raised + animated electric border */
+.btn {
+  border: none;
+  box-shadow: 6px 6px 14px rgba(99,102,241,.32), -5px -5px 12px rgba(255,255,255,.7);
+}
+.btn:not(.ghost):not(.danger) { position: relative; z-index: 0; isolation: isolate; }
+.btn:not(.ghost):not(.danger)::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: 1;
+  padding: 1.6px; pointer-events: none;
+  background: conic-gradient(from var(--hc-ang), transparent 0 52%, #22d3ee 66%, #3b82f6 80%, #6366f1 90%, transparent 97%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  animation: hcElectric 1.7s linear infinite;
+}
+.btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 8px 8px 18px rgba(99,102,241,.4), -6px -6px 14px rgba(255,255,255,.75); }
+.btn.ghost { background: var(--bg); border: none; box-shadow: var(--shadow-sm); }
+.btn.ghost:hover:not(:disabled) { background: var(--bg); box-shadow: var(--neu-inset-sm); }
+.btn.danger { box-shadow: 6px 6px 14px rgba(225,29,72,.3), -5px -5px 12px rgba(255,255,255,.7); }
+
+/* pills / chips / badges: soft raised */
+.chip, .cc-status, .topbar-keys-badge, .topbar-company {
+  border: none; background: var(--bg); box-shadow: var(--neu-inset-sm);
+}
+.subtab.active { box-shadow: var(--neu-inset); }
+
+/* modals & toasts */
+.modal { background: var(--bg); border: none; box-shadow: var(--shadow-lg); }
+.toast { background: var(--bg); border: none; box-shadow: var(--shadow-md); }
+.toast-error { box-shadow: var(--shadow-md), inset 0 0 0 1.5px var(--bad); }
+.toast-success { box-shadow: var(--shadow-md), inset 0 0 0 1.5px var(--good); }
+
+/* thumbnails inset well */
+.thumb-img, .thumb-placeholder { box-shadow: var(--neu-inset-sm); border: none; }
