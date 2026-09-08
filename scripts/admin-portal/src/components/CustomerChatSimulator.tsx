@@ -49,26 +49,26 @@ interface CustomerChatSimulatorProps {
 
 const PRESET_SCENARIOS = [
     {
-        titleHe: '🩺 רופא מומחה לפי תסמינים (כאב ביד)',
-        titleEn: '🩺 Doctor Specialist by Symptom (Hand Pain)',
+        titleHe: 'רופא מומחה לפי תסמינים (כאב ביד)',
+        titleEn: 'Doctor Specialist by Symptom (Hand Pain)',
         queryHe: 'שלום, כואב לי מאוד ביד ובשורש כף היד, לאיזה רופא מומחה אני צריך לקבוע תור?',
         queryEn: 'Hello, my hand and wrist hurt severely, which specialist doctor should I book an appointment with?',
     },
     {
-        titleHe: '🚗 חלקי רכב לפי תקלה (חריקות בבלמים)',
-        titleEn: '🚗 Auto Parts by Issue (Brake Squeak)',
+        titleHe: 'חלקי רכב לפי תקלה (חריקות בבלמים)',
+        titleEn: 'Auto Parts by Issue (Brake Squeak)',
         queryHe: 'יש לי חריקות מתכת חזקות כשאני לוחץ על הברקס ברכב, מה החלקים שאני צריך להחליף?',
         queryEn: 'I hear loud metallic squeaking when braking, what spare parts do I need to replace?',
     },
     {
-        titleHe: '🔒 מנעול מבודד לחשמלאים (MasterLock)',
-        titleEn: '🔒 Insulated Padlock for Electricians',
+        titleHe: 'מנעול מבודד לחשמלאים (MasterLock)',
+        titleEn: 'Insulated Padlock for Electricians',
         queryHe: 'אני חשמלאי ועובד על לוחות חשמל חיים, מחפש מנעול מבודד ובטיחותי',
         queryEn: 'I am an electrician working on live panels, looking for an insulated safety padlock',
     },
     {
-        titleHe: '🤖 שואב רובוטי לשערות חיות מחמד',
-        titleEn: '🤖 Robot Vacuum for Pet Hair',
+        titleHe: 'שואב רובוטי לשערות חיות מחמד',
+        titleEn: 'Robot Vacuum for Pet Hair',
         queryHe: 'אני מחפש שואב רובוטי שמתמודד מצוין עם שערות של כלבים ושטיחים',
         queryEn: 'Looking for a robotic vacuum cleaner that handles pet hair and carpets effectively',
     },
@@ -83,8 +83,8 @@ export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: Cus
             sender: 'bot',
             text:
                 lang === 'he'
-                    ? 'שלום! 👋 אני סוכן ה-AI המחובר לקטלוג של ' + (activeCompany?.name || 'HOLYCOW') + '. איזה מוצר, רופא או מק״ט אתה מחפש היום?'
-                    : 'Hello! 👋 I am the AI agent connected to ' + (activeCompany?.name || 'HOLYCOW') + ' catalog. What product, doctor, or part are you looking for today?',
+                    ? 'שלום! אני סוכן ה-AI המחובר לקטלוג של' + (activeCompany?.name || 'HOLYCOW') + '. איזה מוצר, רופא או מק״ט אתה מחפש היום?'
+                    : 'Hello! I am the AI agent connected to' + (activeCompany?.name || 'HOLYCOW') + 'catalog. What product, doctor, or part are you looking for today?',
             timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
     ]);
@@ -223,8 +223,8 @@ export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: Cus
                 sender: 'bot',
                 text:
                     lang === 'he'
-                        ? 'שיחה אופסה! 👋 איזה מוצר, רופא או מק״ט תרצה לחפש?'
-                        : 'Chat cleared! 👋 What product, doctor or part would you like to search?',
+                        ? 'שיחה אופסה! איזה מוצר, רופא או מק״ט תרצה לחפש?'
+                        : 'Chat cleared! What product, doctor or part would you like to search?',
                 timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
             },
         ]);
@@ -325,7 +325,7 @@ export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: Cus
                                     fontSize: '20px',
                                 }}
                             >
-                                🤖
+                                
                             </div>
                             <div>
                                 <div style={{ fontSize: '14px', fontWeight: 800, color: 'var(--ink)' }}>
@@ -421,7 +421,7 @@ export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: Cus
                         ))}
                         {loading && (
                             <div style={{ alignSelf: 'flex-start', padding: '8px 14px', background: '#ffffff', border: '1px solid var(--card-border)', borderRadius: '14px', fontSize: '12px', color: 'var(--muted)' }}>
-                                ⏳ {lang === 'he' ? 'סוכן ה-AI מחפש ומנתח ב-PGVector...' : 'AI agent retrieving from PGVector...'}
+                                 {lang === 'he' ? 'סוכן ה-AI מחפש ומנתח ב-PGVector...' : 'AI agent retrieving from PGVector...'}
                             </div>
                         )}
                         <div ref={messagesEndRef} />
@@ -463,7 +463,7 @@ export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: Cus
                 >
                     <div style={{ padding: '14px 18px', background: '#f8fafc', borderBottom: '1px solid var(--card-border)' }}>
                         <div style={{ fontSize: '14px', fontWeight: 800, color: 'var(--ink)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <span>🔎</span> {t.simulatorInspectorTitle}
+                            <span></span> {t.simulatorInspectorTitle}
                         </div>
                         <div style={{ fontSize: '12px', color: 'var(--muted)', marginTop: '2px' }}>
                             {lang === 'he' ? 'מעקב חי בזמן אמת אחר קריאות ה-JSON-RPC ושאילתות ה-DB' : 'Live real-time monitoring of JSON-RPC & DB queries'}
@@ -473,7 +473,7 @@ export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: Cus
                     <div style={{ flex: 1, padding: '14px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '10px', background: '#fafbfc' }}>
                         {mcpLogs.length === 0 ? (
                             <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--muted)', fontSize: '13px' }}>
-                                <span>💬</span> {lang === 'he' ? 'שלח הודעה בצ\'אט כדי לצפות בקריאות ה-MCP והווקטורים בזמן אמת.' : 'Send a message in chat to view real-time MCP & vector queries.'}
+                                <span></span> {lang === 'he' ? 'שלח הודעה בצ\'אט כדי לצפות בקריאות ה-MCP והווקטורים בזמן אמת.':'Send a message in chat to view real-time MCP & vector queries.'}
                             </div>
                         ) : (
                             mcpLogs.map((log, lIdx) => (

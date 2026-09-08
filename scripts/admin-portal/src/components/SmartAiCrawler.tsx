@@ -100,7 +100,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
             setApiKey('');
             await loadConfig();
         } catch (err: unknown) {
-            alert('שגיאה בשמירת הגדרות: ' + errorMessage(err));
+            alert('שגיאה בשמירת הגדרות:' + errorMessage(err));
         } finally {
             setSavingConfig(false);
         }
@@ -265,7 +265,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                 onVendorUpdated();
             }
         } catch (err: unknown) {
-            alert('שגיאה בשמירת מתכון הסחיבה: ' + errorMessage(err));
+            alert('שגיאה בשמירת מתכון הסחיבה:' + errorMessage(err));
         } finally {
             setApplyingRecipe(false);
         }
@@ -286,7 +286,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                 }}
             >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '10px' }}>
-                    <span style={{ fontSize: '32px' }}>🤖</span>
+                    <span style={{ fontSize: '32px' }}></span>
                     <h1 style={{ margin: 0, fontSize: '26px', fontWeight: 800, letterSpacing: '-0.5px' }}>
                         HOLYCOW AI Smart Crawler & Auto-Healing
                     </h1>
@@ -345,7 +345,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                     }}
                 >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '20px' }}>
-                        <span style={{ fontSize: '20px' }}>🔬</span>
+                        <span style={{ fontSize: '20px' }}></span>
                         <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: '#0f172a' }}>
                             מעבדת דיאגנוסטיקה חיה (AI Sandbox)
                         </h2>
@@ -415,7 +415,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                             boxShadow: '0 4px 12px rgba(124, 58, 237, 0.25)',
                         }}
                     >
-                        {diagnosing ? '✨ Gemini מנתח את הדף...' : '✨ נתח אתר והפק כללי סחיבה'}
+                        {diagnosing ? 'Gemini מנתח את הדף...' : 'נתח אתר והפק כללי סחיבה'}
                     </button>
 
                     {diagnosisError && (
@@ -449,7 +449,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
             >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <span style={{ fontSize: '24px' }}>🕷️</span>
+                        <span style={{ fontSize: '24px' }}></span>
                         <div>
                             <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: '#0f172a' }}>
                                 חקירה, כיול והתאמה מקדימה לפני סחיבה (AI Pre-Crawl Probe & Auth)
@@ -523,12 +523,12 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                                 background: '#fff',
                             }}
                         >
-                            <option value="auto">✨ זיהוי אוטומטי ע״י AI</option>
-                            <option value="medical_doctors">🩺 אינדקס רופאים ורפואה (Doctors & Clinics)</option>
-                            <option value="auto_parts">🚗 חלקי רכב ומוסכים (Automotive Spare Parts)</option>
-                            <option value="safety_industrial">🦺 ציוד בטיחות ותעשייה (Safety & Industrial)</option>
-                            <option value="ecommerce">🛒 חנות מסחר ומוצרים (Ecommerce Store)</option>
-                            <option value="general">📦 כללי / B2B</option>
+                            <option value="auto"> זיהוי אוטומטי ע״י AI</option>
+                            <option value="medical_doctors"> אינדקס רופאים ורפואה (Doctors & Clinics)</option>
+                            <option value="auto_parts"> חלקי רכב ומוסכים (Automotive Spare Parts)</option>
+                            <option value="safety_industrial"> ציוד בטיחות ותעשייה (Safety & Industrial)</option>
+                            <option value="ecommerce"> חנות מסחר ומוצרים (Ecommerce Store)</option>
+                            <option value="general"> כללי / B2B</option>
                         </select>
                     </div>
                 </div>
@@ -544,7 +544,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                             style={{ width: '18px', height: '18px', cursor: 'pointer' }}
                         />
                         <label htmlFor="auth_toggle_cb" style={{ fontSize: '14px', fontWeight: 700, color: '#1e293b', cursor: 'pointer' }}>
-                            🔐 אתר מוגן בסיסמה (נדרשת כניסת שם משתמש וסיסמה)
+                             אתר מוגן בסיסמה (נדרשת כניסת שם משתמש וסיסמה)
                         </label>
                     </div>
 
@@ -602,7 +602,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                                         cursor: 'pointer',
                                     }}
                                 >
-                                    {testingLogin ? 'בודק כניסה...' : '🔑 בדוק כניסה'}
+                                    {testingLogin ? 'בודק כניסה...' : 'בדוק כניסה'}
                                 </button>
                             </div>
                         </div>
@@ -620,7 +620,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                                 border: `1px solid ${loginTestResult.ok ? '#bbf7d0' : '#fecaca'}`,
                             }}
                         >
-                            {loginTestResult.ok ? '✓ ' : '✗ '} {loginTestResult.message}
+                            {loginTestResult.ok ? '✓' : '✗'} {loginTestResult.message}
                         </div>
                     )}
                 </div>
@@ -644,7 +644,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                             boxShadow: '0 4px 12px rgba(37, 99, 235, 0.25)',
                         }}
                     >
-                        {probing ? '🧠 Gemini חוקר ומכייל את האתר...' : '🚀 הפעל חקירת AI והפק מתכון סחיבה מותאם'}
+                        {probing ? 'Gemini חוקר ומכייל את האתר...' : 'הפעל חקירת AI והפק מתכון סחיבה מותאם'}
                     </button>
                 </div>
 
@@ -659,7 +659,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                     <div style={{ marginTop: '24px', background: '#f8fafc', borderRadius: '14px', padding: '20px', border: '1px solid #e2e8f0' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                <span style={{ fontSize: '20px' }}>📋</span>
+                                <span style={{ fontSize: '20px' }}></span>
                                 <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800, color: '#0f172a' }}>
                                     מתכון סחיבה שכויל ע״י AI עבור "{probeRecipe.vendor_name}"
                                 </h3>
@@ -676,7 +676,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
                             <div style={{ background: '#fff', padding: '14px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
                                 <div style={{ fontSize: '13px', fontWeight: 700, color: '#4338ca', marginBottom: '8px' }}>
-                                    🎯 סלקטורים שנבחרו לחילוץ:
+                                     סלקטורים שנבחרו לחילוץ:
                                 </div>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12px' }}>
                                     {Object.entries(probeRecipe.extraction_selectors || {}).map(([k, v]) => (
@@ -690,7 +690,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
 
                             <div style={{ background: '#fff', padding: '14px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
                                 <div style={{ fontSize: '13px', fontWeight: 700, color: '#059669', marginBottom: '8px' }}>
-                                    🔗 תבניות קישורים ודפדוף:
+                                     תבניות קישורים ודפדוף:
                                 </div>
                                 <div style={{ fontSize: '12px', color: '#334155' }}>
                                     <div style={{ marginBottom: '4px' }}>
@@ -711,7 +711,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                         {probeRecipe.sample_extracted_record && (
                             <div style={{ background: '#fff', padding: '14px', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '16px' }}>
                                 <div style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', marginBottom: '8px' }}>
-                                    📦 פריט לדוגמה שחולץ מדף פריט:
+                                     פריט לדוגמה שחולץ מדף פריט:
                                 </div>
                                 <pre style={{ background: '#f8fafc', padding: '10px', borderRadius: '6px', fontSize: '12px', overflowX: 'auto', margin: 0 }}>
                                     {JSON.stringify(probeRecipe.sample_extracted_record, null, 2)}
@@ -742,7 +742,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                                     opacity: applyingRecipe ? 0.7 : 1,
                                 }}
                             >
-                                {applyingRecipe ? 'שומר...' : '💾 החל ושמור מתכון זה לקטלוג'}
+                                {applyingRecipe ? 'שומר...' : 'החל ושמור מתכון זה לקטלוג'}
                             </button>
                         </div>
                     </div>
@@ -763,7 +763,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                 >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                            <span style={{ fontSize: '24px' }}>✨</span>
+                            <span style={{ fontSize: '24px' }}></span>
                             <h3 style={{ margin: 0, fontSize: '20px', fontWeight: 800, color: '#0f172a' }}>
                                 תוצאות ניתוח ע״י Gemini עבור "{diagnosisResult.vendor}"
                             </h3>
@@ -778,7 +778,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                                 fontWeight: 700,
                             }}
                         >
-                            {diagnosisResult.diagnosis.use_playwright ? '⚡ נדרש Playwright (Dynamic SPA)' : '🚀 סחיבת HTML מהירה (Requests)'}
+                            {diagnosisResult.diagnosis.use_playwright ? 'נדרש Playwright (Dynamic SPA)' : 'סחיבת HTML מהירה (Requests)'}
                         </span>
                     </div>
 
@@ -804,7 +804,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                         {/* CSS Selectors Generated */}
                         <div style={{ background: '#fdf4ff', borderRadius: '10px', padding: '16px', border: '1px solid #f5d0fe' }}>
                             <div style={{ fontSize: '14px', fontWeight: 700, color: '#86198f', marginBottom: '12px' }}>
-                                🎯 CSS Selectors שנוצרו ע״י ה-AI:
+                                 CSS Selectors שנוצרו ע״י ה-AI:
                             </div>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '13px' }}>
                                 {Object.entries(diagnosisResult.diagnosis.custom_selectors || {}).map(([key, val]) => (
@@ -821,7 +821,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                         {/* Extracted Sample Data */}
                         <div style={{ background: '#f0fdf4', borderRadius: '10px', padding: '16px', border: '1px solid #bbf7d0' }}>
                             <div style={{ fontSize: '14px', fontWeight: 700, color: '#166534', marginBottom: '12px' }}>
-                                📦 דגימת שדות שחולצו בלייב:
+                                 דגימת שדות שחולצו בלייב:
                             </div>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '13px' }}>
                                 {Object.entries(diagnosisResult.diagnosis.sample_extracted_data || {}).map(([key, val]) => (
@@ -871,7 +871,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                                 boxShadow: '0 4px 12px rgba(5, 150, 105, 0.25)',
                             }}
                         >
-                            {savingRules ? 'שומר חוקים...' : '💾 החל ושמור חוקי סחיבה אלו ליצרן (לפעמים הבאות)'}
+                            {savingRules ? 'שומר חוקים...' : 'החל ושמור חוקי סחיבה אלו ליצרן (לפעמים הבאות)'}
                         </button>
                     </div>
                 </div>

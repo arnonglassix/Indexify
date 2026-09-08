@@ -40,7 +40,7 @@ export class ErrorBoundary extends Component<Props, State> {
                         direction: 'rtl',
                     }}
                 >
-                    <div style={{ fontSize: '40px', marginBottom: '14px' }}>🛡️</div>
+                    <div style={{ fontSize: '40px', marginBottom: '14px' }}></div>
                     <h2 style={{ color: '#991b1b', margin: '0 0 10px 0', fontSize: '20px', fontWeight: 800 }}>
                         התרחשה שגיאה בעת טעינת המסך
                     </h2>

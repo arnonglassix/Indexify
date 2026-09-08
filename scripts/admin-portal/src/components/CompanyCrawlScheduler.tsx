@@ -128,7 +128,7 @@ export const CompanyCrawlScheduler: React.FC<CompanyCrawlSchedulerProps> = ({
             {/* Header with Title & Active Status */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px', flexWrap: 'wrap', gap: '10px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <span style={{ fontSize: '26px' }}>⏰</span>
+                    <span style={{ fontSize: '26px' }}></span>
                     <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                             <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: 'var(--ink)' }}>
@@ -170,7 +170,7 @@ export const CompanyCrawlScheduler: React.FC<CompanyCrawlSchedulerProps> = ({
                         color: 'var(--accent-indigo)',
                     }}
                 >
-                    {triggering ? '⏳ מפעיל סחיבה...' : (lang === 'he' ? '🚀 הפעל סחיבה מיידית עכשיו' : '🚀 Trigger Crawl Now')}
+                    {triggering ? 'מפעיל סחיבה...' : (lang === 'he' ? 'הפעל סחיבה מיידית עכשיו' : 'Trigger Crawl Now')}
                 </button>
             </div>
 
@@ -235,9 +235,9 @@ export const CompanyCrawlScheduler: React.FC<CompanyCrawlSchedulerProps> = ({
                         onChange={(e) => setTriggerType(e.target.value as CompanyCrawlSchedule['trigger_type'])}
                         style={{ fontWeight: 700, width: '100%', borderRadius: '10px' }}
                     >
-                        <option value="daily">{lang === 'he' ? '📅 יומי בשעה קבועה (Daily)' : '📅 Daily at fixed time'}</option>
-                        <option value="interval">{lang === 'he' ? '⏱️ מרווח שעות קבוע (Interval)' : '⏱️ Fixed interval hours'}</option>
-                        <option value="weekly">{lang === 'he' ? '📆 שבועי (ימי עבודה)' : '📆 Weekly (Workdays)'}</option>
+                        <option value="daily">{lang === 'he' ? 'יומי בשעה קבועה (Daily)' : 'Daily at fixed time'}</option>
+                        <option value="interval">{lang === 'he' ? 'מרווח שעות קבוע (Interval)' : 'Fixed interval hours'}</option>
+                        <option value="weekly">{lang === 'he' ? 'שבועי (ימי עבודה)' : 'Weekly (Workdays)'}</option>
                     </select>
                 </div>
 
@@ -322,7 +322,7 @@ export const CompanyCrawlScheduler: React.FC<CompanyCrawlSchedulerProps> = ({
             >
                 <div>
                     <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 700, display: 'block' }}>
-                        {lang === 'he' ? '🕒 מועד ריצה הבאה (Next Run):' : '🕒 Next Run:'}
+                        {lang === 'he' ? 'מועד ריצה הבאה (Next Run):' : 'Next Run:'}
                     </span>
                     <strong style={{ fontSize: '13px', color: '#4338ca' }}>
                         {enabled ? formatEpoch(schedule?.next_run_at) : (lang === 'he' ? 'תזמון כבוי' : 'Disabled')}
@@ -331,7 +331,7 @@ export const CompanyCrawlScheduler: React.FC<CompanyCrawlSchedulerProps> = ({
 
                 <div>
                     <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 700, display: 'block' }}>
-                        {lang === 'he' ? '🏁 ריצה אחרונה (Last Run):' : '🏁 Last Run:'}
+                        {lang === 'he' ? 'ריצה אחרונה (Last Run):' : 'Last Run:'}
                     </span>
                     <span style={{ fontSize: '13px', color: '#1e293b', fontWeight: 700 }}>
                         {schedule?.last_run_at ? formatEpoch(schedule.last_run_at) : (lang === 'he' ? 'טרם רץ' : 'Never')}
@@ -340,7 +340,7 @@ export const CompanyCrawlScheduler: React.FC<CompanyCrawlSchedulerProps> = ({
 
                 <div>
                     <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 700, display: 'block' }}>
-                        {lang === 'he' ? '📊 סטטוס ביצוע אחרון:' : '📊 Last Execution Status:'}
+                        {lang === 'he' ? 'סטטוס ביצוע אחרון:' : 'Last Execution Status:'}
                     </span>
                     <span
                         style={{
@@ -363,7 +363,7 @@ export const CompanyCrawlScheduler: React.FC<CompanyCrawlSchedulerProps> = ({
                     disabled={saving || loading}
                     style={{ padding: '8px 24px', fontSize: '13px', fontWeight: 800 }}
                 >
-                    {saving ? 'שומר...' : (lang === 'he' ? '💾 שמור תזמון סחיבה' : '💾 Save Crawl Schedule')}
+                    {saving ? 'שומר...' : (lang === 'he' ? 'שמור תזמון סחיבה' : 'Save Crawl Schedule')}
                 </button>
             </div>
         </div>

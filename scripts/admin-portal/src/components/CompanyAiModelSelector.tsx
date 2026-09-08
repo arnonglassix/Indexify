@@ -16,7 +16,7 @@ interface CompanyAiModelSelectorProps {
 
 const PROVIDER_METAS: Record<AiProvider, { icon: string; name: string; keyPrefix: string; placeholder: string; color: string; bg: string }> = {
     gemini: {
-        icon: '🧠',
+        icon: '',
         name: 'Google Gemini',
         keyPrefix: 'AIzaSy',
         placeholder: 'AIzaSy... (או השאר ריק למפתח מערכת)',
@@ -24,7 +24,7 @@ const PROVIDER_METAS: Record<AiProvider, { icon: string; name: string; keyPrefix
         bg: 'var(--accent-pastel)',
     },
     claude: {
-        icon: '🎭',
+        icon: '',
         name: 'Anthropic Claude',
         keyPrefix: 'sk-ant',
         placeholder: 'sk-ant-... (או השאר ריק למפתח מערכת)',
@@ -32,7 +32,7 @@ const PROVIDER_METAS: Record<AiProvider, { icon: string; name: string; keyPrefix
         bg: 'var(--accent-peach-pastel)',
     },
     openai: {
-        icon: '🌐',
+        icon: '',
         name: 'OpenAI GPT',
         keyPrefix: 'sk-',
         placeholder: 'sk-... (או השאר ריק למפתח מערכת)',
@@ -165,7 +165,7 @@ export const CompanyAiModelSelector: React.FC<CompanyAiModelSelectorProps> = ({
             {/* 1. Header with Title & Active Status */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px', flexWrap: 'wrap', gap: '10px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <span style={{ fontSize: '24px' }}>🤖</span>
+                    <span style={{ fontSize: '24px' }}></span>
                     <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                             <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: 'var(--ink)' }}>
@@ -183,7 +183,7 @@ export const CompanyAiModelSelector: React.FC<CompanyAiModelSelectorProps> = ({
                                         fontWeight: 800,
                                     }}
                                 >
-                                    ⚡ {lang === 'he' ? 'הכי חדש 3.8 FLASH' : 'Latest 3.8 FLASH'}
+                                     {lang === 'he' ? 'הכי חדש 3.8 FLASH' : 'Latest 3.8 FLASH'}
                                 </span>
                             )}
                         </div>
@@ -270,7 +270,7 @@ export const CompanyAiModelSelector: React.FC<CompanyAiModelSelectorProps> = ({
                     >
                         {availableForProvider.map((m) => (
                             <option key={m.model_id} value={m.model_id}>
-                                {m.name} ({m.badge}) {m.recommended ? '⭐ (מומלץ)' : ''}
+                                {m.name} ({m.badge}) {m.recommended ? '(מומלץ)' : ''}
                             </option>
                         ))}
                     </select>
@@ -300,8 +300,8 @@ export const CompanyAiModelSelector: React.FC<CompanyAiModelSelectorProps> = ({
                         </label>
                         <span style={{ fontSize: '11px', color: 'var(--muted)' }}>
                             {customApiKey
-                                ? (lang === 'he' ? '🔑 מפתח פרטי של החברה' : '🔑 Custom Company Key')
-                                : (lang === 'he' ? '🌐 ברירת מחדל של השרת (System Fallback)' : '🌐 Server Environment Default')}
+                                ? (lang === 'he' ? 'מפתח פרטי של החברה' : 'Custom Company Key')
+                                : (lang === 'he' ? 'ברירת מחדל של השרת (System Fallback)' : 'Server Environment Default')}
                         </span>
                     </div>
                     <div style={{ position: 'relative' }}>
@@ -384,7 +384,7 @@ export const CompanyAiModelSelector: React.FC<CompanyAiModelSelectorProps> = ({
                             disabled={testing}
                             style={{ padding: '8px 16px', fontSize: '13px', fontWeight: 800 }}
                         >
-                            {testing ? '⏳ ...' : (lang === 'he' ? '⚡ בדוק חיבור מודל' : '⚡ Test Connection')}
+                            {testing ? '...' : (lang === 'he' ? 'בדוק חיבור מודל' : 'Test Connection')}
                         </button>
 
                         {testResult && (
@@ -410,7 +410,7 @@ export const CompanyAiModelSelector: React.FC<CompanyAiModelSelectorProps> = ({
                         disabled={saving || loading}
                         style={{ padding: '8px 22px', fontSize: '13px', fontWeight: 800 }}
                     >
-                        {saving ? '...' : (lang === 'he' ? '💾 שמור מודל לחברה' : '💾 Save Model Settings')}
+                        {saving ? '...' : (lang === 'he' ? 'שמור מודל לחברה' : 'Save Model Settings')}
                     </button>
                 </div>
             </div>

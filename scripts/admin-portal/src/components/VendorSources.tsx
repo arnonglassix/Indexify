@@ -80,7 +80,7 @@ export function VendorSources({ keys, onToast, companyId }: VendorSourcesProps) 
         return vendors
             .map((item, index) => ({ item, index }))
             .filter(({ item }) => {
-                const text = `${item.name} ${(item.start_urls || []).join(' ')} ${(item.allowed_hosts || []).join(' ')}`.toLowerCase();
+                const text = `${item.name} ${(item.start_urls || []).join('')} ${(item.allowed_hosts || []).join('')}`.toLowerCase();
                 return text.includes(q);
             });
     }, [vendors, filter]);
@@ -183,7 +183,7 @@ export function VendorSources({ keys, onToast, companyId }: VendorSourcesProps) 
 
     return (
         <div style={{ direction: dir }}>
-            <div className="section-title">🧭 {lang === 'he' ? 'מקורות ספקים וזחלנים' : 'Vendor Sources'}</div>
+            <div className="section-title"> {lang === 'he' ? 'מקורות ספקים וזחלנים' : 'Vendor Sources'}</div>
 
             <div className="card">
                 <div className="inline" style={{ justifyContent: 'space-between', width: '100%', flexWrap: 'wrap', gap: '10px' }}>

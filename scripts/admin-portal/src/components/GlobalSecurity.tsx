@@ -20,7 +20,7 @@ export function GlobalSecurity({ keys, onToast }: GlobalSecurityProps) {
         try {
             const data = await api.loadGlobalSecurity(keys);
             setEnabled(data.ip_allowlist_enabled);
-            setIpList((data.ip_allowlist || []).join(', '));
+            setIpList((data.ip_allowlist || []).join(','));
             onToast(
                 lang === 'he'
                     ? `אבטחה גלובלית נטענה. כתובת IP של הלקוח: ${data.client_ip || 'לא ידוע'}`
@@ -46,7 +46,7 @@ export function GlobalSecurity({ keys, onToast }: GlobalSecurityProps) {
                 ip_allowlist: ipList.trim() || null,
             });
             setEnabled(data.ip_allowlist_enabled);
-            setIpList((data.ip_allowlist || []).join(', '));
+            setIpList((data.ip_allowlist || []).join(','));
             onToast(lang === 'he' ? 'הגדרות אבטחה גלובליות נשמרו' : 'Global security settings saved', 'success');
         } catch (err: unknown) {
             onToast(`Save failed: ${errorMessage(err)}`, 'error');
@@ -58,7 +58,7 @@ export function GlobalSecurity({ keys, onToast }: GlobalSecurityProps) {
     return (
         <div style={{ direction: dir }}>
             <div className="section-title">
-                🛡️ {lang === 'he' ? 'ניהול אבטחה גלובלי' : 'Global Security Governance'}
+                 {lang === 'he' ? 'ניהול אבטחה גלובלי' : 'Global Security Governance'}
             </div>
             <div className="card" style={{ marginBottom: 16 }}>
                 <div className="inline" style={{ marginBottom: 10 }}>

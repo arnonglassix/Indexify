@@ -17,7 +17,7 @@ interface CompanyFormProps {
 const DOMAIN_OPTIONS = [
     {
         id: 'medical_doctors',
-        icon: '🩺',
+        icon: '',
         nameHe: 'אינדקס רופאים ומרפאות',
         nameEn: 'Medical Doctors & Clinics',
         descHe: 'אבחון תסמינים (למשל: "כואב לי ביד" -> כירורג כף יד) והתאמת רופא מומחה.',
@@ -26,7 +26,7 @@ const DOMAIN_OPTIONS = [
     },
     {
         id: 'auto_parts',
-        icon: '🚗',
+        icon: '',
         nameHe: 'חלקי רכב ומוסכים',
         nameEn: 'Automotive Spare Parts',
         descHe: 'אבחון תקלות רכב (למשל: "חריקות בבלימה" -> רפידות וצלחות בלם) והתאמת מק"ט.',
@@ -35,7 +35,7 @@ const DOMAIN_OPTIONS = [
     },
     {
         id: 'safety_industrial',
-        icon: '🦺',
+        icon: '',
         nameHe: 'בטיחות ותעשייה',
         nameEn: 'Safety Equipment & PPE',
         descHe: 'התאמת ציוד מגן לסיכוני עבודה (למשל: "עבודה בגובה" -> רתמות, קסדות ובולמי נפילה).',
@@ -44,7 +44,7 @@ const DOMAIN_OPTIONS = [
     },
     {
         id: 'ecommerce',
-        icon: '🛒',
+        icon: '',
         nameHe: 'חנות מסחר ומוצרים',
         nameEn: 'Retail & Consumer Goods',
         descHe: 'חיפוש סמנטי של שואבים, מחשבים, אלקטרוניקה ומוצרי צריכה.',
@@ -53,7 +53,7 @@ const DOMAIN_OPTIONS = [
     },
     {
         id: 'general',
-        icon: '📦',
+        icon: '',
         nameHe: 'אינדקס כללי / B2B',
         nameEn: 'Universal Multi-Domain',
         descHe: 'אינדקס כללי לכל סוגי המוצרים והישויות.',
@@ -158,7 +158,7 @@ export function CompanyForm({
         setName(c.name);
         setDomainType(c.domain_type || 'general');
         setDescription(c.description || '');
-        setVendors((c.vendors || []).join(', '));
+        setVendors((c.vendors || []).join(','));
         setAdminKeys('');
         setActive(c.active);
         setActiveApiKey('');
@@ -299,7 +299,7 @@ export function CompanyForm({
             setIngestSuccess(lang === 'he' ? `✓ הוזנו בהצלחה ${res.ingested_count} פריטים!` : `✓ Successfully ingested ${res.ingested_count} items!`);
             setJsonInput('');
         } catch (err: unknown) {
-            alert('Error: ' + errorMessage(err));
+            alert('Error:' + errorMessage(err));
         } finally {
             setIngesting(false);
         }
@@ -333,7 +333,7 @@ export function CompanyForm({
             >
                 <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <span style={{ fontSize: '28px' }}>🏢</span>
+                        <span style={{ fontSize: '28px' }}></span>
                         <h1 style={{ margin: 0, fontSize: '22px', fontWeight: 800, color: '#1e1b4b' }}>
                             {t.studioTitle}
                         </h1>
@@ -384,10 +384,10 @@ export function CompanyForm({
                 }}
             >
                 {[
-                    { id: 'wizard', icon: '🪄', label: t.studioTabWizard },
-                    { id: 'endpoints', icon: '🌐', label: t.studioTabEndpoints },
-                    { id: 'features', icon: '🎛️', label: lang === 'he' ? 'אפשרויות מופעלות' : 'Capabilities & Features' },
-                    { id: 'list', icon: '📋', label: `${t.studioTabList} (${companies.length})` },
+                    { id: 'wizard', icon: '', label: t.studioTabWizard },
+                    { id: 'endpoints', icon: '', label: t.studioTabEndpoints },
+                    { id: 'features', icon: '', label: lang === 'he' ? 'אפשרויות מופעלות' : 'Capabilities & Features' },
+                    { id: 'list', icon: '', label: `${t.studioTabList} (${companies.length})` },
                 ].map((tab) => (
 
                     <button
@@ -532,7 +532,7 @@ export function CompanyForm({
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                         <div>
                             <h2 style={{ fontSize: '17px', fontWeight: 800, color: 'var(--ink)', margin: '0 0 4px 0' }}>
-                                🌐 {t.endpointsTitle}: {name || companyId || ''}
+                                 {t.endpointsTitle}: {name || companyId || ''}
                             </h2>
                             <p style={{ margin: 0, fontSize: '13px', color: 'var(--muted)' }}>
                                 {t.endpointsSub}
@@ -547,7 +547,7 @@ export function CompanyForm({
 
                     {!companyId ? (
                         <div style={{ textAlign: 'center', padding: '30px', color: 'var(--muted)' }}>
-                            <span>⚠️</span> {lang === 'he' ? 'אנא שמור או בחר חברה תחילה כדי לצפות בכתובות שלה.' : 'Please select or save a company first to view endpoints.'}
+                            <span></span> {lang === 'he' ? 'אנא שמור או בחר חברה תחילה כדי לצפות בכתובות שלה.' : 'Please select or save a company first to view endpoints.'}
                         </div>
                     ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -563,7 +563,7 @@ export function CompanyForm({
                             >
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                        <span style={{ fontSize: '20px' }}>🤖</span>
+                                        <span style={{ fontSize: '20px' }}></span>
                                         <span style={{ fontWeight: 800, color: 'var(--ink)', fontSize: '14px' }}>
                                             {t.endpointsMcpTitle}
                                         </span>
@@ -609,7 +609,7 @@ export function CompanyForm({
                             >
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                        <span style={{ fontSize: '20px' }}>🔍</span>
+                                        <span style={{ fontSize: '20px' }}></span>
                                         <span style={{ fontWeight: 800, color: 'var(--ink)', fontSize: '14px' }}>
                                             {t.endpointsSearchTitle}
                                         </span>
@@ -655,7 +655,7 @@ export function CompanyForm({
                             >
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                        <span style={{ fontSize: '20px' }}>📥</span>
+                                        <span style={{ fontSize: '20px' }}></span>
                                         <span style={{ fontWeight: 800, color: 'var(--ink)', fontSize: '14px' }}>
                                             {t.endpointsIngestTitle}
                                         </span>
@@ -701,7 +701,7 @@ export function CompanyForm({
                             >
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                        <span style={{ fontSize: '20px' }}>🔑</span>
+                                        <span style={{ fontSize: '20px' }}></span>
                                         <span style={{ fontWeight: 800, color: 'var(--ink)', fontSize: '14px' }}>
                                             {t.endpointsApiKeyTitle}
                                         </span>
@@ -713,7 +713,7 @@ export function CompanyForm({
                                             disabled={generatingKey}
                                             style={{ background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)' }}
                                         >
-                                            {generatingKey ? '...' : (lang === 'he' ? '🔑 הנפק מפתח נוסף' : '🔑 Generate Key')}
+                                            {generatingKey ? '...' : (lang === 'he' ? 'הנפק מפתח נוסף' : 'Generate Key')}
                                         </button>
                                         <button
                                             className="btn btn-xs ghost"
@@ -755,7 +755,7 @@ export function CompanyForm({
                 <div className="card" style={{ marginBottom: '20px' }}>
                     <div style={{ marginBottom: '18px' }}>
                         <h2 style={{ fontSize: '17px', fontWeight: 800, color: 'var(--ink)', margin: '0 0 4px 0' }}>
-                            📥 {t.addIndexTitle} ({name || companyId})
+                             {t.addIndexTitle} ({name || companyId})
                         </h2>
                         <p style={{ margin: 0, fontSize: '13px', color: 'var(--muted)' }}>
                             {t.addIndexSub}
@@ -778,7 +778,7 @@ export function CompanyForm({
                         >
                             <div>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                                    <span style={{ fontSize: '24px' }}>🕷️</span>
+                                    <span style={{ fontSize: '24px' }}></span>
                                     <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 800, color: 'var(--ink)' }}>
                                         {t.optionAiCrawlerTitle}
                                     </h3>
@@ -819,7 +819,7 @@ export function CompanyForm({
                             }}
                         >
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                                <span style={{ fontSize: '24px' }}>📁</span>
+                                <span style={{ fontSize: '24px' }}></span>
                                 <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 800, color: 'var(--ink)' }}>
                                     {t.optionDirectUploadTitle}
                                 </h3>
@@ -867,7 +867,7 @@ export function CompanyForm({
 
                     {companies.length === 0 ? (
                         <div style={{ textAlign: 'center', padding: '40px', color: 'var(--muted)' }}>
-                            <span>📭</span> {lang === 'he' ? 'לא נמצאו חברות במערכת.' : 'No companies found.'}
+                            <span></span> {lang === 'he' ? 'לא נמצאו חברות במערכת.' : 'No companies found.'}
                         </div>
                     ) : (
                         <div style={{ overflowX: 'auto' }}>
@@ -952,7 +952,7 @@ export function CompanyForm({
                 <div className="card" style={{ background: '#ffffff', borderRadius: '16px', border: '1.5px solid var(--accent-pastel)', padding: '24px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                            <span style={{ fontSize: '28px' }}>🎛️</span>
+                            <span style={{ fontSize: '28px' }}></span>
                             <div>
                                 <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: 'var(--ink)' }}>
                                     {lang === 'he' ? 'אפשרויות ויכולות מופעלות לכל חברה' : 'Company Capabilities & Feature Toggles'}
@@ -990,7 +990,7 @@ export function CompanyForm({
                         {[
                             {
                                 key: 'crawling_enabled',
-                                icon: '🕷️',
+                                icon: '',
                                 titleHe: 'סחיבה אוטונומית (Autonomous Crawling)',
                                 titleEn: 'Autonomous Web Crawling',
                                 descHe: 'הפעלת מנוע הזחלנים האוטונומי לסריקת אתרי ספקים ואיסוף קטלוגים.',
@@ -998,7 +998,7 @@ export function CompanyForm({
                             },
                             {
                                 key: 'smart_ai_enabled',
-                                icon: '🧠',
+                                icon: '',
                                 titleHe: 'מנוע AI וכיול אתרים (Smart AI Engine)',
                                 titleEn: 'Smart AI & Reasoning',
                                 descHe: 'שימוש במודלי שפה (Gemini 3.8 Flash / Claude / GPT) לפענוח DOM והבנת שאילתות.',
@@ -1006,7 +1006,7 @@ export function CompanyForm({
                             },
                             {
                                 key: 'vector_search_enabled',
-                                icon: '🔍',
+                                icon: '',
                                 titleHe: 'חיפוש סמנטי ב-PGVector (Vector Search)',
                                 titleEn: 'PGVector Semantic Search',
                                 descHe: 'ביצוע חיפושים היברידיים וסמנטיים מבוססי Embeddings במחיצה הייעודית.',
@@ -1014,7 +1014,7 @@ export function CompanyForm({
                             },
                             {
                                 key: 'glassix_mcp_enabled',
-                                icon: '🤖',
+                                icon: '',
                                 titleHe: 'מחבר Glassix MCP Bot (MCP Connector)',
                                 titleEn: 'Glassix MCP Connector',
                                 descHe: 'Glassix מתחבר ל-MCP שלנו ושואל את הקטלוג של החברה. אנחנו לא מתחברים החוצה ל-Glassix לצ׳אט.',
@@ -1022,7 +1022,7 @@ export function CompanyForm({
                             },
                             {
                                 key: 'auth_crawling_enabled',
-                                icon: '🔒',
+                                icon: '',
                                 titleHe: 'סחיבת אתרים מאובטחים (Protected Sites)',
                                 titleEn: 'Protected Sites / Auth Crawling',
                                 descHe: 'אישור כניסה עם שם משתמש וסיסמה לאתרים סגורים וסחיבת קטלוגים מוגנים.',
@@ -1030,7 +1030,7 @@ export function CompanyForm({
                             },
                             {
                                 key: 'auto_healing_enabled',
-                                icon: '🛠️',
+                                icon: '',
                                 titleHe: 'כיול וריפוי עצמי (Auto-Healing Selectors)',
                                 titleEn: 'Auto-Healing Selectors',
                                 descHe: 'זיהוי ועדכון אוטומטי של סלקטורים שנשברו עקב שינוי עיצוב באתר היצרן.',
@@ -1082,7 +1082,7 @@ export function CompanyForm({
                     {/* Action Bar */}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--line)', paddingTop: '16px' }}>
                         <span style={{ fontSize: '12px', color: 'var(--muted)' }}>
-                            {loadingFeatures ? '⏳ טוען הגדרות...' : (lang === 'he' ? 'שינויים נשמרים ישירות במחיצת החברה' : 'Saved directly to tenant partition')}
+                            {loadingFeatures ? 'טוען הגדרות...' : (lang === 'he' ? 'שינויים נשמרים ישירות במחיצת החברה' : 'Saved directly to tenant partition')}
                         </span>
                         <button
                             type="button"
@@ -1091,7 +1091,7 @@ export function CompanyForm({
                             disabled={savingFeatures || loadingFeatures}
                             style={{ padding: '8px 24px', fontSize: '13px', fontWeight: 800 }}
                         >
-                            {savingFeatures ? 'שומר...' : (lang === 'he' ? '💾 שמור אפשרויות לחברה' : '💾 Save Company Features')}
+                            {savingFeatures ? 'שומר...' : (lang === 'he' ? 'שמור אפשרויות לחברה' : 'Save Company Features')}
                         </button>
                     </div>
                 </div>

@@ -272,7 +272,7 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
                     </div>
                     <div className="inline" style={{ marginTop: 12, gap: '8px' }}>
                         <button className="btn" onClick={startRun} disabled={busy || running || selectedVendors.length === 0}>
-                            {busy ? '...' : (lang === 'he' ? '🚀 הפעל זחלן' : 'Start')}
+                            {busy ? '...' : (lang === 'he' ? 'הפעל זחלן' : 'Start')}
                         </button>
                         <button className="btn ghost" onClick={pauseOrResume} disabled={busy || !running}>
                             {pauseRequested ? (lang === 'he' ? 'המשך' : 'Resume') : (lang === 'he' ? 'השהה' : 'Pause')}

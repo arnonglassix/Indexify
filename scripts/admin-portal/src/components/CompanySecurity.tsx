@@ -22,7 +22,7 @@ export function CompanySecurity({ company, keys, onToast }: CompanySecurityProps
         try {
             const data = await api.loadCompanySecurity(keys, company.company_id);
             setIpEnabled(data.ip_allowlist_enabled);
-            setIpList((data.ip_allowlist || []).join(', '));
+            setIpList((data.ip_allowlist || []).join(','));
             setApiKeysInput('');
             onToast(lang === 'he' ? 'הגדרות אבטחה נטענו בהצלחה' : 'Security settings loaded', 'success');
         } catch (err: unknown) {
@@ -45,7 +45,7 @@ export function CompanySecurity({ company, keys, onToast }: CompanySecurityProps
                 ip_allowlist: ipList.trim() || null,
             });
             setIpEnabled(data.ip_allowlist_enabled);
-            setIpList((data.ip_allowlist || []).join(', '));
+            setIpList((data.ip_allowlist || []).join(','));
             setApiKeysInput('');
             onToast(lang === 'he' ? 'הגדרות אבטחה נשמרו בהצלחה' : 'Security settings saved', 'success');
         } catch (err: unknown) {
@@ -58,7 +58,7 @@ export function CompanySecurity({ company, keys, onToast }: CompanySecurityProps
     return (
         <div style={{ direction: dir }}>
             <div className="section-title">
-                🔐 {lang === 'he' ? `אבטחה והרשאות רשת: ${company.name}` : `Company Security: ${company.name}`}
+                 {lang === 'he' ? `אבטחה והרשאות רשת: ${company.name}` : `Company Security: ${company.name}`}
             </div>
 
             <div className="card" style={{ marginBottom: 16 }}>

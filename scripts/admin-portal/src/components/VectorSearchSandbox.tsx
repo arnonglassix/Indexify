@@ -75,7 +75,7 @@ export function VectorSearchSandbox({ activeCompany, apiKeys, showToast }: Vecto
         <div className="section">
             <div className="section-header">
                 <div>
-                    <h2>🐮 HOLYCOW PGVector Search Sandbox</h2>
+                    <h2> HOLYCOW PGVector Search Sandbox</h2>
                     <p className="section-desc">
                         Test dense vector embeddings, cosine semantic similarity, and hybrid RRF rankings in real time.
                         {activeCompany && <span> (Company: <strong>{activeCompany.name}</strong>)</span>}
@@ -112,7 +112,7 @@ export function VectorSearchSandbox({ activeCompany, apiKeys, showToast }: Vecto
                     <span style={{ fontSize: 12, fontWeight: 'bold' }}>{minSimilarity}%</span>
                 </div>
                 <button type="submit" className="btn btn-primary" disabled={loading || !query.trim()}>
-                    {loading ? '⚡ Searching...' : '🔍 Vector Search'}
+                    {loading ? 'Searching...' : 'Vector Search'}
                 </button>
             </form>
 
@@ -122,7 +122,7 @@ export function VectorSearchSandbox({ activeCompany, apiKeys, showToast }: Vecto
                 <div>
                     {results.length === 0 && !loading && (
                         <div style={{ padding: 40, textAlign: 'center', background: 'rgba(255,255,255,0.02)', borderRadius: 8, border: '1px dashed rgba(255,255,255,0.1)' }}>
-                            <span style={{ fontSize: 32 }}>🐮</span>
+                            <span style={{ fontSize: 32 }}></span>
                             <h3 style={{ marginTop: 12 }}>No vector results to display</h3>
                             <p style={{ opacity: 0.7, fontSize: 14 }}>Enter a search term above to query the PGVector index.</p>
                         </div>
@@ -158,7 +158,7 @@ export function VectorSearchSandbox({ activeCompany, apiKeys, showToast }: Vecto
                                         />
                                     ) : (
                                         <div style={{ width: 80, height: 80, background: 'rgba(255,255,255,0.05)', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24 }}>
-                                            📦
+                                            
                                         </div>
                                     )}
 
@@ -202,7 +202,7 @@ export function VectorSearchSandbox({ activeCompany, apiKeys, showToast }: Vecto
                 {selectedProduct && (
                     <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, padding: 16, height: 'fit-content' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                            <h3 style={{ fontSize: 16, margin: 0 }}>📋 Product Specs</h3>
+                            <h3 style={{ fontSize: 16, margin: 0 }}> Product Specs</h3>
                             <button className="btn" style={{ padding: '2px 8px', fontSize: 12 }} onClick={() => setSelectedProduct(null)}>✕</button>
                         </div>
 
@@ -227,7 +227,7 @@ export function VectorSearchSandbox({ activeCompany, apiKeys, showToast }: Vecto
                                 className="btn btn-secondary"
                                 style={{ display: 'block', textAlign: 'center', fontSize: 12, padding: '6px 12px', marginBottom: 16 }}
                             >
-                                🔗 Open Source Page
+                                 Open Source Page
                             </a>
                         )}
 
@@ -254,7 +254,7 @@ export function VectorSearchSandbox({ activeCompany, apiKeys, showToast }: Vecto
 
             {related.length > 0 && (
                 <div style={{ marginTop: 24, paddingTop: 16, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
-                    <h3 style={{ fontSize: 16, marginBottom: 12 }}>📦 Related Catalog Recommendations</h3>
+                    <h3 style={{ fontSize: 16, marginBottom: 12 }}> Related Catalog Recommendations</h3>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>
                         {related.map((r) => (
                             <div

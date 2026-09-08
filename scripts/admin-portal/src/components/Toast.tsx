@@ -6,7 +6,7 @@ interface ToastProps {
     onClose: () => void;
 }
 
-const icons: Record<string, string> = { info: 'ℹ️', success: '✅', error: '❌' };
+const icons: Record<string, string> = { info: 'ℹ', success: '', error: '' };
 
 export function Toast({ message, type, onClose }: ToastProps) {
     useEffect(() => {

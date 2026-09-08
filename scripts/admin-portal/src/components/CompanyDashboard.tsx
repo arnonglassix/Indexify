@@ -23,7 +23,7 @@ export function CompanyDashboard({ company }: CompanyDashboardProps) {
     return (
         <div style={{ direction: dir }}>
             <div className="section-title">
-                📊 {lang === 'he' ? `לוח מדדים ודשבורד: ${company.name}` : `Company Dashboard: ${company.name}`}
+                 {lang === 'he' ? `לוח מדדים ודשבורד: ${company.name}` : `Company Dashboard: ${company.name}`}
             </div>
             <div className="dashboard-toolbar">
                 <span className="chip">

@@ -47,17 +47,17 @@ export function TopBar({
         <>
             <header className="topbar">
                 <div className="topbar-left">
-                    <span className="topbar-logo">🐮</span>
+                    <span className="topbar-logo"></span>
                     <span className="topbar-brand">{t.brandName}</span>
                     <span className="topbar-sub">{t.brandSub}</span>
                     {activeCompany && (
                         <div className="topbar-company">
                             <span className="topbar-company-dot" />
                             <span className="topbar-company-name">
-                                {activeCompany.domain_type === 'medical_doctors' && '🩺 '}
-                                {activeCompany.domain_type === 'auto_parts' && '🚗 '}
-                                {activeCompany.domain_type === 'safety_industrial' && '🦺 '}
-                                {activeCompany.domain_type === 'ecommerce' && '🛒 '}
+                                {activeCompany.domain_type === 'medical_doctors' && ''}
+                                {activeCompany.domain_type === 'auto_parts' && ''}
+                                {activeCompany.domain_type === 'safety_industrial' && ''}
+                                {activeCompany.domain_type === 'ecommerce' && ''}
                                 {activeCompany.name}
                             </span>
                             <span className="topbar-company-role">{`${t.role}: ${activeRole}`}</span>
@@ -71,8 +71,8 @@ export function TopBar({
                         onClick={() => setLang(lang === 'he' ? 'en' : 'he')}
                         title={lang === 'he' ? 'Switch to English' : 'עבור לעברית'}
                     >
-                        <span>🌐</span>
-                        <span>{lang === 'he' ? 'English 🇬🇧' : 'עברית 🇮🇱'}</span>
+                        <span></span>
+                        <span>{lang === 'he' ? 'English' : 'עברית'}</span>
                     </button>
 
                     <span className={`topbar-keys-badge ${hasKeys ? 'ok' : 'warn'}`}>
@@ -89,7 +89,7 @@ export function TopBar({
                     <div className="modal" role="dialog" aria-modal="true" aria-label={lang === 'he' ? 'הגדרות גישה' : 'Access settings'} onClick={(e) => e.stopPropagation()} style={{ direction: dir }}>
                         <div className="modal-header">
                             <h2 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--ink)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                <span>🔑</span>
+                                <span></span>
                                 <span>{lang === 'he' ? 'הגדרות מפתחות והרשאות מערכת' : 'API Keys & System Authorization'}</span>
                             </h2>
                             <button className="modal-close" onClick={() => setOpen(false)}>✕</button>

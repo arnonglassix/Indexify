@@ -20,7 +20,7 @@ export function WelcomePage({ companies, onRefresh, onOpenWorkspace, onNavigate,
 
     const filtered = filter
         ? companies.filter((c) =>
-            `${c.company_id} ${c.name} ${(c.vendors || []).join(' ')}`.toLowerCase().includes(filter.toLowerCase())
+            `${c.company_id} ${c.name} ${(c.vendors || []).join('')}`.toLowerCase().includes(filter.toLowerCase())
         )
         : companies;
 
@@ -68,12 +68,12 @@ export function WelcomePage({ companies, onRefresh, onOpenWorkspace, onNavigate,
 
             {loading && companies.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '60px', color: 'var(--muted)' }}>
-                    <span>⏳</span> {lang === 'he' ? 'טוען חברות...' : 'Loading companies...'}
+                    <span></span> {lang === 'he' ? 'טוען חברות...' : 'Loading companies...'}
                 </div>
             ) : filtered.length === 0 ? (
                 <div className="card" style={{ textAlign: 'center', padding: '50px 20px' }}>
                     <div style={{ fontSize: '36px', marginBottom: '10px' }}>
-                        {companies.length === 0 ? '📭' : '🔍'}
+                        {companies.length === 0 ? '' : ''}
                     </div>
                     <h3 style={{ fontSize: '16px', fontWeight: 800, color: 'var(--ink)', marginBottom: '6px' }}>
                         {companies.length === 0 ? t.welcomeNoCompanies : (lang === 'he' ? 'לא נמצאו תוצאות' : 'No results found')}
