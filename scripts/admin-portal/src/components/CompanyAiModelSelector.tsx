@@ -167,8 +167,7 @@ export const CompanyAiModelSelector: React.FC<CompanyAiModelSelectorProps> = ({
             {/* 1. Header with Title & Active Status */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px', flexWrap: 'wrap', gap: '10px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <span style={{ fontSize: '24px' }}></span>
-                    <div>
+                                        <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                             <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: 'var(--ink)' }}>
                                 {lang === 'he' ? 'הגדרת מודל AI ומפתחות לסחיבה וניתוח' : 'AI Model & Key Configuration'}

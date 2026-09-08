@@ -167,8 +167,7 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
             >
                 <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <span style={{ fontSize: '28px' }}></span>
-                        <h1 style={{ margin: 0, fontSize: '22px', fontWeight: 800, color: '#1e1b4b' }}>
+                                                <h1 style={{ margin: 0, fontSize: '22px', fontWeight: 800, color: '#1e1b4b' }}>
                             {t.teamTitle} ({company.name})
                         </h1>
                         <span
@@ -243,7 +242,7 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
 
                 {filteredUsers.length === 0 ? (
                     <div style={{ textAlign: 'center', padding: '40px', color: 'var(--muted)' }}>
-                        <span></span> {searchQuery ? (lang === 'he' ? 'לא נמצאו משתמשים התואמים לחיפוש.' : 'No users match your query.') : (lang === 'he' ? 'אין עדיין משתמשים במרחב החברה.' : 'No users in this company yet.')}
+                        {searchQuery ? (lang === 'he' ? 'לא נמצאו משתמשים התואמים לחיפוש.' : 'No users match your query.') : (lang === 'he' ? 'אין עדיין משתמשים במרחב החברה.' : 'No users in this company yet.')}
                     </div>
                 ) : (
                     <div style={{ overflowX: 'auto' }}>

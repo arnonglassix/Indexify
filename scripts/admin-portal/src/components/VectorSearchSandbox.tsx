@@ -123,8 +123,7 @@ export function VectorSearchSandbox({ activeCompany, apiKeys, showToast }: Vecto
                 <div>
                     {results.length === 0 && !loading && (
                         <div style={{ padding: 40, textAlign: 'center', background: 'rgba(255,255,255,0.02)', borderRadius: 8, border: '1px dashed rgba(255,255,255,0.1)' }}>
-                            <span style={{ fontSize: 32 }}></span>
-                            <h3 style={{ marginTop: 12 }}>No vector results to display</h3>
+                                                        <h3 style={{ marginTop: 12 }}>No vector results to display</h3>
                             <p style={{ opacity: 0.7, fontSize: 14 }}>Enter a search term above to query the PGVector index.</p>
                         </div>
                     )}

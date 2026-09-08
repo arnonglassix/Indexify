@@ -68,7 +68,7 @@ export function WelcomePage({ companies, onRefresh, onOpenWorkspace, onNavigate,
 
             {loading && companies.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '60px', color: 'var(--muted)' }}>
-                    <span></span> {lang === 'he' ? 'טוען חברות...' : 'Loading companies...'}
+                    {lang === 'he' ? 'טוען חברות...' : 'Loading companies...'}
                 </div>
             ) : filtered.length === 0 ? (
                 <div className="card" style={{ textAlign: 'center', padding: '50px 20px' }}>

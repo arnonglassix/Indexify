@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Icon } from './icons';
 
 interface Props {
     children: ReactNode;
@@ -77,7 +78,7 @@ export class ErrorBoundary extends Component<Props, State> {
                             cursor: 'pointer',
                         }}
                     >
-                        ↻ רענן עמוד מחדש
+                        <Icon name="refresh" size={14} /> רענן עמוד מחדש
                     </button>
                 </div>
             );

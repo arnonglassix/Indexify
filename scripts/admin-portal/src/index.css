@@ -1138,3 +1138,6 @@ tr:hover td { background: rgba(99, 102, 241, 0.08); }
 .sidebar-company-icon svg { width: 22px; height: 22px; }
 .hc-ico { display: inline-flex; align-items: center; justify-content: center; vertical-align: -0.18em; color: currentColor; }
 .hc-ico svg { display: block; }
+.toast-icon { display: inline-flex; align-items: center; color: var(--accent); flex: 0 0 auto; }
+.toast-success .toast-icon { color: var(--good); }
+.toast-error .toast-icon { color: var(--bad); }

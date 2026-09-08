@@ -286,8 +286,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                 }}
             >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '10px' }}>
-                    <span style={{ fontSize: '32px' }}></span>
-                    <h1 style={{ margin: 0, fontSize: '26px', fontWeight: 800, letterSpacing: '-0.5px' }}>
+                                        <h1 style={{ margin: 0, fontSize: '26px', fontWeight: 800, letterSpacing: '-0.5px' }}>
                         HOLYCOW AI Smart Crawler & Auto-Healing
                     </h1>
                     <span
@@ -345,8 +344,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                     }}
                 >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '20px' }}>
-                        <span style={{ fontSize: '20px' }}></span>
-                        <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: '#0f172a' }}>
+                                                <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: '#0f172a' }}>
                             מעבדת דיאגנוסטיקה חיה (AI Sandbox)
                         </h2>
                     </div>
@@ -449,8 +447,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
             >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <span style={{ fontSize: '24px' }}></span>
-                        <div>
+                                                <div>
                             <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: '#0f172a' }}>
                                 חקירה, כיול והתאמה מקדימה לפני סחיבה (AI Pre-Crawl Probe & Auth)
                             </h2>
@@ -659,8 +656,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                     <div style={{ marginTop: '24px', background: '#f8fafc', borderRadius: '14px', padding: '20px', border: '1px solid #e2e8f0' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                <span style={{ fontSize: '20px' }}></span>
-                                <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800, color: '#0f172a' }}>
+                                                                <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800, color: '#0f172a' }}>
                                     מתכון סחיבה שכויל ע״י AI עבור "{probeRecipe.vendor_name}"
                                 </h3>
                             </div>
@@ -763,8 +759,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
                 >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                            <span style={{ fontSize: '24px' }}></span>
-                            <h3 style={{ margin: 0, fontSize: '20px', fontWeight: 800, color: '#0f172a' }}>
+                                                        <h3 style={{ margin: 0, fontSize: '20px', fontWeight: 800, color: '#0f172a' }}>
                                 תוצאות ניתוח ע״י Gemini עבור "{diagnosisResult.vendor}"
                             </h3>
                         </div>

@@ -463,7 +463,7 @@ export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: Cus
                 >
                     <div style={{ padding: '14px 18px', background: '#f8fafc', borderBottom: '1px solid var(--card-border)' }}>
                         <div style={{ fontSize: '14px', fontWeight: 800, color: 'var(--ink)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <span></span> {t.simulatorInspectorTitle}
+                            {t.simulatorInspectorTitle}
                         </div>
                         <div style={{ fontSize: '12px', color: 'var(--muted)', marginTop: '2px' }}>
                             {lang === 'he' ? 'מעקב חי בזמן אמת אחר קריאות ה-JSON-RPC ושאילתות ה-DB' : 'Live real-time monitoring of JSON-RPC & DB queries'}
@@ -473,7 +473,7 @@ export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: Cus
                     <div style={{ flex: 1, padding: '14px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '10px', background: '#fafbfc' }}>
                         {mcpLogs.length === 0 ? (
                             <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--muted)', fontSize: '13px' }}>
-                                <span></span> {lang === 'he' ? 'שלח הודעה בצ\'אט כדי לצפות בקריאות ה-MCP והווקטורים בזמן אמת.':'Send a message in chat to view real-time MCP & vector queries.'}
+                                {lang === 'he' ? 'שלח הודעה בצ\'אט כדי לצפות בקריאות ה-MCP והווקטורים בזמן אמת.':'Send a message in chat to view real-time MCP & vector queries.'}
                             </div>
                         ) : (
                             mcpLogs.map((log, lIdx) => (

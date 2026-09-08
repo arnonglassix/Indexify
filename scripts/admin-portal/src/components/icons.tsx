@@ -61,6 +61,7 @@ const PATHS: Record<string, ReactNode> = {
     theater: <><path d="M4 6h7v5a3.5 3.5 0 0 1-7 0V6Z" /><path d="M13 9h7v5a3.5 3.5 0 0 1-7 0V9Z" /><path d="M6 8.5h.01M9 8.5h.01M15 11.5h.01M18 11.5h.01" /></>,
     external: <><path d="M7 17 17 7" /><path d="M9 7h8v8" /></>,
     expand: <><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3" /></>,
+    info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></>,
 };
 
 export type IconName = keyof typeof PATHS;

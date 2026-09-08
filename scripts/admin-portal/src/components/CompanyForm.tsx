@@ -334,8 +334,7 @@ export function CompanyForm({
             >
                 <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <span style={{ fontSize: '28px' }}></span>
-                        <h1 style={{ margin: 0, fontSize: '22px', fontWeight: 800, color: '#1e1b4b' }}>
+                                                <h1 style={{ margin: 0, fontSize: '22px', fontWeight: 800, color: '#1e1b4b' }}>
                             {t.studioTitle}
                         </h1>
                         <span
@@ -548,7 +547,7 @@ export function CompanyForm({
 
                     {!companyId ? (
                         <div style={{ textAlign: 'center', padding: '30px', color: 'var(--muted)' }}>
-                            <span></span> {lang === 'he' ? 'אנא שמור או בחר חברה תחילה כדי לצפות בכתובות שלה.' : 'Please select or save a company first to view endpoints.'}
+                            {lang === 'he' ? 'אנא שמור או בחר חברה תחילה כדי לצפות בכתובות שלה.' : 'Please select or save a company first to view endpoints.'}
                         </div>
                     ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -564,8 +563,7 @@ export function CompanyForm({
                             >
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                        <span style={{ fontSize: '20px' }}></span>
-                                        <span style={{ fontWeight: 800, color: 'var(--ink)', fontSize: '14px' }}>
+                                                                                <span style={{ fontWeight: 800, color: 'var(--ink)', fontSize: '14px' }}>
                                             {t.endpointsMcpTitle}
                                         </span>
                                     </div>
@@ -610,8 +608,7 @@ export function CompanyForm({
                             >
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                        <span style={{ fontSize: '20px' }}></span>
-                                        <span style={{ fontWeight: 800, color: 'var(--ink)', fontSize: '14px' }}>
+                                                                                <span style={{ fontWeight: 800, color: 'var(--ink)', fontSize: '14px' }}>
                                             {t.endpointsSearchTitle}
                                         </span>
                                     </div>
@@ -656,8 +653,7 @@ export function CompanyForm({
                             >
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                        <span style={{ fontSize: '20px' }}></span>
-                                        <span style={{ fontWeight: 800, color: 'var(--ink)', fontSize: '14px' }}>
+                                                                                <span style={{ fontWeight: 800, color: 'var(--ink)', fontSize: '14px' }}>
                                             {t.endpointsIngestTitle}
                                         </span>
                                     </div>
@@ -702,8 +698,7 @@ export function CompanyForm({
                             >
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                        <span style={{ fontSize: '20px' }}></span>
-                                        <span style={{ fontWeight: 800, color: 'var(--ink)', fontSize: '14px' }}>
+                                                                                <span style={{ fontWeight: 800, color: 'var(--ink)', fontSize: '14px' }}>
                                             {t.endpointsApiKeyTitle}
                                         </span>
                                     </div>
@@ -779,8 +774,7 @@ export function CompanyForm({
                         >
                             <div>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                                    <span style={{ fontSize: '24px' }}></span>
-                                    <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 800, color: 'var(--ink)' }}>
+                                                                        <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 800, color: 'var(--ink)' }}>
                                         {t.optionAiCrawlerTitle}
                                     </h3>
                                 </div>
@@ -820,8 +814,7 @@ export function CompanyForm({
                             }}
                         >
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                                <span style={{ fontSize: '24px' }}></span>
-                                <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 800, color: 'var(--ink)' }}>
+                                                                <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 800, color: 'var(--ink)' }}>
                                     {t.optionDirectUploadTitle}
                                 </h3>
                             </div>
@@ -868,7 +861,7 @@ export function CompanyForm({
 
                     {companies.length === 0 ? (
                         <div style={{ textAlign: 'center', padding: '40px', color: 'var(--muted)' }}>
-                            <span></span> {lang === 'he' ? 'לא נמצאו חברות במערכת.' : 'No companies found.'}
+                            {lang === 'he' ? 'לא נמצאו חברות במערכת.' : 'No companies found.'}
                         </div>
                     ) : (
                         <div style={{ overflowX: 'auto' }}>
@@ -953,8 +946,7 @@ export function CompanyForm({
                 <div className="card" style={{ background: '#ffffff', borderRadius: '16px', border: '1.5px solid var(--accent-pastel)', padding: '24px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                            <span style={{ fontSize: '28px' }}></span>
-                            <div>
+                                                        <div>
                                 <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: 'var(--ink)' }}>
                                     {lang === 'he' ? 'אפשרויות ויכולות מופעלות לכל חברה' : 'Company Capabilities & Feature Toggles'}
                                 </h2>

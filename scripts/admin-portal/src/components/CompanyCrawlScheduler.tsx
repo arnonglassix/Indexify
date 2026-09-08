@@ -128,8 +128,7 @@ export const CompanyCrawlScheduler: React.FC<CompanyCrawlSchedulerProps> = ({
             {/* Header with Title & Active Status */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px', flexWrap: 'wrap', gap: '10px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <span style={{ fontSize: '26px' }}></span>
-                    <div>
+                                        <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                             <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: 'var(--ink)' }}>
                                 {lang === 'he' ? 'תזמון וטריגרים לסחיבה אוטונומית' : 'Crawl Scheduling & Time Triggers'}
