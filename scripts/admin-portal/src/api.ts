@@ -1,3 +1,4 @@
+import { share, invalidateReads, clearRequestCache } from './lib/requestCache';
 import type {
     ApiKeys,
     CompaniesResponse,
@@ -17,7 +18,12 @@ import type {
 
 export interface PortalSession { user: CompanyUser; csrf: string; expires_at: number }
 let portalSession: PortalSession | null = null;
-export function setPortalSession(session: PortalSession | null) { portalSession = session; }
+export function setPortalSession(session: PortalSession | null) {
+    // Signing in or out changes who is asking, so nothing read as the previous
+    // viewer may survive into the next session.
+    portalSession = session;
+    clearRequestCache();
+}
 export function hasCatalogAccess() { return !!portalSession && portalSession.user.role !== 'viewer'; }
 export function isUserSession() { return portalSession !== null; }
 export function userRole() { return portalSession?.user.role; }
@@ -85,7 +91,16 @@ export async function runCloudBackup(keys: ApiKeys) {
 }
 
 async function handleResponse<T>(resp: Response): Promise<T> {
-    const data = await resp.json();
+    // Parsed defensively: an error from something in front of the API (a proxy or
+    // gateway) has an HTML body, and parsing before checking the status turned that
+    // into a JSON syntax error instead of reporting the actual failure.
+    const raw = await resp.text();
+    let data: { error?: { message?: string }; detail?: string } | null = null;
+    try {
+        data = raw ? JSON.parse(raw) : null;
+    } catch {
+        data = null;
+    }
     if (!resp.ok) {
         if (resp.status === 401 && portalSession) window.dispatchEvent(new Event('portal-session-expired'));
         const msg = data?.error?.message ?? data?.detail ?? `HTTP ${resp.status}`;
@@ -839,8 +854,21 @@ export async function loadIndexTemplates(keys: ApiKeys, companyId?: string): Pro
 }
 
 export async function portalRequest<T>(keys: ApiKeys, path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
-    return handleResponse<T>(await fetch(path, { method, headers: buildHeaders(keys),
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal }));
+    const send = () => fetch(path, { method, headers: buildHeaders(keys),
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal })
+        .then(resp => handleResponse<T>(resp));
+    if (method !== 'GET') {
+        // A write can change what any subsequent read returns.
+        invalidateReads();
+        return send();
+    }
+    // A cancellable request is never shared: the caller that aborts would otherwise
+    // cancel the request another component is waiting on.
+    if (signal) return send();
+    // Credentials are part of the identity of a read, so a key change cannot be
+    // answered from a response fetched under the previous credentials.
+    const scope = `${keys.superAdminKey || ''}|${keys.apiKey || ''}|${keys.companyAdminKey || ''}|${keys.companyEndpointKey || ''}`;
+    return share<T>(`${path}\n${scope}`, send);
 }
 export async function signInUser(company_id: string, email: string, password: string) {
     return handleResponse<PortalSession>(await fetch('/v1/auth/company-login', { method: 'POST',

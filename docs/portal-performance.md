@@ -109,3 +109,47 @@ reloading after an external write, and a tenant file created after a first read.
 A stale assertion in `test_unified_backend.py` still expecting the pre-Indexify
 service name was corrected. These are server-side and transfer measurements on this
 machine; production wall-clock latency was not benchmarked.
+
+## Client-side repeated work and cleanup — 2026-09-10
+
+- Reads through `portalRequest` are shared: one network request per endpoint while
+  one is in flight, and the result is reused for 3 s. The window is deliberately
+  shorter than the fastest polling loop (5 s) so polled screens keep showing live
+  data; it absorbs bursts rather than serving a screen from history. Requests
+  carrying an abort signal are never shared, because the component that aborts
+  would otherwise cancel a request another component is waiting on. Credentials
+  form part of the cache identity, and the cache is dropped on sign-in, sign-out,
+  session expiry and company switch, so one tenant's response cannot reach another.
+  Writes invalidate reads.
+- The screen container is keyed by company instead of company and tab. Switching
+  tenant still discards the previous one's screen; switching tab already swaps
+  components, and keying on it forced a remount even between tabs that render the
+  same screen — indexes is reachable under several tab ids.
+- `loadVendors` in the crawler dashboard depended on the vendor-selection flag, so
+  choosing a vendor changed its identity, then `refreshAll`'s, and re-ran the
+  effect — four network requests per selection. The flag is now read through a ref.
+- `handleResponse` parsed the body before checking the status, so an HTML error
+  page from a proxy surfaced as a JSON syntax error instead of the real failure.
+- Filtering in the operations and welcome lists is memoized; it previously ran on
+  every keystroke and on every poll-driven render.
+- React is emitted as its own chunk. Application code changes on each deployment
+  while the framework does not, so with the immutable asset headers a redeploy now
+  re-downloads 21.6 kB rather than 81.6 kB. Initial JS is 76.4 kB plus a 191.8 kB
+  framework chunk (21.6 kB and 60.1 kB gzipped).
+- Removed 1,294 lines of unreferenced components (`SmartAiCrawler`,
+  `VendorSources`, `CompanyDashboard`). Rollup already excluded them from the
+  bundle; they only slowed typechecking.
+- `workers: 1` in the Playwright config. Every worker shares one preview server, so
+  parallelism did not shorten the run — it made on-demand screen chunks arrive late
+  enough to trip visibility timeouts, failing a different test on each run. Before
+  this change the committed baseline failed three tests in one parallel run and the
+  current tree failed one; serially both pass. Same wall clock, deterministic.
+
+Considered and not done: wrapping the product table in `React.memo`. The polled
+response produces a fresh array on every tick, so the memo would miss every time
+and only add a comparison. Collapsing the duplicated `items`/`companies` keys in
+the companies response was also left alone; gzip now removes almost all of that
+cost, and both keys have consumers.
+
+Validation: ESLint, `tsc -b`, production build, and 24 of 24 browser checks across
+desktop RTL and mobile RTL.

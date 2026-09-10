@@ -3,6 +3,11 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
     testDir: './e2e',
     fullyParallel: true,
+    // Every worker shares one preview server, so parallelism does not shorten the
+    // run -- it only makes on-demand screen chunks arrive late enough to trip the
+    // visibility timeouts, failing a different test on each run. Serial is the same
+    // wall-clock and deterministic.
+    workers: 1,
     forbidOnly: !!process.env.CI,
     retries: process.env.CI ? 1 : 0,
     reporter: [['list'], ['html', { open: 'never' }]],

@@ -1,5 +1,5 @@
 import { useVisiblePolling } from '../hooks/useVisiblePolling';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ApiKeys, Company } from '../types';
 import * as api from '../api';
 import { useI18n } from '../i18n';
@@ -32,6 +32,11 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
     const [vendors, setVendors] = useState<string[]>([]);
     const [selectedVendors, setSelectedVendors] = useState<string[]>([]);
     const [selectionTouched, setSelectionTouched] = useState(false);
+    // Read through a ref so picking a vendor does not change loadVendors' identity.
+    // It is a dependency of refreshAll, whose effect would otherwise re-run and
+    // refire every crawler request on each selection change.
+    const selectionTouchedRef = useRef(selectionTouched);
+    selectionTouchedRef.current = selectionTouched;
     const [running, setRunning] = useState(false);
     const [pauseRequested, setPauseRequested] = useState(false);
     const [pid, setPid] = useState<number | undefined>(undefined);
@@ -56,11 +61,11 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
         const nextVendors = (data.vendors || []).map((item) => text(item.name)).filter(Boolean);
         setVendors(nextVendors);
         setSelectedVendors((prev) => {
-            if (!selectionTouched) return nextVendors;
+            if (!selectionTouchedRef.current) return nextVendors;
             const selectedMap = new Set(prev.map((item) => item.toLowerCase()));
             return nextVendors.filter((item) => selectedMap.has(item.toLowerCase()));
         });
-    }, [keys, companyId, selectionTouched]);
+    }, [keys, companyId]);
 
     useEffect(() => {
         setSelectionTouched(false);

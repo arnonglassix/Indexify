@@ -30,5 +30,15 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
+    rollupOptions: {
+      output: {
+        // React changes only when the dependency is upgraded, while app code changes
+        // on every deployment. Splitting them lets the browser keep the framework
+        // from its immutable cache instead of re-downloading it with each release.
+        manualChunks: {
+          react: ['react', 'react-dom', 'react-dom/client'],
+        },
+      },
+    },
   },
 })

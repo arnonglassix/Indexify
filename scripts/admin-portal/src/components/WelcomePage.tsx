@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import type { Company, TabId } from '../types';
 import { useI18n } from '../i18n';
 
@@ -20,11 +20,13 @@ export function WelcomePage({ companies, onRefresh, onOpenWorkspace, onNavigate,
         onRefresh();
     }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const filtered = filter
-        ? companies.filter((c) =>
-            `${c.company_id} ${c.name} ${(c.vendors || []).join('')}`.toLowerCase().includes(filter.toLowerCase())
-        )
-        : companies;
+    const filtered = useMemo(() => {
+        if (!filter) return companies;
+        const needle = filter.toLowerCase();
+        return companies.filter((c) =>
+            `${c.company_id} ${c.name} ${(c.vendors || []).join('')}`.toLowerCase().includes(needle)
+        );
+    }, [companies, filter]);
 
     return (
         <div style={{ direction: dir }}>

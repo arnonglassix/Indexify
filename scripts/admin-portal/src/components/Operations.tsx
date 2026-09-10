@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { ApiKeys } from '../types';
 import { useI18n } from '../i18n';
 import { useVisiblePolling } from '../hooks/useVisiblePolling';
@@ -21,7 +21,12 @@ export function Operations({ keys, companyId, onOpen }: { keys: ApiKeys; company
         finally { if (!signal?.aborted) setBusy(false); }
     }, [keys, companyId]);
     useVisiblePolling(refresh, 30_000);
-    const rows = report?.items.filter(row => (!attention || row.status !== 'healthy') && `${row.name} ${row.company_id}`.toLowerCase().includes(filter.toLowerCase())) || [];
+    // Recomputed on every keystroke and on every 30s poll render without this.
+    const rows = useMemo(() => {
+        const needle = filter.toLowerCase();
+        return report?.items.filter(row => (!attention || row.status !== 'healthy')
+            && `${row.name} ${row.company_id}`.toLowerCase().includes(needle)) || [];
+    }, [report, attention, filter]);
     const labels: Record<string, string> = he ? { indexes: 'פתח אינדקסים', crawl: 'בדוק סחיבה', backups: 'פתח גיבויים', quality: 'בדוק איכות חיפוש', refresh: 'נסה שוב' } : { indexes: 'Open indexes', crawl: 'Check crawl', backups: 'Open backups', quality: 'Search quality', refresh: 'Retry' };
     const role = api.userRole();
     const phases: Record<string, string> = { idle: 'ממתין', queued: 'בתור', crawling: 'סוחב מידע', ingesting: 'טוען לחיפוש', publishing: 'מפרסם קטלוג', interrupted: 'הריצה נקטעה', completed: 'הושלם' };

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } fro
 import type { Company, TabId, ApiKeys, GlobalKeys, CompanyScopedKeys } from './types';
 import * as api from './api';
 import { screenLoaders, preloadScreen } from './screens';
+import { clearRequestCache } from './lib/requestCache';
 import { TopBar } from './components/TopBar';
 import { Sidebar } from './components/Sidebar';
 import { WelcomePage } from './components/WelcomePage';
@@ -382,6 +383,8 @@ export default function App() {
     setLoading(true);
     showToast(`Opening workspace ${companyId}...`, 'info');
     try {
+      // Entering a different company must not read anything cached for the last one.
+      clearRequestCache();
       const requestKeys = composeApiKeys(globalKeys, companyKeysById, companyId);
       const data = await api.openWorkspace(requestKeys, companyId);
       setActiveCompany(data.company);
@@ -628,7 +631,11 @@ export default function App() {
           onCloseWorkspace={handleCloseWorkspace}
         />
         <main className="main">
-          <div key={`${activeCompany?.company_id || 'hub'}:${tab}`} className="tab-content">
+          {/* Keyed by company only. Switching tenant must discard whatever the
+              previous one left on screen; switching tab already swaps components,
+              and keying on it too forced a remount even between tabs that render
+              the same screen (indexes is reached under several tab ids). */}
+          <div key={activeCompany?.company_id || 'hub'} className="tab-content">
             <Suspense fallback={<div className="empty-state" role="status">{lang === 'he' ? 'טוען מסך…' : 'Loading screen…'}</div>}>
               {restoringAccess
                 ? <div className="empty-state" role="status">{lang === 'he' ? 'מחדש גישה וטוען חברות…' : 'Restoring access and loading companies…'}</div>
