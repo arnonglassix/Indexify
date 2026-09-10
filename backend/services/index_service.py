@@ -69,6 +69,13 @@ class IndexService:
             "catalog_coverage_pct": 0.0,
             "catalog_missing": 0,
             "needs_recrawl": False,
+            "kind": "catalog",
+            "scope": "section",
+            "include_url_patterns": [],
+            "exclude_url_patterns": [],
+            "min_words": 25,
+            "page_count": 0,
+            "word_count": 0,
         }
 
     def normalize_index(self, raw: Dict[str, Any]) -> Dict[str, Any]:
@@ -82,8 +89,20 @@ class IndexService:
                 if host and host not in hosts:
                     hosts.append(host)
             item["allowed_hosts"] = hosts
+        # A content source keeps pages as Markdown instead of extracting products.
+        # Everything else about the record -- scheduling, run stats, backup inclusion,
+        # configuration history -- is deliberately shared with catalog indexes.
+        item["kind"] = "content" if str(raw.get("kind") or "").strip().lower() == "content" else "catalog"
+        scope = str(raw.get("scope") or "").strip().lower()
+        item["scope"] = scope if scope in {"single", "list", "section", "site"} else "section"
+        item["include_url_patterns"] = _as_list(raw.get("include_url_patterns"))
+        item["exclude_url_patterns"] = _as_list(raw.get("exclude_url_patterns"))
+        item["min_words"] = max(0, int(raw.get("min_words") or 25))
         item["use_playwright"] = bool(raw.get("use_playwright", False))
-        item["max_pages"] = int(raw.get("max_pages") or 1200)
+        # A catalog crawl is narrowed by product keywords; a content crawl is not, so
+        # it starts with a much lower ceiling than the catalog default.
+        default_pages = 200 if item["kind"] == "content" else 1200
+        item["max_pages"] = int(raw.get("max_pages") or default_pages)
         item["max_depth"] = int(raw.get("max_depth") or 4)
         item["enabled"] = bool(raw.get("enabled", True)) if "enabled" in raw else True
         item["recipe"] = raw.get("recipe")
@@ -101,6 +120,8 @@ class IndexService:
         except (TypeError, ValueError):
             item["catalog_missing"] = 0
         item["needs_recrawl"] = bool(raw.get("needs_recrawl", False))
+        item["page_count"] = max(0, int(raw.get("page_count") or 0))
+        item["word_count"] = max(0, int(raw.get("word_count") or 0))
         for extra in ("domain_type", "auth_config"):
             if raw.get(extra) is not None:
                 item[extra] = raw[extra]

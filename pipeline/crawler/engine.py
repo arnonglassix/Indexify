@@ -1,6 +1,7 @@
 """Crawl engine: BFS crawl loop, checkpointing, pause/stop control, and CrawlResult."""
 
 import logging
+import urllib.parse
 import os
 import shutil
 import time
@@ -44,6 +45,7 @@ from .utils import (
 )
 from .zendesk import discover_links_via_zendesk_api, is_cloudflare_challenge_html, is_cloudflare_challenge_response
 from .page_cache import PageCache
+from .readable import extract_readable
 
 PRODUCT_ROWS_FLUSH_SIZE = 1
 
@@ -67,6 +69,10 @@ class CrawlResult:
     http_not_modified: int = 0
     fetch_failures: int = 0
     finish_reason: str = "queue_exhausted"
+    kind: str = "catalog"
+    pages_captured: int = 0
+    pages_thin: int = 0
+    page_words: int = 0
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -87,6 +93,11 @@ class CrawlResult:
             "http_not_modified": self.http_not_modified,
             "fetch_failures": self.fetch_failures,
             "finish_reason": self.finish_reason,
+            "kind": self.kind,
+            # Meaningful only for a content source; a catalog run reports zeros.
+            "pages_captured": self.pages_captured,
+            "pages_thin": self.pages_thin,
+            "page_words": self.page_words,
         }
 
 
@@ -126,6 +137,35 @@ def _control_file_paths(control_dir: str) -> Tuple[str, str]:
     )
 
 
+def _content_scope_allows(url: str, cfg: SiteConfig) -> bool:
+    """Whether a content crawl may follow a link.
+
+    A catalog crawl is narrowed in practice by product keywords. A content crawl has
+    no such filter, so without this a "whole site" run wanders every page the host
+    serves. Explicit exclude patterns win over include patterns.
+    """
+    scope = str(getattr(cfg, "scope", "section") or "section").lower()
+    if scope in {"single", "list"}:
+        return False
+    lowered = url.lower()
+    for pattern in getattr(cfg, "exclude_url_patterns", None) or []:
+        if pattern.lower() in lowered:
+            return False
+    includes = getattr(cfg, "include_url_patterns", None) or []
+    if includes and not any(pattern.lower() in lowered for pattern in includes):
+        return False
+    if scope == "site":
+        return True
+    # "section": stay under the directory each start URL lives in.
+    for start in cfg.start_urls:
+        parsed = urllib.parse.urlparse(start)
+        prefix = parsed.path.rsplit("/", 1)[0] or "/"
+        candidate = urllib.parse.urlparse(url)
+        if candidate.netloc == parsed.netloc and candidate.path.startswith(prefix):
+            return True
+    return False
+
+
 def _enqueue_discovered_links(
     discovered_links: List[str],
     cfg: SiteConfig,
@@ -146,6 +186,11 @@ def _enqueue_discovered_links(
         enqueued.add(normalized)
         if is_download_link(normalized):
             download_links.add(normalized)
+        if str(getattr(cfg, "kind", "catalog")).lower() == "content":
+            # Content sources follow links by scope, not by catalog/product guesses.
+            if _content_scope_allows(normalized, cfg):
+                queue.append((normalized, depth + 1))
+            continue
         if guess_is_catalog_page(normalized, cfg):
             catalog_links.add(normalized)
             queue.appendleft((normalized, depth + 1))
@@ -191,6 +236,7 @@ def crawl_site(
     checkpoint_path = os.path.join(site_dir, "checkpoint.json")
     products_path = os.path.join(site_dir, "products.jsonl")
     catalog_entries_path = os.path.join(site_dir, "catalog_entries.jsonl")
+    pages_path = os.path.join(site_dir, "pages.jsonl")
     report_path = os.path.join(site_dir, "report.json")
     page_cache = PageCache(site_dir, cfg)
     pages_reused = pages_changed = http_not_modified = fetch_failures = 0
@@ -208,6 +254,11 @@ def crawl_site(
 
     parsed_product_urls: Set[str] = set()
     parsed_catalog_urls: Set[str] = set()
+    captured_page_urls: Set[str] = set()
+    page_rows: List[Dict[str, Any]] = []
+    pages_captured = pages_thin = 0
+    page_words = 0
+    is_content = str(getattr(cfg, "kind", "catalog")).lower() == "content"
     catalog_links: Set[str] = set()
     download_links: Set[str] = set()
     downloaded_urls: Set[str] = set()
@@ -230,6 +281,13 @@ def crawl_site(
         write_jsonl_fresh(products_path, [])
     if not resume and os.path.exists(catalog_entries_path):
         write_jsonl_fresh(catalog_entries_path, [])
+    if resume and os.path.exists(pages_path):
+        for row in load_jsonl(pages_path):
+            existing_url = canonicalize_url(str(row.get("url", "")).strip())
+            if existing_url:
+                captured_page_urls.add(existing_url)
+    if not resume and os.path.exists(pages_path):
+        write_jsonl_fresh(pages_path, [])
 
     pages_crawled = 0
     resumed = False
@@ -517,11 +575,28 @@ def crawl_site(
                 with open(snapshot_path, "w", encoding="utf-8", errors="ignore") as file:
                     file.write(html)
 
+            if is_content:
+                # A content source keeps the page itself. Product extraction, catalog
+                # detection and their keyword heuristics do not apply here.
+                if url not in captured_page_urls:
+                    page = extract_readable(url, html, min_words=getattr(cfg, "min_words", 25))
+                    if page is None:
+                        pages_thin += 1
+                        logging.info("skip thin page vendor=%s url=%s", cfg.name, url)
+                    else:
+                        captured_page_urls.add(url)
+                        page_rows.append(page.to_row())
+                        pages_captured += 1
+                        page_words += page.word_count
+                        if len(page_rows) >= PRODUCT_ROWS_FLUSH_SIZE:
+                            write_jsonl(pages_path, page_rows)
+                            page_rows = []
+
             if guess_is_catalog_page(url, cfg):
                 catalog_links.add(url)
 
             parsed_row = None
-            if guess_is_productish(url, cfg) and url not in parsed_product_urls and url not in parsed_catalog_urls:
+            if not is_content and guess_is_productish(url, cfg) and url not in parsed_product_urls and url not in parsed_catalog_urls:
                 if cache_matches and isinstance(cached.get("row"), dict):
                     parsed_row = dict(cached["row"])
                 else:
@@ -607,6 +682,8 @@ def crawl_site(
         write_jsonl(products_path, product_rows)
     if catalog_rows:
         write_jsonl(catalog_entries_path, catalog_rows)
+    if page_rows:
+        write_jsonl(pages_path, page_rows)
 
     with open(os.path.join(site_dir, "catalog_links.txt"), "w", encoding="utf-8") as file:
         for link in sorted(catalog_links):
@@ -679,6 +756,10 @@ def crawl_site(
         http_not_modified=http_not_modified,
         fetch_failures=fetch_failures,
         finish_reason="stopped" if stopped else "page_budget" if queue else "queue_exhausted",
+        kind="content" if is_content else "catalog",
+        pages_captured=pages_captured,
+        pages_thin=pages_thin,
+        page_words=page_words,
     )
     write_json(report_path, result.to_dict())
     _event(run_id, "crawl_done", **result.to_dict())

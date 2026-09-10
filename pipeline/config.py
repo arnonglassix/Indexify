@@ -35,6 +35,18 @@ class SiteConfig:
     use_playwright: bool = False
     js_fallback: bool = True
     custom_selectors: Dict[str, str] = field(default_factory=dict)
+    # "catalog" extracts products; "content" keeps the pages themselves as Markdown.
+    kind: str = "catalog"
+    # How far a content source may wander. Catalog crawls are bounded in practice by
+    # product_keywords; a content crawl has no such limit, so the scope is the guard.
+    #   single  - only the start URLs, no link following
+    #   list    - the given URLs, no link following (same as single, several pages)
+    #   section - stay under the start URL's path prefix
+    #   site    - anywhere on the allowed hosts, bounded by max_pages
+    scope: str = "section"
+    include_url_patterns: List[str] = field(default_factory=list)
+    exclude_url_patterns: List[str] = field(default_factory=list)
+    min_words: int = 25
 
 
 _DEFAULT_VENDOR_RECORDS: List[Dict[str, Any]] = [
@@ -374,6 +386,13 @@ def build_vendor_configs() -> List[SiteConfig]:
         max_depth = int(vendor.get("max_depth") or DEFAULT_MAX_DEPTH)
         custom_sel = vendor.get("custom_selectors") or {}
         prod_kw = vendor.get("product_keywords")
+        kind = "content" if str(vendor.get("kind") or "").strip().lower() == "content" else "catalog"
+        scope = str(vendor.get("scope") or "").strip().lower()
+        if scope not in {"single", "list", "section", "site"}:
+            scope = "section"
+        if kind == "content" and scope in {"single", "list"}:
+            # Following links is what "one page" is asking not to do.
+            max_depth = 0
         cfg = SiteConfig(
             name=name,
             start_urls=start_urls,
@@ -382,6 +401,11 @@ def build_vendor_configs() -> List[SiteConfig]:
             max_pages=max_pages,
             max_depth=max_depth,
             custom_selectors=custom_sel if isinstance(custom_sel, dict) else {},
+            kind=kind,
+            scope=scope,
+            include_url_patterns=[str(item) for item in (vendor.get("include_url_patterns") or [])],
+            exclude_url_patterns=[str(item) for item in (vendor.get("exclude_url_patterns") or [])],
+            min_words=int(vendor.get("min_words") or 25),
         )
         if prod_kw and isinstance(prod_kw, list):
             cfg.product_keywords = prod_kw
