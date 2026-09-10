@@ -1,4 +1,6 @@
 # Same runtime as the main HOLYCOW image. Prefer `Dockerfile` in compose.
+FROM rclone/rclone:1.75.1 AS cloud-tools
+
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -11,6 +13,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+COPY --from=cloud-tools /usr/local/bin/rclone /usr/local/bin/rclone
 COPY . .
 
 EXPOSE 8777

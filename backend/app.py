@@ -10,13 +10,15 @@ from typing import AsyncGenerator
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 from .core.config import settings
 from .core.database import db_manager
 from .core.security import authorize_catalog, authorize_management
-from .routers import ai_crawler, companies, crawler, health, products, search, security, users, vendors, websocket
+from .routers import ai_crawler, backups, companies, crawler, health, products, search, security, users, vendors, websocket
 from .mcp.server import mcp_router
 
 logging.basicConfig(
@@ -28,7 +30,7 @@ logger = logging.getLogger("holycow.backend")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
-    logger.info("Initializing HOLYCOW INDEX 2.0 Backend & MCP Service...")
+    logger.info("Initializing Indexify Backend & MCP Service...")
     settings.ensure_dirs()
     db_manager.wait_for_connection()
     try:
@@ -44,7 +46,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     except Exception as exc:
         logger.warning("Operator key bootstrap skipped: %s", exc)
     from .services.automation_service import automation_service
+    from .services.cloud_backup_service import cloud_backup_service
     if "pytest" not in sys.modules:
+        cloud_backup_service.start()
         # The crawl/schedule worker is gated by DISABLE_AUTOMATION, but loading
         # existing catalogs into the DB is safe on any node and runs regardless.
         if not settings.DISABLE_AUTOMATION:
@@ -56,17 +60,21 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         except Exception as exc:
             logger.warning("Catalog bootstrap skipped: %s", exc)
     yield
+    cloud_backup_service.stop()
     automation_service.stop()
-    logger.info("Shutting down HOLYCOW INDEX 2.0 Backend & MCP Service...")
+    logger.info("Shutting down Indexify Backend & MCP Service...")
     db_manager.close()
 
 
 app = FastAPI(
-    title="HOLYCOW INDEX API & Glassix MCP Server",
+    title="Indexify API & Glassix MCP Server",
     description="Unified Enterprise Crawler, PGVector Search & Model Context Protocol (MCP) Server for Glassix AI",
     version="2.0.0",
     lifespan=lifespan,
 )
+
+# Compresses the portal bundle and JSON payloads; SSE streams stay uncompressed.
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 # CORS middleware for React Admin Portal
 app.add_middleware(
@@ -74,7 +82,7 @@ app.add_middleware(
     allow_origins=settings.CORS_ORIGINS,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization", "x-api-key", "x-super-admin-key", "x-company-admin-key", "x-company-api-key", "x-company-id"],
+    allow_headers=["Content-Type", "Authorization", "x-api-key", "x-super-admin-key", "x-company-admin-key", "x-company-api-key", "x-company-id", "x-portal-csrf", "x-portal-client"],
 )
 
 
@@ -82,8 +90,12 @@ app.add_middleware(
 async def add_process_time_and_log(request: Request, call_next):
     start_time = time.time()
     response = await call_next(request)
-    from .core.audit import record_request
-    record_request(request, response.status_code)
+    from .core.audit import build_record, write_record
+    record = build_record(request, response.status_code)
+    if record is not None:
+        # Appending holds a process-wide lock, which would otherwise stall the event
+        # loop -- and every other in-flight request -- on each admin call.
+        await run_in_threadpool(write_record, record)
     process_time = round(time.time() - start_time, 4)
     response.headers["X-Process-Time"] = str(process_time)
     return response
@@ -91,8 +103,11 @@ async def add_process_time_and_log(request: Request, call_next):
 
 # Include Routers
 app.include_router(health.router)
+from .routers import operations
+app.include_router(operations.router, dependencies=[Depends(authorize_management)])
 app.include_router(crawler.router, dependencies=[Depends(authorize_management)])
 app.include_router(companies.router, dependencies=[Depends(authorize_management)])
+app.include_router(backups.router, dependencies=[Depends(authorize_management)])
 app.include_router(security.router, dependencies=[Depends(authorize_management)])
 app.include_router(search.router, dependencies=[Depends(authorize_catalog)])
 app.include_router(vendors.router, dependencies=[Depends(authorize_management)])
@@ -102,13 +117,25 @@ app.include_router(mcp_router)
 app.include_router(ai_crawler.router, dependencies=[Depends(authorize_management)])
 app.include_router(users.router, dependencies=[Depends(authorize_management)])
 
+class PortalStatics(StaticFiles):
+    """Vite stamps a content hash into every asset filename, so those never change and
+    can be cached indefinitely. index.html keeps its name, so it must revalidate or a
+    browser would keep loading the previous deployment's asset URLs."""
+
+    def file_response(self, full_path, stat_result, scope, status_code: int = 200):
+        response = super().file_response(full_path, stat_result, scope, status_code)
+        if "/assets/" in scope.get("path", ""):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 # Mount static files if present (e.g., out_catalogs, dashboard, admin portal build)
 dist_dir = settings.PROJECT_ROOT / "scripts" / "admin-portal" / "dist"
 if dist_dir.exists():
-    app.mount("/portal", StaticFiles(directory=str(dist_dir), html=True), name="portal")
-    assets_dir = dist_dir / "assets"
-    if assets_dir.exists():
-        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+    # The build emits relative "./assets/..." URLs, so everything is served under /portal.
+    app.mount("/portal", PortalStatics(directory=str(dist_dir), html=True), name="portal")
 
 def _catalog_file(base, catalog_path: str):
     from fastapi.responses import FileResponse
@@ -160,7 +187,7 @@ def root(request: Request):
     if dist_dir.exists() and "text/html" in request.headers.get("accept", ""):
         return RedirectResponse(url="/portal/")
     return {
-        "service": "HOLYCOW INDEX 2.0",
+        "service": "Indexify",
         "docs": "/docs",
         "health": "/health",
         "admin_portal": "/portal/" if dist_dir.exists() else "http://localhost:3000",

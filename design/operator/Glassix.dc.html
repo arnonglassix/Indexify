@@ -1,0 +1,70 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+    body { margin: 0; }
+    a { color:#818cf8; } a:hover { color:#a5b4fc; }
+    .mono { font-family:'JetBrains Mono',monospace; }
+    .pnl { background:#131a2a; border:1px solid #1e293b; border-radius:12px; }
+    .nav { display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:8px;color:#94a3b8;font-weight:600; }
+    .nav.on { background:#1e1b4b;color:#c7d2fe;font-weight:700;border:1px solid #312e81; }
+    .fld { display:flex;align-items:center;justify-content:space-between;background:#0b1220;border:1px solid #1e293b;border-radius:8px;padding:11px 13px;direction:ltr; }
+  </style>
+</helmet>
+<div style="direction:rtl;width:1440px;height:940px;box-sizing:border-box;overflow:hidden;
+     background:radial-gradient(circle at 100% 0%, rgba(99,102,241,.12) 0%, transparent 45%), #0b0f1a;
+     font-family:'Assistant',system-ui,sans-serif;color:#e2e8f0;">
+  <div style="height:60px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;background:#0d1220;border-bottom:1px solid #1e293b;">
+    <div style="display:flex;align-items:center;gap:11px;"><div style="width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#4338ca,#6366f1);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;">H</div><div style="font-size:16px;font-weight:800;color:#f1f5f9;">HOLYCOW INDEX</div></div>
+    <div class="mono" style="font-size:12px;color:#64748b;">gamida / Glassix</div>
+  </div>
+  <div style="display:flex;height:880px;">
+    <div style="width:210px;flex:0 0 210px;padding:16px 12px;background:#0d1220;border-inline-start:1px solid #1e293b;">
+      <div class="pnl" style="padding:11px 12px;margin-bottom:14px;background:#111827;"><div style="font-size:13px;font-weight:800;color:#f1f5f9;">גמידה שירותים ומסחר</div><div class="mono" style="font-size:11px;color:#64748b;">Gamida Trade</div></div>
+      <div style="display:flex;flex-direction:column;gap:3px;"><div class="nav">◎ מבט כללי</div><div class="nav">▦ אינדקסים</div><div class="nav">◐ סחיבה חיה</div><div class="nav">⌕ חיפוש</div><div class="nav on">⊹ Glassix</div><div class="nav">⚇ צוות</div></div>
+    </div>
+    <div style="flex:1;padding:22px 26px;overflow:hidden;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+        <div><div style="font-size:22px;font-weight:800;color:#f8fafc;">חיבור Glassix · MCP</div><div style="color:#64748b;font-size:14px;">Glassix פונה אלינו (inbound) — אין צורך בשליחה יוצאת</div></div>
+        <div style="display:flex;align-items:center;gap:8px;background:#052e2b;color:#34d399;padding:7px 14px;border-radius:999px;font-weight:700;font-size:13px;border:1px solid #064e3b;"><span style="width:7px;height:7px;border-radius:50%;background:#34d399;box-shadow:0 0 8px #34d399;"></span>מחובר</div>
+      </div>
+      <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:16px;">
+        <!-- connection details -->
+        <div class="pnl" style="padding:20px;">
+          <div style="font-size:15px;font-weight:800;color:#f1f5f9;margin-bottom:14px;">פרטי חיבור להדבקה ב-Glassix</div>
+          <div style="color:#64748b;font-size:12px;margin-bottom:5px;">MCP Server URL</div>
+          <div class="fld" style="margin-bottom:14px;"><span class="mono" style="font-size:12px;color:#cbd5e1;">https://api.holycow.io/mcp/gamida</span><span style="color:#818cf8;font-size:12px;font-weight:700;cursor:pointer;">העתק</span></div>
+          <div style="color:#64748b;font-size:12px;margin-bottom:5px;">x-api-key</div>
+          <div class="fld" style="margin-bottom:14px;"><span class="mono" style="font-size:12px;color:#cbd5e1;">hc_live_••••••••••••••4a2f</span><span style="color:#818cf8;font-size:12px;font-weight:700;cursor:pointer;">העתק</span></div>
+          <div style="color:#64748b;font-size:12px;margin-bottom:5px;">x-company-id</div>
+          <div class="fld" style="margin-bottom:16px;"><span class="mono" style="font-size:12px;color:#cbd5e1;">gamida</span><span style="color:#818cf8;font-size:12px;font-weight:700;cursor:pointer;">העתק</span></div>
+          <button style="border:none;cursor:pointer;background:#6366f1;color:#fff;font-weight:800;font-size:13px;padding:11px 18px;border-radius:9px;font-family:inherit;">בדוק חיבור</button>
+          <span style="margin-inline-start:12px;color:#34d399;font-size:13px;font-weight:700;">✓ initialize · 200 OK</span>
+        </div>
+        <!-- tools -->
+        <div class="pnl" style="padding:20px;">
+          <div style="font-size:15px;font-weight:800;color:#f1f5f9;margin-bottom:6px;">כלים חשופים (MCP tools)</div>
+          <div style="color:#64748b;font-size:12px;margin-bottom:14px;">הפעל ב-Agent של Glassix</div>
+          <div style="display:flex;flex-direction:column;gap:9px;">
+            <div style="display:flex;align-items:center;gap:11px;background:#0b1220;border:1px solid #1e293b;border-radius:9px;padding:11px 13px;"><span style="width:18px;height:18px;border-radius:5px;background:#6366f1;color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;">✓</span><span class="mono" style="font-size:12px;color:#cbd5e1;">holycow_hybrid_search</span></div>
+            <div style="display:flex;align-items:center;gap:11px;background:#0b1220;border:1px solid #1e293b;border-radius:9px;padding:11px 13px;"><span style="width:18px;height:18px;border-radius:5px;background:#6366f1;color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;">✓</span><span class="mono" style="font-size:12px;color:#cbd5e1;">holycow_get_product_details</span></div>
+            <div style="display:flex;align-items:center;gap:11px;background:#0b1220;border:1px solid #1e293b;border-radius:9px;padding:11px 13px;"><span style="width:18px;height:18px;border-radius:5px;background:#6366f1;color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;">✓</span><span class="mono" style="font-size:12px;color:#cbd5e1;">holycow_recommend_alternatives</span></div>
+            <div style="display:flex;align-items:center;gap:11px;background:#0b1220;border:1px solid #1e293b;border-radius:9px;padding:11px 13px;"><span style="width:18px;height:18px;border-radius:5px;background:#6366f1;color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;">✓</span><span class="mono" style="font-size:12px;color:#cbd5e1;">holycow_compare_products</span></div>
+          </div>
+          <div style="margin-top:14px;background:#0b1220;border:1px dashed #334155;border-radius:9px;padding:11px;color:#64748b;font-size:12px;line-height:1.6;">מפתח חי קשור לחברה שלו — לא ניתן לשאול חברה אחרת. בידוד מלא.</div>
+        </div>
+      </div>
+      <div class="mono" style="margin-top:14px;color:#475569;font-size:12px;">HOLYCOW INDEX · Operator UI · מסך 5/5 — Glassix / MCP</div>
+    </div>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

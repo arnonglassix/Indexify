@@ -24,7 +24,7 @@ def test_health_endpoints():
 
     r3 = client.get("/")
     assert r3.status_code == 200
-    assert "HOLYCOW INDEX" in r3.json()["service"]
+    assert "Indexify" in r3.json()["service"]
 
 
 def test_crawler_status_endpoint():

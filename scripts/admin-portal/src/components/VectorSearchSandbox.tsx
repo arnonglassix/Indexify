@@ -76,7 +76,7 @@ export function VectorSearchSandbox({ activeCompany, apiKeys, showToast }: Vecto
         <div className="section">
             <div className="section-header">
                 <div>
-                    <h2> HOLYCOW PGVector Search Sandbox</h2>
+                    <h2> Indexify PGVector Search Sandbox</h2>
                     <p className="section-desc">
                         Test dense vector embeddings, cosine semantic similarity, and hybrid RRF rankings in real time.
                         {activeCompany && <span> (Company: <strong>{activeCompany.name}</strong>)</span>}

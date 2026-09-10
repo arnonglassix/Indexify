@@ -59,6 +59,7 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
     const [users, setUsers] = useState<CompanyUser[]>([]);
     const [loading, setLoading] = useState(false);
     const [showModal, setShowModal] = useState(false);
+    const [editingUser, setEditingUser] = useState<CompanyUser | null>(null);
 
     // Form State
     const [email, setEmail] = useState('');
@@ -86,21 +87,25 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
 
     async function handleCreateUser(e: React.FormEvent) {
         e.preventDefault();
-        if (!email.trim() || !password.trim()) {
+        if (!email.trim() || (!editingUser && password.length < 10)) {
             alert(lang === 'he' ? 'אנא הזן אימייל וסיסמה' : 'Please enter email and password');
             return;
         }
         setSaving(true);
         try {
-            await api.createCompanyUser(keys, company.company_id, {
+            if (editingUser) await api.updateCompanyUser(keys, company.company_id, editingUser.user_id, {
+                full_name: fullName.trim(), role, ...(password ? { password } : {}),
+            });
+            else await api.createCompanyUser(keys, company.company_id, {
                 email: email.trim(),
                 full_name: fullName.trim() || email.split('@')[0],
-                password: password.trim(),
+                password,
                 role,
                 active: true,
             });
-            onToast(lang === 'he' ? `המשתמש ${email} נוסף בהצלחה!` : `User ${email} added successfully!`, 'success');
+            onToast(lang === 'he' ? `פרטי המשתמש ${email} נשמרו` : `User ${email} saved`, 'success');
             setShowModal(false);
+            setEditingUser(null);
             setEmail('');
             setFullName('');
             setPassword('');
@@ -149,6 +154,11 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
 
     return (
         <div style={{ direction: dir, padding: '10px 0' }}>
+            <div className="card" style={{ marginBottom: 18 }}>
+                <h2>{lang === 'he' ? 'כניסה עצמאית לחברה' : 'Company sign-in'}</h2>
+                <p>{lang === 'he' ? 'הוסיפו משתמש בתפקיד מנהל או בעלים לניהול עצמאי של האינדקסים והצוות. שתפו עם העובדים את הקישור הזה:' : 'Create an owner or admin account for independent catalog and team management. Share this link with your team:'}</p>
+                <a href={`${window.location.origin}/portal/#/login/${encodeURIComponent(company.company_id)}`} target="_blank" rel="noreferrer">{`${window.location.origin}/portal/#/login/${company.company_id}`}</a>
+            </div>
             {/* Header Banner - Pastel Gradient */}
             <div
                 style={{
@@ -190,7 +200,7 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
                 </div>
 
                 <div style={{ display: 'flex', gap: '10px' }}>
-                    <button className="btn" onClick={() => setShowModal(true)}>
+                    <button className="btn" onClick={() => { setEditingUser(null); setEmail(''); setFullName(''); setPassword(''); setRole('catalog_editor'); setShowModal(true); }}>
                         {t.addUserBtn}
                     </button>
                     <button className="btn ghost" onClick={loadUsers} disabled={loading}>
@@ -301,6 +311,7 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
                                             </td>
                                             <td>
                                                 <div style={{ display: 'flex', gap: '6px' }}>
+                                                    <button className="btn ghost btn-xs" onClick={() => { setEditingUser(u); setEmail(u.email); setFullName(u.full_name); setPassword(''); setRole(u.role); setShowModal(true); }}>{lang === 'he' ? 'עריכת הרשאות וסיסמה' : 'Edit role and password'}</button>
                                                     <button
                                                         className="btn ghost btn-xs"
                                                         onClick={() => handleToggleActive(u)}
@@ -327,10 +338,10 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
             {/* Add User Modal */}
             {showModal && (
                 <div className="modal-overlay" onClick={() => setShowModal(false)}>
-                    <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '520px' }}>
+                    <div className="modal" role="dialog" aria-modal="true" aria-label={lang === 'he' ? 'פרטי משתמש' : 'User details'} onClick={(e) => e.stopPropagation()} style={{ maxWidth: '520px' }}>
                         <div className="modal-header">
                             <h2 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--ink)' }}>
-                                {t.addUserBtn} - {company.name}
+                                {editingUser ? (lang === 'he' ? 'עדכון משתמש' : 'Update user') : t.addUserBtn} - {company.name}
                             </h2>
                             <button className="modal-close" onClick={() => setShowModal(false)}>
                                 <Icon name="close" size={15} />
@@ -346,6 +357,8 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
                                     <label className="label">{lang === 'he' ? 'כתובת אימייל (Username) *' : 'Email Address *'}</label>
                                     <input
                                         type="email"
+                                        aria-label={lang === 'he' ? 'דוא״ל המשתמש' : 'User email'}
+                                        readOnly={!!editingUser}
                                         className="input"
                                         placeholder="user@company.com"
                                         value={email}
@@ -359,6 +372,7 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
                                     <label className="label">{lang === 'he' ? 'שם מלא *' : 'Full Name *'}</label>
                                     <input
                                         type="text"
+                                        aria-label={lang === 'he' ? 'שם המשתמש המלא' : 'User full name'}
                                         className="input"
                                         placeholder={lang === 'he' ? 'ישראל ישראלי' : 'John Doe'}
                                         value={fullName}
@@ -371,15 +385,18 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
                                     <label className="label">{lang === 'he' ? 'סיסמה מאובטחת *' : 'Secure Password *'}</label>
                                     <input
                                         type="password"
+                                        aria-label={lang === 'he' ? 'סיסמת המשתמש' : 'User password'}
                                         className="input"
                                         placeholder="••••••••••••"
                                         value={password}
                                         onChange={(e) => setPassword(e.target.value)}
-                                        required
+                                        required={!editingUser}
+                                        minLength={10}
+                                        maxLength={128}
                                         style={{ direction: 'ltr' }}
                                     />
                                     <div style={{ fontSize: '11px', color: 'var(--muted)', marginTop: '4px' }}>
-                                        {lang === 'he' ? 'הסיסמה תוצפן עם Salt ייחודי בתקן PBKDF2-HMAC-SHA256.' : 'Password hashed via OWASP PBKDF2-HMAC-SHA256 with 16-byte salt.'}
+                                        {editingUser ? (lang === 'he' ? 'השאירו ריק כדי לשמור את הסיסמה. שינוי הרשאה או סיסמה יבטל כניסות קודמות.' : 'Leave blank to keep the password. Role or password changes revoke previous sessions.') : (lang === 'he' ? 'יש לבחור סיסמה באורך 10 תווים לפחות. המשתמש יוכל להחליף אותה לאחר הכניסה.' : 'Choose at least 10 characters. Users can change their password after signing in.')}
                                     </div>
                                 </div>
 
@@ -387,10 +404,11 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
                                     <label className="label">{t.colRole}:</label>
                                     <select
                                         className="select"
+                                        aria-label={lang === 'he' ? 'תפקיד המשתמש' : 'User role'}
                                         value={role}
                                         onChange={(e) => setRole(e.target.value as CompanyUser['role'])}
                                     >
-                                        <option value="owner">{t.roleOwner}</option>
+                                        <option value="owner" disabled={api.userRole() === 'admin'}>{t.roleOwner}</option>
                                         <option value="admin">{t.roleAdmin}</option>
                                         <option value="catalog_editor">{t.roleEditor}</option>
                                         <option value="viewer">{t.roleViewer}</option>
@@ -402,7 +420,7 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
                                         {lang === 'he' ? 'ביטול' : 'Cancel'}
                                     </button>
                                     <button type="submit" className="btn" disabled={saving}>
-                                        {saving ? '...' : (lang === 'he' ? 'צור משתמש במרחב' : 'Create Member')}
+                                        {saving ? '...' : editingUser ? (lang === 'he' ? 'שמור שינויים' : 'Save changes') : (lang === 'he' ? 'צור משתמש במרחב' : 'Create Member')}
                                     </button>
                                 </div>
                             </form>

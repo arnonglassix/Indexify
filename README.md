@@ -1,4 +1,4 @@
-# 🐮 HOLYCOW INDEX 2.0 (PGVector + Glassix MCP Server)
+# Indexify (PGVector + Glassix MCP Server)
 
 Enterprise platform for web crawling vendor catalogs, hybrid semantic vector search using **PostgreSQL + PGVector (HNSW & GIN)**, and native **Model Context Protocol (MCP) Server** integration for **Glassix AI Agents**.
 
@@ -13,7 +13,7 @@ Enterprise platform for web crawling vendor catalogs, hybrid semantic vector sea
                                                │ (Model Context Protocol - JSON-RPC / SSE)
                                                ▼
 ┌──────────────────────┐         ┌─────────────────────────────────────┐
-│  Scraped Catalogs    │ ──────> │      HOLYCOW INDEX MCP Server       │
+│  Scraped Catalogs    │ ──────> │      Indexify MCP Server            │
 │  (out_catalogs/)     │         │   (FastAPI Backend :8777/mcp)       │
 └──────────────────────┘         └──────────────────┬──────────────────┘
                                                     │
@@ -54,7 +54,7 @@ Enterprise platform for web crawling vendor catalogs, hybrid semantic vector sea
 
 ## 📦 One-Click Installation & Deployment
 
-HOLYCOW INDEX 2.0 includes automated installer and uninstaller scripts for **Windows** and **Linux / Servers**:
+Indexify includes automated installer and uninstaller scripts for **Windows** and **Linux / Servers**:
 
 ### 🪟 Windows (Server / Desktop)
 
@@ -81,7 +81,7 @@ HOLYCOW INDEX 2.0 includes automated installer and uninstaller scripts for **Win
 
 ## 🛠️ Quick Start (Docker)
 
-Start PostgreSQL+PGVector, the HOLYCOW backend (portal + MCP + automation), and the admin UI:
+Start PostgreSQL+PGVector, the Indexify backend (portal + MCP + automation), and the admin UI:
 
 ```bash
 docker compose up -d --build
@@ -104,14 +104,14 @@ docker compose --profile crawl run --rm pipeline --mode crawl-sync --out /app/ou
 
 ## 🤖 Connecting to Glassix AI (MCP Guide)
 
-Follow these 3 simple steps to connect Glassix AI to HOLYCOW INDEX:
+Follow these 3 simple steps to connect Glassix AI to Indexify:
 
 1. **Open Glassix MCP Settings**:
    - In Glassix, navigate to **Settings > AI Agents > MCP**.
    - Click **Add Connection**.
 
 2. **Enter Connection Details**:
-   - **Name**: `HOLYCOW INDEX`
+   - **Name**: `Indexify`
    - **MCP Server URL**: `http://<YOUR_SERVER_HOST>:8777/mcp`
    - **Token / API Key**: Your configured `x-api-key` (or company endpoint key).
    - Click **Test Connection** -> **Save**.

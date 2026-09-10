@@ -1,8 +1,10 @@
+import { preloadScreen } from '../screens';
 import type { ReactElement, ReactNode } from 'react';
 import type { Company, TabId } from '../types';
 import { useI18n } from '../i18n';
 
 interface SidebarProps {
+    userRole?: string;
     activeTab: TabId;
     onSetTab: (tab: TabId) => void;
     activeCompany: Company | null;
@@ -36,16 +38,21 @@ const ICONS: Record<string, ReactElement> = {
     building: <Ico><rect x="4" y="3" width="16" height="18" rx="1.5" /><path d="M9 8h.01M15 8h.01M9 12h.01M15 12h.01M9 16h6" /></Ico>,
 };
 
-export function Sidebar({ activeTab, onSetTab, activeCompany, onCloseWorkspace }: SidebarProps) {
+export function Sidebar({ activeTab, onSetTab, activeCompany, onCloseWorkspace, userRole }: SidebarProps) {
     const hasCompany = !!activeCompany;
     const { t, lang } = useI18n();
     const he = lang === 'he';
+    const canEdit = userRole !== 'viewer';
+    const canAdmin = !userRole || ['owner', 'admin'].includes(userRole);
 
     const isActive = (tab: TabId, aliases: TabId[] = []) => activeTab === tab || aliases.includes(activeTab);
 
     const btn = (tab: TabId, icon: string, label: string, aliases: TabId[] = []) => (
         <button
             className={`menu-btn ${isActive(tab, aliases) ? 'active' : ''}`}
+            onPointerEnter={() => preloadScreen(tab)}
+            onFocus={() => preloadScreen(tab)}
+            onPointerDown={() => preloadScreen(tab)}
             onClick={() => onSetTab(tab)}
         >
             <span className="icon">{ICONS[icon]}</span>
@@ -68,29 +75,33 @@ export function Sidebar({ activeTab, onSetTab, activeCompany, onCloseWorkspace }
                     {/* Menu ordered by the product lifecycle: overview -> build -> use -> manage */}
                     <div className="sidebar-section">
                         <div className="sidebar-section-title">{he ? 'סקירה' : 'Overview'}</div>
-                        {btn('companyOverview', 'overview', t.tabCompanyOverview)}
+                        {btn('companyOperations', 'overview', he ? 'מצב החברה' : 'Company status')}
+                        {canAdmin && btn('companyOverview', 'overview', t.tabCompanyOverview)}
                     </div>
 
-                    <div className="sidebar-section">
+                    {canEdit && <div className="sidebar-section">
                         <div className="sidebar-section-title">{he ? 'בניית הקטלוג' : 'Build catalog'}</div>
                         {btn('companyIndexes', 'indexes', t.tabIndexes, INDEX_TABS)}
-                        {btn('crawlerDashboard', 'crawl', t.tabLiveCrawl)}
-                    </div>
+                        {canAdmin && btn('crawlerDashboard', 'crawl', t.tabLiveCrawl)}
+                    </div>}
 
                     <div className="sidebar-section">
                         <div className="sidebar-section-title">{he ? 'שימוש בקטלוג' : 'Use catalog'}</div>
                         {btn('companySearch', 'search', t.tabSearch, COMPANY_SEARCH_TABS)}
-                        {btn('glassixMcp', 'glassix', t.tabGlassix, GLASSIX_TABS)}
+                        {canEdit && btn('searchQuality', 'search', he ? 'איכות החיפוש' : 'Search quality')}
+                        {canAdmin && btn('glassixMcp', 'glassix', t.tabGlassix, GLASSIX_TABS)}
                     </div>
 
-                    <div className="sidebar-section">
+                    {canAdmin && <div className="sidebar-section">
                         <div className="sidebar-section-title">{he ? 'ניהול' : 'Manage'}</div>
                         {btn('companyUsers', 'team', t.tabTeam, TEAM_TABS)}
-                    </div>
+                        {(!userRole || userRole === 'owner') && btn('companyBackups', 'security', he ? 'גיבויים' : 'Backups')}
+                        {btn('configurationHistory', 'overview', he ? 'היסטוריית שינויים' : 'Change history')}
+                    </div>}
 
                     <div className="sidebar-bottom">
                         <button className="menu-btn back-btn" onClick={onCloseWorkspace}>
-                            <span className="icon">{ICONS.back}</span>{t.tabBackToHub}
+                            <span className="icon">{ICONS.back}</span>{userRole ? (he ? 'חזרה למצב החברה' : 'Back to company status') : t.tabBackToHub}
                         </button>
                     </div>
                 </>
@@ -99,11 +110,13 @@ export function Sidebar({ activeTab, onSetTab, activeCompany, onCloseWorkspace }
                     <div className="sidebar-section">
                         <div className="sidebar-section-title">{t.navMainHub}</div>
                         {btn('welcome', 'home', t.tabHome)}
+                        {btn('operations', 'overview', he ? 'מצב כל החברות' : 'All company status')}
                         {btn('manageCompanies', 'companies', t.tabManageCompanies)}
                     </div>
                     <div className="sidebar-section">
                         <div className="sidebar-section-title">{t.navGlobalGov}</div>
                         {btn('globalSecurity', 'security', t.tabGlobalSecurity)}
+                        {btn('globalBackups', 'security', he ? 'גיבויים וענן' : 'Backups & cloud')}
                     </div>
                 </>
             )}

@@ -39,8 +39,11 @@ def list_vendors(request: Request, company_id: Optional[str] = Query(default=Non
 
 
 @router.get("/api/v1/index-templates")
-def list_index_templates():
+def list_index_templates(request: Request):
     templates = index_service.get_templates()
+    if not request.state.principal.is_operator:
+        from ..services.configuration_history import redact
+        templates = redact(templates)
     return {"ok": True, "templates": templates, "count": len(templates)}
 
 
@@ -60,7 +63,7 @@ async def save_vendors(request: Request, company_id: Optional[str] = Query(defau
     records = payload
     if isinstance(payload, dict):
         cid = str(payload.get("company_id") or cid or "").strip() or None
-        records = payload.get("vendors") or payload.get("indexes") or payload
+        records = payload['vendors'] if 'vendors' in payload else payload['indexes'] if 'indexes' in payload else payload
     if isinstance(records, dict):
         records = [records]
     if not isinstance(records, list):

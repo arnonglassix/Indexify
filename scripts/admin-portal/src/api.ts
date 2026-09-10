@@ -15,8 +15,20 @@ import type {
     CompanyUserCreatePayload,
 } from './types';
 
+export interface PortalSession { user: CompanyUser; csrf: string; expires_at: number }
+let portalSession: PortalSession | null = null;
+export function setPortalSession(session: PortalSession | null) { portalSession = session; }
+export function hasCatalogAccess() { return !!portalSession && portalSession.user.role !== 'viewer'; }
+export function isUserSession() { return portalSession !== null; }
+export function userRole() { return portalSession?.user.role; }
+
 function buildHeaders(keys: ApiKeys, companyId?: string): Record<string, string> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (portalSession) {
+        headers['x-portal-csrf'] = portalSession.csrf;
+        if (companyId) headers['x-company-id'] = companyId;
+        return headers;
+    }
     if (keys.apiKey) headers['x-api-key'] = keys.apiKey;
     if (keys.companyEndpointKey) headers['x-company-api-key'] = keys.companyEndpointKey;
     if (keys.superAdminKey) headers['x-super-admin-key'] = keys.superAdminKey;
@@ -25,9 +37,57 @@ function buildHeaders(keys: ApiKeys, companyId?: string): Record<string, string>
     return headers;
 }
 
+export type BackupMode = 'configuration' | 'data';
+export interface BackupSummary {
+    backup_id: string; created_at: number; scope: string; mode: BackupMode;
+    size_bytes: number; file_count: number; database_included: boolean; verified_at: number;
+    company_ids: string[];
+}
+export interface CloudBackupConfig {
+    enabled: boolean; remote: string; folder: string; interval_hours: number; mode: BackupMode;
+}
+export interface CloudBackupState {
+    config: CloudBackupConfig; remotes: string[]; connection_error: string | null; next_run_at: number | null;
+    status: { state: string; last_success_at?: number; started_at?: number; error?: string; backup_id?: string };
+}
+function backupsUrl(companyId?: string) {
+    return companyId ? `/v1/admin/companies/${encodeURIComponent(companyId)}/backups` : '/v1/admin/backups';
+}
+export async function listBackups(keys: ApiKeys, companyId?: string) {
+    return handleResponse<{ items: BackupSummary[] }>(await fetch(backupsUrl(companyId), { headers: buildHeaders(keys, companyId) }));
+}
+export async function createBackup(keys: ApiKeys, mode: BackupMode, companyId?: string) {
+    return handleResponse<BackupSummary>(await fetch(backupsUrl(companyId), { method: 'POST', headers: buildHeaders(keys, companyId), body: JSON.stringify({ mode }) }));
+}
+export async function verifyBackup(keys: ApiKeys, id: string, companyId?: string) {
+    return handleResponse<{ ok: boolean }>(await fetch(`${backupsUrl(companyId)}/${encodeURIComponent(id)}/verify`, { method: 'POST', headers: buildHeaders(keys, companyId) }));
+}
+export async function downloadBackup(keys: ApiKeys, id: string, companyId?: string) {
+    const response = await fetch(`${backupsUrl(companyId)}/${encodeURIComponent(id)}/download`, { headers: buildHeaders(keys, companyId) });
+    if (!response.ok) { await handleResponse(response); return; }
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement('a');
+    link.href = url; link.download = `holycow-${id}.zip`;
+    document.body.appendChild(link); link.click(); link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+export async function loadCloudBackup(keys: ApiKeys) {
+    return handleResponse<CloudBackupState>(await fetch('/v1/admin/backups/cloud', { headers: buildHeaders(keys) }));
+}
+export async function saveCloudBackup(keys: ApiKeys, config: CloudBackupConfig) {
+    return handleResponse(await fetch('/v1/admin/backups/cloud', { method: 'PUT', headers: buildHeaders(keys), body: JSON.stringify(config) }));
+}
+export async function testCloudBackup(keys: ApiKeys, config: CloudBackupConfig) {
+    return handleResponse(await fetch('/v1/admin/backups/cloud/test', { method: 'POST', headers: buildHeaders(keys), body: JSON.stringify(config) }));
+}
+export async function runCloudBackup(keys: ApiKeys) {
+    return handleResponse(await fetch('/v1/admin/backups/cloud/run', { method: 'POST', headers: buildHeaders(keys) }));
+}
+
 async function handleResponse<T>(resp: Response): Promise<T> {
     const data = await resp.json();
     if (!resp.ok) {
+        if (resp.status === 401 && portalSession) window.dispatchEvent(new Event('portal-session-expired'));
         const msg = data?.error?.message ?? data?.detail ?? `HTTP ${resp.status}`;
         throw new Error(String(msg));
     }
@@ -43,6 +103,7 @@ async function handleCrawlerResponse<T>(resp: Response): Promise<T> {
         data = { ok: false, error: raw || `HTTP ${resp.status}` };
     }
     if (!resp.ok || data?.ok === false) {
+        if (resp.status === 401 && portalSession) window.dispatchEvent(new Event('portal-session-expired'));
         const msg = (typeof data.error === 'object' ? data.error?.message : data.error) ?? data.detail ?? `HTTP ${resp.status}`;
         throw new Error(String(msg));
     }
@@ -50,6 +111,7 @@ async function handleCrawlerResponse<T>(resp: Response): Promise<T> {
 }
 
 function buildCrawlerHeaders(keys: ApiKeys, companyId: string): Record<string, string> {
+    if (portalSession) return buildHeaders(keys, companyId);
     const headers: Record<string, string> = {
         'Content-Type': 'application/json',
         'x-company-id': companyId,
@@ -281,8 +343,34 @@ export async function bootstrapSession(keys: ApiKeys, companyId?: string, rotate
     if (companyId) q.set('company_id', companyId);
     if (rotateCompany) q.set('rotate_company', 'true');
     const suffix = q.toString() ? `?${q.toString()}` : '';
-    const resp = await fetch(`/v1/admin/session/bootstrap${suffix}`, { method: 'GET', headers: buildHeaders(keys, companyId) });
+    // Bounded so an unresponsive backend falls through to the loopback helper below
+    // instead of leaving the portal waiting on a request that never settles.
+    const resp = await fetch(`/v1/admin/session/bootstrap${suffix}`, {
+        method: 'GET', headers: buildHeaders(keys, companyId), signal: AbortSignal.timeout(15000),
+    });
     return handleResponse<SessionBootstrapResponse>(resp);
+}
+
+export async function restoreLocalSession(keys: ApiKeys): Promise<SessionBootstrapResponse> {
+    try {
+        const session = await bootstrapSession(keys);
+        if (session.global?.super_admin_key) return session;
+    } catch {
+        // Docker's network boundary may prevent the native loopback bootstrap.
+    }
+    if (!['127.0.0.1', 'localhost'].includes(window.location.hostname)) {
+        throw new Error('Local session recovery is unavailable');
+    }
+    // The launcher starts this loopback-only host helper. It accepts only the
+    // local production portal Origin and obtains an authenticated Docker session.
+    // The timeout stays above the helper's own 45s `docker compose exec` budget
+    // (scripts/docker-local-session.cjs); a cold container legitimately takes that
+    // long, so shortening it here would break first launch.
+    const response = await fetch('http://127.0.0.1:18777/session', {
+        method: 'POST', headers: { 'x-holycow-local-session': '1' },
+        credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(50000),
+    });
+    return handleResponse<SessionBootstrapResponse>(response);
 }
 
 export async function openWorkspace(keys: ApiKeys, companyId: string): Promise<WorkspaceResponse> {
@@ -748,4 +836,26 @@ export async function correctLocalLearning(keys: ApiKeys, companyId: string, cor
 export async function loadIndexTemplates(keys: ApiKeys, companyId?: string): Promise<{ ok: boolean; templates: import('./types').CompanyIndex[]; count: number }> {
     const resp = await fetch('/api/v1/index-templates', { method: 'GET', headers: buildHeaders(keys, companyId) });
     return handleCrawlerResponse(resp);
+}
+
+export async function portalRequest<T>(keys: ApiKeys, path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
+    return handleResponse<T>(await fetch(path, { method, headers: buildHeaders(keys),
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal }));
+}
+export async function signInUser(company_id: string, email: string, password: string) {
+    return handleResponse<PortalSession>(await fetch('/v1/auth/company-login', { method: 'POST',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ company_id, email, password }) }));
+}
+export async function currentUserSession() {
+    return handleResponse<PortalSession>(await fetch('/v1/auth/session', { cache: 'no-store' }));
+}
+export async function signOutUser() {
+    await handleResponse(await fetch('/v1/auth/logout', { method: 'POST', headers: { 'x-portal-client': '1' } }));
+    setPortalSession(null);
+}
+export async function changeUserPassword(current_password: string, new_password: string) {
+    await handleResponse(await fetch('/v1/auth/password', { method: 'POST', headers: {
+        'Content-Type': 'application/json', 'x-portal-csrf': portalSession?.csrf || '',
+    }, body: JSON.stringify({ current_password, new_password }) }));
+    setPortalSession(null);
 }

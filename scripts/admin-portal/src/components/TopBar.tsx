@@ -4,6 +4,7 @@ import type { Company, GlobalKeys, CompanyScopedKeys } from '../types';
 import { useI18n } from '../i18n';
 
 interface TopBarProps {
+    onUserSignIn?: () => void;
     globalKeys: GlobalKeys;
     companyKeys: CompanyScopedKeys;
     onGlobalKeysChange: (keys: GlobalKeys) => void;
@@ -11,12 +12,14 @@ interface TopBarProps {
     activeCompany: Company | null;
     activeRole: string;
     hasKeys: boolean;
+    restoringAccess: boolean;
     onProvisionKeys?: (overwrite?: boolean) => Promise<void> | void;
     onCompanyLogin: (companyId: string, adminKey: string) => Promise<void>;
     onCredentialsSaved: () => void;
 }
 
 export function TopBar({
+    onUserSignIn,
     globalKeys,
     companyKeys,
     onGlobalKeysChange,
@@ -24,6 +27,7 @@ export function TopBar({
     activeCompany,
     activeRole,
     hasKeys,
+    restoringAccess,
     onProvisionKeys,
     onCompanyLogin,
     onCredentialsSaved,
@@ -37,11 +41,11 @@ export function TopBar({
 
     // Auto-open settings if no keys configured on first load
     useEffect(() => {
-        if (!hasKeys) {
+        if (!hasKeys && !restoringAccess) {
             const timer = setTimeout(() => setOpen(true), 600);
             return () => clearTimeout(timer);
         }
-    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [hasKeys, restoringAccess]);
 
 
     return (
@@ -65,6 +69,7 @@ export function TopBar({
                     )}
                 </div>
                 <div className="topbar-right">
+                    {onUserSignIn && <button className="topbar-btn" onClick={onUserSignIn}>{lang === 'he' ? 'כניסת משתמש' : 'User sign-in'}</button>}
                     {/* Language Switcher Button */}
                     <button
                         className="lang-toggle-btn"

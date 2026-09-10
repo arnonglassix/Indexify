@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
 from ..core.config import settings
+from .configuration_history import tracked
 
 logger = logging.getLogger("holycow.index_service")
 
@@ -126,6 +127,7 @@ class IndexService:
             return []
         return [self.normalize_index(row) for row in rows if isinstance(row, dict) and row.get("name")]
 
+    @tracked('indexes')
     def save_indexes(self, company_id: str, records: List[Dict[str, Any]], *, sync_company: bool = True) -> List[Dict[str, Any]]:
         cid = _normalize_id(company_id)
         if not cid:
@@ -180,8 +182,8 @@ class IndexService:
         }
         with self._lock:
             os.makedirs(path.parent, exist_ok=True)
-            with open(path, "w", encoding="utf-8") as handle:
-                json.dump(payload, handle, indent=2, ensure_ascii=False)
+            from .catalog_storage import atomic_json
+            atomic_json(path, payload)
 
         if sync_company:
             try:

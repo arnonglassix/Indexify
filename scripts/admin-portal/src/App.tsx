@@ -1,19 +1,26 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
 import type { Company, TabId, ApiKeys, GlobalKeys, CompanyScopedKeys } from './types';
 import * as api from './api';
+import { screenLoaders, preloadScreen } from './screens';
 import { TopBar } from './components/TopBar';
 import { Sidebar } from './components/Sidebar';
 import { WelcomePage } from './components/WelcomePage';
-import { CompanyOverview } from './components/CompanyOverview';
-import { CompanySearch } from './components/CompanySearch';
-import { CompanyForm } from './components/CompanyForm';
-import { GlobalSecurity } from './components/GlobalSecurity';
-import { CrawlerDashboard } from './components/CrawlerDashboard';
-import { CompanyIndexes } from './components/CompanyIndexes';
-import { CompanyGlassix } from './components/CompanyGlassix';
-import { CompanyTeam } from './components/CompanyTeam';
 import { Toast } from './components/Toast';
 import { useI18n } from './i18n';
+import { UserAccountBar, UserSignIn } from './components/UserAccess';
+
+const CompanyOverview = lazy(screenLoaders.companyOverview);
+const Backups = lazy(screenLoaders.companyBackups);
+const CompanySearch = lazy(screenLoaders.companySearch);
+const CompanyForm = lazy(screenLoaders.manageCompanies);
+const GlobalSecurity = lazy(screenLoaders.globalSecurity);
+const CrawlerDashboard = lazy(screenLoaders.crawlerDashboard);
+const CompanyIndexes = lazy(screenLoaders.companyIndexes);
+const CompanyGlassix = lazy(screenLoaders.glassixMcp);
+const CompanyTeam = lazy(screenLoaders.companyUsers);
+const Operations = lazy(screenLoaders.operations);
+const SearchQuality = lazy(screenLoaders.searchQuality);
+const ConfigurationHistory = lazy(screenLoaders.configurationHistory);
 
 const KEYS_STORAGE_V2 = 'holycow_keys_v2';
 const KEYS_STORAGE_LEGACY = 'holycrawler_api_keys';
@@ -37,6 +44,10 @@ function normalizeCompanyId(companyId: string | null | undefined): string {
 }
 
 const COMPANY_HASH: Record<string, TabId> = {
+  status: 'companyOperations',
+  quality: 'searchQuality',
+  history: 'configurationHistory',
+  backups: 'companyBackups',
   overview: 'companyOverview',
   indexes: 'companyIndexes',
   crawl: 'crawlerDashboard',
@@ -46,6 +57,10 @@ const COMPANY_HASH: Record<string, TabId> = {
 };
 
 const HASH_COMPANY_SLUG: Partial<Record<TabId, string>> = {
+  companyOperations: 'status',
+  searchQuality: 'quality',
+  configurationHistory: 'history',
+  companyBackups: 'backups',
   companyOverview: 'overview',
   companyIndexes: 'indexes',
   vendorSources: 'indexes',
@@ -68,6 +83,8 @@ function parseLocationHash(): { companyId: string | null; tab: TabId } {
   }
   if (parts[0] === 'hub' && parts[1] === 'companies') return { companyId: null, tab: 'manageCompanies' };
   if (parts[0] === 'hub' && parts[1] === 'security') return { companyId: null, tab: 'globalSecurity' };
+  if (parts[0] === 'hub' && parts[1] === 'backups') return { companyId: null, tab: 'globalBackups' };
+  if (parts[0] === 'hub' && parts[1] === 'status') return { companyId: null, tab: 'operations' };
   return { companyId: null, tab: 'welcome' };
 }
 
@@ -78,6 +95,8 @@ function buildHash(tab: TabId, companyId: string | null): string {
   }
   if (tab === 'manageCompanies') return '#/hub/companies';
   if (tab === 'globalSecurity') return '#/hub/security';
+  if (tab === 'globalBackups') return '#/hub/backups';
+  if (tab === 'operations') return '#/hub/status';
   return '#/hub';
 }
 
@@ -107,6 +126,8 @@ function mapTab(tab: TabId): TabId {
 }
 
 const COMPANY_TABS: TabId[] = [
+  'companyOperations', 'searchQuality', 'configurationHistory',
+  'companyBackups',
   'companyOverview',
   'companySearch',
   'companyUsers',
@@ -173,6 +194,11 @@ export default function App() {
   const initialHash = parseLocationHash();
   const [tab, setTab] = useState<TabId>(initialHash.tab);
   const [companies, setCompanies] = useState<Company[]>([]);
+  const [companiesError, setCompaniesError] = useState('');
+  const companiesRequestVersion = useRef(0);
+  const [restoringAccess, setRestoringAccess] = useState(true);
+  const [userMode] = useState(() => localStorage.getItem('holycow_access_mode') === 'user' || window.location.hash.startsWith('#/login'));
+  const [userSession, setUserSession] = useState<api.PortalSession | null>(null);
   const [activeCompany, setActiveCompany] = useState<Company | null>(null);
   const [activeRole, setActiveRole] = useState('viewer');
   const [loading, setLoading] = useState(false);
@@ -197,6 +223,7 @@ export default function App() {
 
   // Persist keys to localStorage
   useEffect(() => {
+    if (userMode) return;
     const payload: StoredKeysV2 = {
       version: 2,
       global: {
@@ -206,7 +233,7 @@ export default function App() {
       companyScoped: companyKeysById,
     };
     localStorage.setItem(KEYS_STORAGE_V2, JSON.stringify(payload));
-  }, [globalKeys, companyKeysById]);
+  }, [globalKeys, companyKeysById, userMode]);
 
   const showToast = useCallback((message: string, type: 'info' | 'success' | 'error' = 'info') => {
     setToast({ message, type });
@@ -251,7 +278,9 @@ export default function App() {
   }, [applyGlobalKeys, applyCompanyKeys, globalKeys, companyKeysById]);
 
   const refreshCompanies = useCallback(async () => {
-    if (!activeApiKeys.superAdminKey && !activeApiKeys.companyAdminKey) {
+    const requestVersion = ++companiesRequestVersion.current;
+    setCompaniesError('');
+    if (!userSession && !activeApiKeys.superAdminKey && !activeApiKeys.companyAdminKey) {
       setCompanies([]);
       return;
     }
@@ -259,17 +288,97 @@ export default function App() {
     try {
       const data = await api.loadCompanies(activeApiKeys, activeCompany?.company_id);
       const list = data?.items || data?.companies || [];
+      if (requestVersion !== companiesRequestVersion.current) return;
       setCompanies(list);
       showToast(`${list.length} companies loaded`, 'success');
     } catch (err) {
+      if (requestVersion !== companiesRequestVersion.current) return;
       setCompanies([]);
+      setCompaniesError(err instanceof Error ? err.message : String(err));
       showToast(`Failed to load companies: ${err instanceof Error ? err.message : String(err)}`, 'error');
     } finally {
       setLoading(false);
     }
-  }, [activeApiKeys, activeCompany, showToast]);
+  }, [activeApiKeys, activeCompany, showToast, userSession]);
+
+  const acceptUserSession = async (session: api.PortalSession) => {
+    const requested = parseLocationHash();
+    api.setPortalSession(session);
+    localStorage.setItem('holycow_access_mode', 'user');
+    localStorage.removeItem(KEYS_STORAGE_V2); localStorage.removeItem(KEYS_STORAGE_LEGACY);
+    setGlobalKeys({ ...DEFAULT_GLOBAL_KEYS }); setCompanyKeysById({});
+    // The destination is known from the session alone, so fetch its chunk while the
+    // workspace request is in flight rather than waiting for it to resolve first.
+    const destination = requested.companyId === session.user.company_id ? requested.tab : 'companyOperations';
+    preloadScreen(mapTab(destination));
+    const workspace = await api.openWorkspace({ ...DEFAULT_GLOBAL_KEYS, ...DEFAULT_COMPANY_KEYS }, session.user.company_id);
+    setUserSession(session); setCompanies([workspace.company]); setActiveCompany(workspace.company);
+    setActiveRole(session.user.role); setCompaniesError(''); setToast(null);
+    setTab(destination); window.location.hash = buildHash(destination, session.user.company_id);
+  };
+
+  const signOut = async () => {
+    await api.signOutUser(); setUserSession(null); setActiveCompany(null); setCompanies([]);
+    setGlobalKeys({ ...DEFAULT_GLOBAL_KEYS }); setCompanyKeysById({});
+    localStorage.removeItem(KEYS_STORAGE_V2); localStorage.removeItem(KEYS_STORAGE_LEGACY);
+    localStorage.setItem('holycow_access_mode', 'user'); window.location.hash = '#/login';
+  };
+
+  useEffect(() => {
+    const expired = () => {
+      api.setPortalSession(null); setUserSession(null); setActiveCompany(null); setCompanies([]);
+      setToast(null); window.location.hash = '#/login';
+    };
+    window.addEventListener('portal-session-expired', expired);
+    return () => window.removeEventListener('portal-session-expired', expired);
+  }, []);
+
+  useEffect(() => {
+    if (userMode) {
+      let cancelled = false;
+      void api.currentUserSession().then(async session => {
+        const requested = window.location.hash.startsWith('#/login/') ? window.location.hash.split('/')[2] : '';
+        if (requested && requested !== session.user.company_id) { await api.signOutUser(); return; }
+        if (!cancelled) await acceptUserSession(session);
+      })
+        .catch(() => { api.setPortalSession(null); setUserSession(null); })
+        .finally(() => { if (!cancelled) setRestoringAccess(false); });
+      return () => { cancelled = true; };
+    }
+    // Native bootstrap or the host launcher authorizes local recovery.
+    if (!['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)) {
+      setRestoringAccess(false);
+      return;
+    }
+    let cancelled = false;
+    const restoreLocalSession = async () => {
+      try {
+        const session = await api.restoreLocalSession(globalApiKeys);
+        const restored = { apiKey: session.global?.api_key || '', superAdminKey: session.global?.super_admin_key || '' };
+        if (cancelled || !restored.superAdminKey) return;
+        // Replace stale saved keys with the credentials authorized by this server.
+        applyGlobalKeys(restored, true);
+        ++companiesRequestVersion.current;
+        const data = await api.loadCompanies({ ...restored, ...DEFAULT_COMPANY_KEYS });
+        if (!cancelled) {
+          setCompanies(data?.items || data?.companies || []);
+          setCompaniesError('');
+          setToast(null);
+        }
+      } catch {
+        // Servers that disable local bootstrap retain the normal sign-in flow.
+      } finally {
+        if (!cancelled) setRestoringAccess(false);
+      }
+    };
+    void restoreLocalSession();
+    return () => { cancelled = true; };
+    // Recover once when opening the local portal, never while editing credentials.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleOpenWorkspace = useCallback(async (companyId: string, nextTab: TabId = 'companyOverview') => {
+    preloadScreen(mapTab(nextTab === 'welcome' ? 'companyOverview' : nextTab));
     setLoading(true);
     showToast(`Opening workspace ${companyId}...`, 'info');
     try {
@@ -303,14 +412,16 @@ export default function App() {
   };
 
   const handleCloseWorkspace = useCallback(() => {
+    if (userSession) { setTab('companyOperations'); window.location.hash = buildHash('companyOperations', userSession.user.company_id); return; }
     setActiveCompany(null);
     setActiveRole('viewer');
     setTab('welcome');
     window.location.hash = '#/hub';
     showToast('Returned to Super Admin Hub', 'info');
-  }, [showToast]);
+  }, [showToast, userSession]);
 
   useEffect(() => {
+    if (userMode) return;
     const parsed = parseLocationHash();
     if (parsed.companyId) {
       void handleOpenWorkspace(parsed.companyId, parsed.tab);
@@ -345,6 +456,7 @@ export default function App() {
       window.location.hash = '#/hub';
       return;
     }
+    preloadScreen(mapped);
     setTab(mapped);
     window.location.hash = buildHash(mapped, activeCompany?.company_id || null);
   };
@@ -366,9 +478,24 @@ export default function App() {
   );
 
   const renderTab = () => {
+    const role = userSession?.user.role;
+    const permitted: TabId[] = role === 'viewer' ? ['companyOperations', 'companySearch'] : role === 'catalog_editor' ? ['companyOperations', 'companySearch', 'companyIndexes', 'searchQuality'] : COMPANY_TABS;
+    if (userSession && (!permitted.includes(tab) || (tab === 'companyBackups' && role !== 'owner'))) return <p role="status">{lang === 'he' ? 'המסך אינו זמין לתפקיד שלך. בחרו מסך מהתפריט.' : 'This screen is not available for your role. Choose a screen from the menu.'}</p>;
+    const openOperation = (cid: string, action: string) => {
+      const targets: Record<string, TabId> = { indexes: 'companyIndexes', crawl: role === 'catalog_editor' ? 'companyIndexes' : 'crawlerDashboard', backups: 'companyBackups', quality: 'searchQuality', search: 'companySearch' };
+      void handleOpenWorkspace(cid, targets[action] || 'companyOperations');
+    };
     switch (tab) {
+      case 'operations':
+        return <Operations keys={globalApiKeys} onOpen={openOperation} />;
+      case 'companyOperations':
+        return activeCompany ? <Operations keys={activeApiKeys} companyId={activeCompany.company_id} onOpen={openOperation} /> : companyScreenMissing;
+      case 'searchQuality':
+        return activeCompany ? <SearchQuality keys={activeApiKeys} company={activeCompany} /> : companyScreenMissing;
+      case 'configurationHistory':
+        return activeCompany ? <ConfigurationHistory keys={activeApiKeys} company={activeCompany} /> : companyScreenMissing;
       case 'welcome':
-        return <WelcomePage companies={companies} onRefresh={refreshCompanies} loading={loading}
+        return <WelcomePage accessRequired={!activeApiKeys.superAdminKey && !activeApiKeys.companyAdminKey} loadError={companiesError} companies={companies} onRefresh={refreshCompanies} loading={loading}
           onOpenWorkspace={handleOpenWorkspace} onNavigate={handleSetTab} />;
       case 'companyIndexes':
       case 'vendorSources':
@@ -378,7 +505,7 @@ export default function App() {
             company={activeCompany}
             keys={activeApiKeys}
             onToast={showToast}
-            onOpenLiveCrawl={() => handleSetTab('crawlerDashboard')}
+            onOpenLiveCrawl={() => handleSetTab(role === 'catalog_editor' ? 'companyOperations' : 'crawlerDashboard')}
           />
         ) : companyScreenMissing;
       case 'companyOverview':
@@ -420,6 +547,10 @@ export default function App() {
           onNavigateTab={handleSetTab} />;
       case 'globalSecurity':
         return <GlobalSecurity keys={globalApiKeys} onToast={showToast} />;
+      case 'globalBackups':
+        return <Backups key="all-backups" keys={globalApiKeys} />;
+      case 'companyBackups':
+        return activeCompany ? <Backups key={activeCompany.company_id} keys={activeApiKeys} company={activeCompany} /> : companyScreenMissing;
       default:
         return companyScreenMissing;
     }
@@ -461,9 +592,15 @@ export default function App() {
     });
   }, [activeCompany]);
 
+  if (userMode && !userSession && !restoringAccess) return <UserSignIn onSignIn={acceptUserSession} onOperator={async () => {
+    await api.signOutUser(); localStorage.setItem('holycow_access_mode', 'operator'); window.location.hash = '#/hub'; window.location.reload();
+  }} />;
+
   return (
     <div className="app-shell" dir={dir}>
-      <TopBar
+      {userSession ? <UserAccountBar session={userSession} onLogout={signOut} /> : <TopBar
+        onUserSignIn={() => { localStorage.setItem('holycow_access_mode', 'user'); localStorage.removeItem(KEYS_STORAGE_V2); localStorage.removeItem(KEYS_STORAGE_LEGACY); window.location.hash = '#/login'; window.location.reload(); }}
+        restoringAccess={restoringAccess}
         globalKeys={globalKeys}
         companyKeys={activeCompanyKeys}
         onGlobalKeysChange={handleGlobalKeysChange}
@@ -481,21 +618,26 @@ export default function App() {
             showToast(`Key provision failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
           }
         }}
-      />
+      />}
       <div className="layout">
         <Sidebar
+          userRole={userSession?.user.role}
           activeTab={tab}
           onSetTab={handleSetTab}
           activeCompany={activeCompany}
           onCloseWorkspace={handleCloseWorkspace}
         />
         <main className="main">
-          <div key={tab} className="tab-content">
-            {renderTab()}
+          <div key={`${activeCompany?.company_id || 'hub'}:${tab}`} className="tab-content">
+            <Suspense fallback={<div className="empty-state" role="status">{lang === 'he' ? 'טוען מסך…' : 'Loading screen…'}</div>}>
+              {restoringAccess
+                ? <div className="empty-state" role="status">{lang === 'he' ? 'מחדש גישה וטוען חברות…' : 'Restoring access and loading companies…'}</div>
+                : renderTab()}
+            </Suspense>
           </div>
         </main>
       </div>
-      {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+      {toast && !restoringAccess && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
     </div>
   );
 }

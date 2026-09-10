@@ -75,6 +75,12 @@ export interface CompaniesResponse {
 }
 
 export type TabId =
+    | 'operations'
+    | 'companyOperations'
+    | 'searchQuality'
+    | 'configurationHistory'
+    | 'companyBackups'
+    | 'globalBackups'
     | 'welcome'
     | 'companyIndexes'
     | 'companyOverview'

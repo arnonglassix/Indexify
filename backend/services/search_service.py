@@ -1034,7 +1034,8 @@ class SearchService:
         # ask for one), ask the online model (Gemini) to understand it, TEACH our
         # system (persist the terms + intent), and re-run. Every later time the same
         # query resolves from our own learned memory with no online call.
-        if q and getattr(settings, "GEMINI_QUERY_FALLBACK", True):
+        from .search_quality import evaluating
+        if q and not evaluating.get() and getattr(settings, "GEMINI_QUERY_FALLBACK", True):
             has_hebrew = bool(re.search(r"[֐-׿]", q))
             q_key = _normalize_query_key(q)
             if has_hebrew and q_key not in _load_learned():

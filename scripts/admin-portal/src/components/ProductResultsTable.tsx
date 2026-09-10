@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { Icon } from './icons';
 import { extractProductFields, formatPrice } from '../productDisplay';
 import { ProductThumb } from './ProductThumb';
@@ -30,6 +30,12 @@ function IdCell({ label, value }: { label: string; value: string }) {
 export function ProductResultsTable({ rows, showScore = false, emptyLabel }: ProductResultsTableProps) {
     const { lang } = useI18n();
     const [rawPreview, setRawPreview] = useState<{ title: string; data: Record<string, unknown> } | null>(null);
+    const [page, setPage] = useState(0);
+    const pageSize = 50;
+    const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+    const currentPage = Math.min(page, pageCount - 1);
+    const start = currentPage * pageSize;
+    const visibleRows = useMemo(() => rows.slice(start, start + pageSize).map(item => ({ item, fields: extractProductFields(item.data) })), [rows, start]);
     const he = lang === 'he';
 
     return (
@@ -38,9 +44,7 @@ export function ProductResultsTable({ rows, showScore = false, emptyLabel }: Pro
                 <table className="product-table">
                     <thead>
                         <tr>
-                            <th>#</th>
-                            <th>{he ? 'תמונה' : 'Image'}</th>
-                            {showScore ? <th>{he ? 'ציון' : 'Score'}</th> : null}
+                            <th>#</th>                            {showScore ? <th>{he ? 'ציון' : 'Score'}</th> : null}
                             <th>{he ? 'אינדקס' : 'Index'}</th>
                             <th>{he ? 'מוצר' : 'Product'}</th>
                             <th>{he ? 'מספר קטלוגי' : 'Catalog no.'}</th>
@@ -49,6 +53,7 @@ export function ProductResultsTable({ rows, showScore = false, emptyLabel }: Pro
                             <th>{he ? 'תיאור ומפרט' : 'Description'}</th>
                             <th>URL</th>
                             <th>JSON</th>
+                            <th>{he ? 'תמונה' : 'Image'}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -58,17 +63,14 @@ export function ProductResultsTable({ rows, showScore = false, emptyLabel }: Pro
                                     {emptyLabel || (he ? 'אין מוצרים להצגה.' : 'No products.')}
                                 </td>
                             </tr>
-                        ) : rows.map((item, index) => {
-                            const fields = extractProductFields(item.data);
+                        ) : visibleRows.map(({ item, fields }, offset) => {
+                            const index = start + offset;
                             const title = fields.productName || `${item.vendor} #${index + 1}`;
                             return (
                                 <tr key={`${item.vendor}-${fields.url || fields.sku || index}`}>
                                     <td className="num-cell">{index + 1}</td>
-                                    <td>
-                                        <ProductThumb urls={fields.images} alt={title} />
-                                    </td>
                                     {showScore ? <td>{item.score ?? '—'}</td> : null}
-                                    <td><span className="chip">{item.vendor || '—'}</span></td>
+                                    <td className="index-cell"><span className="chip">{item.vendor || '—'}</span></td>
                                     <td>
                                         <div className="product-name">{fields.productName || '—'}</div>
                                         <div className="product-meta">
@@ -113,12 +115,22 @@ export function ProductResultsTable({ rows, showScore = false, emptyLabel }: Pro
                                             JSON
                                         </button>
                                     </td>
+                                    <td>
+                                        <ProductThumb urls={fields.images} alt={title} />
+                                    </td>
                                 </tr>
                             );
                         })}
                     </tbody>
                 </table>
             </div>
+            {pageCount > 1 && (
+                <nav className="inline" aria-label={he ? 'עמודי מוצרים' : 'Product pages'} style={{ justifyContent: 'space-between', marginTop: 12 }}>
+                    <button className="btn ghost btn-xs" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>{he ? 'הקודם' : 'Previous'}</button>
+                    <span role="status">{start + 1}–{Math.min(start + pageSize, rows.length)} {he ? 'מתוך' : 'of'} {rows.length}</span>
+                    <button className="btn ghost btn-xs" disabled={currentPage === pageCount - 1} onClick={() => setPage(currentPage + 1)}>{he ? 'הבא' : 'Next'}</button>
+                </nav>
+            )}
             {rawPreview ? (
                 <div className="modal-overlay" onClick={() => setRawPreview(null)}>
                     <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>

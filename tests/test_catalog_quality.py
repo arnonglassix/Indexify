@@ -6,7 +6,9 @@ from backend.services.catalog_quality import (
     dedupe_products,
     is_ingestible_product,
     is_listing_page,
+    measure_company,
     measure_rows,
+    read_catalog,
 )
 
 
@@ -139,3 +141,64 @@ def test_dedupe_products_keeps_one_row_per_catalog_number() -> None:
     assert len(out) == 2
     kept = next(row for row in out if catalog_number_of(row) == "USB-210")
     assert kept.get("product_name") == "USB Hub full"
+
+
+def test_read_catalog_counts_malformed_lines_in_one_pass(tmp_path) -> None:
+    """Blank lines are ignored; unparseable lines and non-objects are malformed."""
+    path = tmp_path / "products.jsonl"
+    path.write_text(
+        '{"catalog_number":"ABC-123","title":"ok","is_product_detail":true,"url":"u1"}\n'
+        "\n"
+        "not json at all\n"
+        "[1,2,3]\n"
+        "   \n"
+        '{"catalog_number":"XY-9","title":"two","is_product_detail":true,"url":"u2"}\n'
+        '"just a string"\n',
+        encoding="utf-8",
+    )
+    rows, malformed = read_catalog(path)
+    assert [row["catalog_number"] for row in rows] == ["ABC-123", "XY-9"]
+    assert malformed == 3
+
+
+def test_read_catalog_missing_file_is_empty(tmp_path) -> None:
+    assert read_catalog(tmp_path / "absent.jsonl") == ([], 0)
+
+
+def test_read_catalog_reparses_after_the_file_changes(tmp_path) -> None:
+    """Parsing is cached on the file's identity, so a crawl must invalidate it."""
+    path = tmp_path / "products.jsonl"
+    path.write_text('{"catalog_number":"A-1","is_product_detail":true,"url":"u1"}\n', encoding="utf-8")
+    assert len(read_catalog(path)[0]) == 1
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write('{"catalog_number":"A-2","is_product_detail":true,"url":"u2"}\n')
+    assert len(read_catalog(path)[0]) == 2
+
+
+def test_measure_company_reflects_a_rewritten_catalog(tmp_path) -> None:
+    """The rolled-up measurement is cached too; an ingest must not serve stale numbers."""
+    vendor = tmp_path / "companies" / "acme" / "V1"
+    vendor.mkdir(parents=True)
+    products = vendor / "products.jsonl"
+    products.write_text('{"catalog_number":"A-1","is_product_detail":true,"url":"u1"}\n', encoding="utf-8")
+    assert measure_company("acme", out_root=str(tmp_path))["products_total"] == 1
+
+    with products.open("a", encoding="utf-8") as handle:
+        handle.write('{"catalog_number":"A-2","is_product_detail":true,"url":"u2"}\n')
+    assert measure_company("acme", out_root=str(tmp_path))["products_total"] == 2
+
+
+def test_measure_company_result_is_not_shared_between_callers(tmp_path) -> None:
+    """A caller mutating the returned report must not corrupt the cached copy."""
+    vendor = tmp_path / "companies" / "acme" / "V1"
+    vendor.mkdir(parents=True)
+    (vendor / "products.jsonl").write_text(
+        '{"catalog_number":"A-1","is_product_detail":true,"url":"u1"}\n', encoding="utf-8")
+
+    first = measure_company("acme", out_root=str(tmp_path))
+    first["products_total"] = 999
+    first["indexes"][0]["vendor"] = "tampered"
+
+    second = measure_company("acme", out_root=str(tmp_path))
+    assert second["products_total"] == 1
+    assert second["indexes"][0]["vendor"] == "V1"

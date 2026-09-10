@@ -1,4 +1,4 @@
-"""JSON-RPC 2.0 MCP server. Glassix is the client: it calls HOLYCOW to read the catalog."""
+"""JSON-RPC 2.0 MCP server. Glassix is the client: it calls Indexify to read the catalog."""
 
 import json
 import logging
@@ -59,7 +59,7 @@ def _glassix_setup_payload(request: Request, scoped_cid: str) -> Dict[str, Any]:
     return {
         "status": "ready_for_glassix",
         "direction": "inbound_from_glassix",
-        "model": "Glassix MCP client calls HOLYCOW. HOLYCOW serves this company catalog. We do not connect out to Glassix for chat.",
+        "model": "Glassix MCP client calls Indexify. Indexify serves this company catalog. We do not connect out to Glassix for chat.",
         "company_id": scoped_cid or None,
         "mcp_endpoint": path,
         "post_url": post_url,
@@ -155,9 +155,9 @@ def _process_single_mcp_request(req: Dict[str, Any], scoped_company_id: str = ""
 
     if method == "initialize":
         server_desc = (
-            f"Catalog MCP for company '{scoped_company_id}'. Glassix reads products from HOLYCOW."
+            f"Catalog MCP for company '{scoped_company_id}'. Glassix reads products from Indexify."
             if scoped_company_id
-            else "Catalog MCP server. Glassix AI agents query HOLYCOW INDEX over MCP."
+            else "Catalog MCP server. Glassix AI agents query Indexify over MCP."
         )
         return {
             "jsonrpc": "2.0",
@@ -166,7 +166,7 @@ def _process_single_mcp_request(req: Dict[str, Any], scoped_company_id: str = ""
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {"tools": {"listChanged": False}, "resources": {}, "prompts": {}},
                 "serverInfo": {
-                    "name": f"HOLYCOW INDEX MCP Server{f' [{scoped_company_id}]' if scoped_company_id else ''}",
+                    "name": f"Indexify MCP Server{f' [{scoped_company_id}]' if scoped_company_id else ''}",
                     "version": "2.0.0",
                     "description": server_desc,
                     "company_id": scoped_company_id or None,

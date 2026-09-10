@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useVisiblePolling } from '../hooks/useVisiblePolling';
+import { useCallback, useState } from 'react';
 import type { ApiKeys, AutomationStatus } from '../types';
 import * as api from '../api';
 import { errorMessage } from '../errors';
@@ -22,11 +23,7 @@ export function CrawlStatus({ companyId, keys }: { companyId: string; keys: ApiK
         }
     }, [companyId, keys]);
 
-    useEffect(() => {
-        void refresh();
-        const timer = window.setInterval(() => { void refresh(); }, 5000);
-        return () => window.clearInterval(timer);
-    }, [refresh]);
+    useVisiblePolling(refresh, 5000);
 
     const current = state?.company_id === companyId ? state : null;
     const queued = current?.queue.position != null && current.queue.position > 0;

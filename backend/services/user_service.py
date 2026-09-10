@@ -22,11 +22,10 @@ from ..schemas.user import (
 
 logger = logging.getLogger("gamida.backend.user_service")
 
-PBKDF2_ITERATIONS = 100_000
-SECRET_KEY = os.environ.get("HOLYCOW_AUTH_SECRET", "holycow_enterprise_secret_key_2028")
+PBKDF2_ITERATIONS = 600_000
 
 
-def hash_password(password: str, salt: Optional[str] = None) -> Tuple[str, str]:
+def hash_password(password: str, salt: Optional[str] = None, iterations: int = PBKDF2_ITERATIONS) -> Tuple[str, str]:
     """Hashes a password using PBKDF2-HMAC-SHA256 with a unique salt."""
     if not salt:
         salt = secrets.token_hex(16)
@@ -34,14 +33,14 @@ def hash_password(password: str, salt: Optional[str] = None) -> Tuple[str, str]:
         "sha256",
         password.encode("utf-8"),
         salt.encode("utf-8"),
-        PBKDF2_ITERATIONS,
+        iterations,
     ).hex()
     return hashed, salt
 
 
-def verify_password(password: str, hashed: str, salt: str) -> bool:
+def verify_password(password: str, hashed: str, salt: str, iterations: int = PBKDF2_ITERATIONS) -> bool:
     """Verifies a password against the stored PBKDF2 hash using constant-time comparison."""
-    test_hash, _ = hash_password(password, salt)
+    test_hash, _ = hash_password(password, salt, iterations)
     return hmac.compare_digest(test_hash, hashed)
 
 
@@ -49,23 +48,36 @@ class CompanyUserService:
     def __init__(self, base_dir: str = "") -> None:
         self.base_dir = base_dir or os.path.join(str(settings.STATE_ROOT), "companies_users")
         os.makedirs(self.base_dir, exist_ok=True)
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         # In-memory index: company_id -> dict of user_id -> user_dict
         self._cache: Dict[str, Dict[str, Dict[str, Any]]] = {}
+        # company_id -> (mtime_ns, size) of the file each cache entry was built from.
+        self._cache_stamp: Dict[str, Tuple[int, int]] = {}
 
     def _normalize_id(self, val: str) -> str:
-        return str(val or "").strip().lower()
+        from ..core.security import normalize_company_scope
+        return normalize_company_scope(val)
 
     def _get_tenant_file(self, company_id: str) -> str:
         cid = self._normalize_id(company_id)
         return os.path.join(self.base_dir, f"{cid}_users.json")
 
+    def _file_stamp(self, file_path: str) -> Optional[Tuple[int, int]]:
+        try:
+            stat = os.stat(file_path)
+        except OSError:
+            return None
+        return (stat.st_mtime_ns, stat.st_size)
+
     def _load_tenant_users(self, company_id: str) -> Dict[str, Dict[str, Any]]:
         cid = self._normalize_id(company_id)
-        if cid in self._cache:
-            return self._cache[cid]
-
         file_path = self._get_tenant_file(cid)
+        # Session validation reads this file several times per request, so reuse the
+        # parsed copy while the file on disk is unchanged. A missing file is never
+        # served from cache, so creating one later is picked up immediately.
+        stamp = self._file_stamp(file_path)
+        if stamp is not None and cid in self._cache and self._cache_stamp.get(cid) == stamp:
+            return self._cache[cid]
         users = {}
         if os.path.exists(file_path):
             try:
@@ -80,6 +92,7 @@ class CompanyUserService:
                 logger.error("Failed loading tenant users for %s: %s", cid, exc)
 
         self._cache[cid] = users
+        self._cache_stamp[cid] = stamp
         return users
 
     def _save_tenant_users(self, company_id: str) -> None:
@@ -87,11 +100,12 @@ class CompanyUserService:
         users = self._cache.get(cid, {})
         file_path = self._get_tenant_file(cid)
         os.makedirs(os.path.dirname(file_path), exist_ok=True)
-        try:
-            with open(file_path, "w", encoding="utf-8") as f:
-                json.dump(list(users.values()), f, indent=2, ensure_ascii=False)
-        except Exception as exc:
-            logger.error("Failed saving tenant users for %s: %s", cid, exc)
+        from pathlib import Path
+        from .catalog_storage import atomic_json
+        atomic_json(Path(file_path), list(users.values()))
+        # The cache already holds exactly what was written, so re-stamp it rather
+        # than forcing the next reader to parse the file again.
+        self._cache_stamp[cid] = self._file_stamp(file_path)
 
     def list_users(self, company_id: str) -> List[CompanyUserRecord]:
         cid = self._normalize_id(company_id)
@@ -162,6 +176,7 @@ class CompanyUserService:
                 "active": payload.active,
                 "password_hash": pwd_hash,
                 "password_salt": salt,
+                "password_iterations": PBKDF2_ITERATIONS,
                 "created_at": now,
                 "updated_at": now,
                 "last_login_at": None,
@@ -199,9 +214,12 @@ class CompanyUserService:
                 pwd_hash, salt = hash_password(payload.password)
                 user_doc["password_hash"] = pwd_hash
                 user_doc["password_salt"] = salt
+                user_doc["password_iterations"] = PBKDF2_ITERATIONS
 
             user_doc["updated_at"] = now
             self._save_tenant_users(cid)
+            from .session_service import revoke_user
+            revoke_user(cid, user_id)
 
             return CompanyUserRecord(
                 user_id=user_id,
@@ -222,6 +240,8 @@ class CompanyUserService:
             if user_id in users_map:
                 del users_map[user_id]
                 self._save_tenant_users(cid)
+                from .session_service import revoke_user
+                revoke_user(cid, user_id)
                 return True
             return False
 
@@ -237,7 +257,11 @@ class CompanyUserService:
                         return None
                     pwd_hash = user_doc.get("password_hash", "")
                     salt = user_doc.get("password_salt", "")
-                    if verify_password(password, pwd_hash, salt):
+                    iterations = int(user_doc.get('password_iterations', 100_000))
+                    if verify_password(password, pwd_hash, salt, iterations):
+                        if iterations < PBKDF2_ITERATIONS:
+                            user_doc['password_hash'], user_doc['password_salt'] = hash_password(password)
+                            user_doc['password_iterations'] = PBKDF2_ITERATIONS
                         user_doc["last_login_at"] = int(time.time())
                         self._save_tenant_users(cid)
                         return CompanyUserRecord(

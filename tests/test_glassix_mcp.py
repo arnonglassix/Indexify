@@ -25,7 +25,7 @@ def test_mcp_initialize():
     assert data["jsonrpc"] == "2.0"
     assert data["id"] == 1
     assert "result" in data
-    assert data["result"]["serverInfo"]["name"] == "HOLYCOW INDEX MCP Server"
+    assert data["result"]["serverInfo"]["name"] == "Indexify MCP Server"
 
 
 def test_mcp_tools_list():

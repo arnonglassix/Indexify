@@ -1,5 +1,8 @@
 """Unit tests for company user management, RBAC, password hashing, and tenant isolation."""
 
+import json
+import pathlib
+
 import pytest
 from backend.schemas.user import CompanyUserCreate, CompanyUserUpdate, UserRole
 from backend.services.user_service import company_user_service, hash_password, verify_password
@@ -73,7 +76,7 @@ def test_user_update_and_deactivation(tmp_path):
         payload=CompanyUserCreate(
             email="safety@gamida.co.il",
             full_name="רונן כהן",
-            password="Pass2028!",
+            password="Pass2028!X",
             role=UserRole.CATALOG_EDITOR,
         ),
     )
@@ -90,3 +93,53 @@ def test_user_update_and_deactivation(tmp_path):
     # Deactivated user cannot authenticate
     auth = company_user_service.authenticate("gamida_safety", "safety@gamida.co.il", "Pass2028!")
     assert auth is None
+
+
+def test_tenant_users_reload_after_the_file_changes_on_disk(tmp_path):
+    """Parsed tenant users are cached per request. A revocation written to the file
+    must never keep serving the previous copy, or a disabled user would stay valid."""
+    company_user_service.base_dir = str(tmp_path)
+    company_user_service._cache.clear()
+    company_user_service._cache_stamp.clear()
+
+    user = company_user_service.create_user(
+        "acme",
+        CompanyUserCreate(
+            email="revoke.me@acme.example",
+            full_name="Revoke Me",
+            password="Password123!",
+            role=UserRole.VIEWER,
+        ),
+    )
+    assert company_user_service.get_user("acme", user.user_id).active is True
+
+    # Rewrite the file the way another writer would, bypassing the service cache.
+    path = pathlib.Path(company_user_service._get_tenant_file("acme"))
+    records = json.loads(path.read_text(encoding="utf-8"))
+    for record in records:
+        record["active"] = False
+        record["full_name"] = "Revoked By An External Writer"
+    path.write_text(json.dumps(records), encoding="utf-8")
+
+    reloaded = company_user_service.get_user("acme", user.user_id)
+    assert reloaded.active is False
+    assert reloaded.full_name == "Revoked By An External Writer"
+
+
+def test_tenant_users_file_created_later_is_picked_up(tmp_path):
+    """A missing file must not be cached as an empty tenant."""
+    company_user_service.base_dir = str(tmp_path)
+    company_user_service._cache.clear()
+    company_user_service._cache_stamp.clear()
+
+    assert company_user_service.list_users("late") == []
+    created = company_user_service.create_user(
+        "late",
+        CompanyUserCreate(
+            email="first@late.example",
+            full_name="First Owner",
+            password="Password123!",
+            role=UserRole.OWNER,
+        ),
+    )
+    assert [u.user_id for u in company_user_service.list_users("late")] == [created.user_id]

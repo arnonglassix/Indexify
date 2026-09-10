@@ -5,14 +5,29 @@ import hashlib
 import json
 from datetime import datetime, timezone
 from pathlib import Path
+from pathlib import PurePosixPath
 from zipfile import ZIP_DEFLATED, ZipFile
 
 
 def verify(path: Path) -> int:
     with ZipFile(path) as archive:
+        names = set()
+        for info in archive.infolist():
+            name = info.filename
+            parts = PurePosixPath(name).parts
+            if (name.startswith('/') or '\\' in name or ':' in name or '..' in parts
+                    or not parts or name.casefold() in names
+                    or any(part.rstrip(' .') != part for part in parts)
+                    or (info.external_attr >> 16) & 0o170000 == 0o120000):
+                raise ValueError('Unsafe archive member')
+            names.add(name.casefold())
         manifest = json.loads(archive.read("backup-manifest.json"))
+        actual = {info.filename for info in archive.infolist() if not info.is_dir() and info.filename != 'backup-manifest.json'}
+        if actual != set(manifest['files']):
+            raise ValueError('Archive files do not match the manifest')
         for name, expected in manifest["files"].items():
-            digest = hashlib.sha256(archive.read(name)).hexdigest()
+            with archive.open(name) as source:
+                digest = hashlib.file_digest(source, 'sha256').hexdigest()
             if digest != expected:
                 raise ValueError(f"Backup checksum mismatch: {name}")
     return len(manifest["files"])

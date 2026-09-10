@@ -27,7 +27,7 @@ class CompanyUserRecord(BaseModel):
 class CompanyUserCreate(BaseModel):
     email: str
     full_name: str
-    password: str
+    password: str = Field(min_length=10, max_length=128)
     role: UserRole = UserRole.CATALOG_EDITOR
     active: bool = True
 
@@ -36,13 +36,13 @@ class CompanyUserUpdate(BaseModel):
     full_name: Optional[str] = None
     role: Optional[UserRole] = None
     active: Optional[bool] = None
-    password: Optional[str] = None
+    password: Optional[str] = Field(default=None, min_length=10, max_length=128)
 
 
 class CompanyLoginRequest(BaseModel):
-    company_id: str
-    email: str
-    password: str
+    company_id: str = Field(min_length=1, max_length=128)
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=1, max_length=128)
 
 
 class CompanyLoginResponse(BaseModel):

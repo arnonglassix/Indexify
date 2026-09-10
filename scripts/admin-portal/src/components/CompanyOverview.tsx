@@ -1,4 +1,5 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useVisiblePolling } from '../hooks/useVisiblePolling';
+import { useCallback, useState, useMemo } from 'react';
 import type { ApiKeys, AutomationStatus, Company, CompanyIndex } from '../types';
 import { Icon } from './icons';
 import { useI18n } from '../i18n';
@@ -40,20 +41,18 @@ export function CompanyOverview({ company, role, keys, onToast, onOpenIndexes, o
     const [loadError, setLoadError] = useState('');
     const emptyKeys = useMemo<ApiKeys>(() => keys || { apiKey: '', companyEndpointKey: '', superAdminKey: '', companyAdminKey: '' }, [keys]);
 
-    useEffect(() => {
-        let cancelled = false;
-        const load = () => {
-            api.loadCompanyAutomation(emptyKeys, company.company_id)
-                .then((data) => { if (!cancelled) { setAutomation(data); setLoadError(''); } })
-                .catch((error: unknown) => { if (!cancelled) setLoadError(error instanceof Error ? error.message : String(error)); });
-        };
-        load();
-        const timer = window.setInterval(load, 20_000);
-        return () => {
-            cancelled = true;
-            window.clearInterval(timer);
-        };
+    const refreshAutomation = useCallback(async (signal: AbortSignal) => {
+        try {
+            const data = await api.loadCompanyAutomation(emptyKeys, company.company_id);
+            if (signal.aborted) return;
+            setAutomation(data);
+            setLoadError('');
+        } catch (error) {
+            if (signal.aborted) return;
+            setLoadError(error instanceof Error ? error.message : String(error));
+        }
     }, [company.company_id, emptyKeys]);
+    useVisiblePolling(refreshAutomation, 20_000);
 
     const queuePos = automation?.queue.position;
     const health = automation?.indexes;
@@ -119,9 +118,9 @@ export function CompanyOverview({ company, role, keys, onToast, onOpenIndexes, o
                 </div>
                 <div className="card" style={{ marginBottom: 0 }}>
                     <div className="label kpi-label"><Icon name="package" size={16} />{lang === 'he' ? 'מוצרים' : 'Products'}</div>
-                    <div style={{ fontSize: 15, fontWeight: 700, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                        <span>{lang === 'he' ? 'נאספו' : 'collected'}: <strong style={{ fontSize: 20 }}>{collected}</strong></span>
-                        <span>{lang === 'he' ? 'לחיפוש' : 'searchable'}: <strong style={{ fontSize: 20 }}>{searchable}</strong></span>
+                    <div style={{ fontSize: 12, fontWeight: 700, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <span>{lang === 'he' ? 'נאספו' : 'collected'}: <strong style={{ fontSize: 18 }}>{collected}</strong></span>
+                        <span>{lang === 'he' ? 'לחיפוש' : 'searchable'}: <strong style={{ fontSize: 18 }}>{searchable}</strong></span>
                     </div>
                     {catalogVersion ? (
                         <div style={{ fontSize: 12, color: 'var(--muted)' }} dir="ltr">
@@ -137,7 +136,7 @@ export function CompanyOverview({ company, role, keys, onToast, onOpenIndexes, o
                 </div>
                 <div className="card" style={{ marginBottom: 0 }}>
                     <div className="label kpi-label"><Icon name="chart" size={16} />{lang === 'he' ? 'כיסוי קטלוג' : 'Catalog coverage'}</div>
-                    <div style={{ fontSize: 22, fontWeight: 800 }}>{Math.round(coveragePct)}%</div>
+                    <div style={{ fontSize: 18, fontWeight: 800 }}>{Math.round(coveragePct)}%</div>
                 </div>
                 <div className="card" style={{ marginBottom: 0 }}>
                     <div className="label kpi-label"><Icon name="robot" size={16} />{lang === 'he' ? 'MCP מוכן' : 'MCP ready'}</div>
@@ -149,7 +148,7 @@ export function CompanyOverview({ company, role, keys, onToast, onOpenIndexes, o
                 </div>
                 <div className="card" style={{ marginBottom: 0 }}>
                     <div className="label kpi-label"><Icon name="clock" size={16} />{t.queuePosition}</div>
-                    <div style={{ fontSize: 22, fontWeight: 800 }}>
+                    <div style={{ fontSize: 18, fontWeight: 800 }}>
                         {queuePos === 0 ? (lang === 'he' ? 'רץ עכשיו' : 'Running') : queuePos == null ? (lang === 'he' ? 'לא בתור' : 'Idle') : `#${queuePos}`}
                     </div>
                 </div>

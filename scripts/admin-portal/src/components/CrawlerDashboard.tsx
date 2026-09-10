@@ -1,3 +1,4 @@
+import { useVisiblePolling } from '../hooks/useVisiblePolling';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ApiKeys, Company } from '../types';
 import * as api from '../api';
@@ -99,10 +100,7 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
         refreshAll(false);
     }, [refreshAll]);
 
-    useEffect(() => {
-        const interval = setInterval(() => { refreshRuntime().catch(() => undefined); }, running ? 2500 : 5000);
-        return () => clearInterval(interval);
-    }, [refreshRuntime, running]);
+    useVisiblePolling(refreshRuntime, running ? 2500 : 5000, false);
 
     const runPayload = useMemo(() => ({
         mode,

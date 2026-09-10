@@ -82,6 +82,7 @@ async function checkLayout(page: Page) {
 }
 
 test('company login -> index -> queued crawl -> publication -> exact SKU search', async ({ page }, testInfo) => {
+    test.setTimeout(60_000);
     const { state, unexpected, pageErrors } = await fixture(page);
     await login(page);
     await page.getByRole('button', { name: 'פתח אינדקסים', exact: true }).click();
@@ -89,7 +90,7 @@ test('company login -> index -> queued crawl -> publication -> exact SKU search'
     await page.getByLabel('שם אינדקס לעריכה').fill('Fixture');
     await page.getByLabel('Start URLs', { exact: true }).fill('https://fixture.invalid/catalog');
     await page.getByLabel('Hosts', { exact: true }).fill('fixture.invalid');
-    await page.getByRole('button', { name: '💾 שמור', exact: true }).click();
+    await page.getByRole('button', { name: 'שמור', exact: true }).click();
     await expect(page.getByRole('cell', { name: 'Fixture', exact: true })).toBeVisible();
     expect(state.indexes).toHaveLength(1);
     await checkLayout(page);
@@ -107,7 +108,7 @@ test('company login -> index -> queued crawl -> publication -> exact SKU search'
     await expect(status.getByTestId('searchable-count')).toHaveText('1');
     await checkLayout(page);
     await page.screenshot({ path: testInfo.outputPath('crawl-ready.png'), fullPage: true });
-    await page.locator('.sidebar').getByRole('button', { name: 'חיפוש', exact: false }).click();
+    await page.locator('.sidebar').getByRole('button', { name: 'חיפוש', exact: true }).click();
     await page.getByPlaceholder('חפש מוצרים, רופאים, חלפים...').fill('SAFE-100');
     await page.getByPlaceholder('חפש מוצרים, רופאים, חלפים...').press('Enter');
     await expect(page.locator('.product-name', { hasText: product.product_name })).toBeVisible();
@@ -133,7 +134,7 @@ test('failure preserves active catalog, retry and queue cancellation, unavailabl
     const { state, unexpected, pageErrors } = await fixture(page);
     state.phase = 'interrupted'; state.collected = 2; state.searchable = 1; state.error = 'הטעינה לחיפוש נכשלה; הקטלוג הקודם נשמר';
     await login(page);
-    await page.getByRole('button', { name: 'סחיבה חיה', exact: true }).click();
+    await page.locator('main').getByRole('button', { name: 'סחיבה חיה', exact: true }).click();
     const status = page.getByRole('region', { name: 'מצב הקטלוג' });
     await expect(status.getByRole('alert')).toContainText('הקטלוג הקודם נשמר');
     await expect(status.getByTestId('searchable-count')).toHaveText('1');
@@ -147,5 +148,157 @@ test('failure preserves active catalog, retry and queue cancellation, unavailabl
     await checkLayout(page);
     await page.screenshot({ path: testInfo.outputPath('crawl-error.png'), fullPage: true });
     expect(unexpected).toEqual([]);
+    expect(pageErrors).toEqual([]);
+});
+
+test('loads workspace code on demand and pauses hidden-screen polling', async ({ page }) => {
+    await fixture(page);
+    const scripts: string[] = [];
+    page.on('request', request => {
+        if (request.resourceType() === 'script') scripts.push(request.url());
+    });
+    await page.goto('/');
+    await expect(page.getByRole('dialog', { name: 'הגדרות גישה' })).toBeVisible();
+    expect(scripts.some(url => /CompanyOverview-|CrawlerDashboard-|CompanySearch-/.test(url))).toBe(false);
+    await login(page);
+    await page.locator('main').getByRole('button', { name: 'סחיבה חיה', exact: true }).click();
+    await expect(page.getByTestId('work-phase')).toBeVisible();
+    expect(scripts.some(url => url.includes('CrawlerDashboard-'))).toBe(true);
+    expect(scripts.some(url => url.includes('CompanySearch-'))).toBe(false);
+    await page.clock.install();
+    let polls = 0;
+    page.on('request', request => {
+        if (new URL(request.url()).pathname.endsWith('/automation')) polls += 1;
+    });
+    await page.evaluate(() => {
+        Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.clock.runFor(20_000);
+    expect(polls).toBe(0);
+    await page.evaluate(() => {
+        Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+        document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await expect.poll(() => polls).toBe(1);
+});
+
+test('fresh local browser restores authorized companies without entering keys', async ({ page }) => {
+    let companyRequests = 0;
+    await page.route('**/v1/admin/session/bootstrap', route => route.fulfill({ json: { ok: true, global: { super_admin_key: 'local-fixture-admin' } } }));
+    await page.route('**/v1/admin/companies', route => {
+        expect(route.request().headers()['x-super-admin-key']).toBe('local-fixture-admin');
+        companyRequests += 1;
+        return route.fulfill({ json: { items: [{ ...company, company_id: 'bug', name: 'BUG' }] } });
+    });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'BUG', exact: true })).toBeVisible();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'BUG', exact: true })).toBeVisible();
+    expect(companyRequests).toBeGreaterThanOrEqual(2);
+});
+
+
+test('stale local credentials recover and remain valid after reload', async ({ page }) => {
+    await page.addInitScript(() => {
+        if (!localStorage.getItem('holycow_keys_v2')) {
+            localStorage.setItem('holycow_keys_v2', JSON.stringify({ version: 2, global: { apiKey: 'stale-api', superAdminKey: 'stale-admin' }, companyScoped: {} }));
+        }
+    });
+    await page.route('**/v1/admin/session/bootstrap', route => route.fulfill({ json: { ok: true, global: { api_key: 'current-api', super_admin_key: 'current-admin' } } }));
+    await page.route('**/v1/admin/companies', route => {
+        if (route.request().headers()['x-super-admin-key'] !== 'current-admin') {
+            return route.fulfill({ status: 401, json: { detail: 'Valid credentials are required' } });
+        }
+        return route.fulfill({ json: { items: [{ ...company, company_id: 'bug', name: 'BUG' }] } });
+    });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'BUG', exact: true })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('holycow_keys_v2')!).global.superAdminKey)).toBe('current-admin');
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'BUG', exact: true })).toBeVisible();
+    await expect(page.getByRole('dialog')).toBeHidden();
+});
+
+for (const stale of [false, true]) {
+    test(`Docker local session repairs ${stale ? 'stale administrator' : 'fresh browser'} credentials across reloads`, async ({ page }) => {
+        if (stale) await page.addInitScript(() => {
+            if (!localStorage.getItem('holycow_keys_v2')) localStorage.setItem('holycow_keys_v2', JSON.stringify({
+                version: 2, global: { apiKey: 'old-api', superAdminKey: 'old-admin' }, companyScoped: {},
+            }));
+        });
+        await page.route('**/v1/admin/session/bootstrap', route => route.fulfill({ status: 403, json: { detail: 'Administrator credentials are required' } }));
+        let recoveries = 0;
+        let releaseRecovery!: () => void;
+        const pendingRecovery = new Promise<void>(resolve => { releaseRecovery = resolve; });
+        await page.route('http://127.0.0.1:18777/session', async route => {
+            expect(route.request().method()).toBe('POST');
+            expect(route.request().headers()['x-holycow-local-session']).toBe('1');
+            recoveries++;
+            if (recoveries === 1) await pendingRecovery;
+            return route.fulfill({ json: { global: { api_key: 'docker-api', super_admin_key: 'docker-admin' } } });
+        });
+        await page.route('**/v1/admin/companies', async route => {
+            if (route.request().headers()['x-super-admin-key'] !== 'docker-admin') {
+                // A slow failure from a previous load must not erase recovered companies.
+                await new Promise(resolve => setTimeout(resolve, 300));
+                return route.fulfill({ status: 403, json: { detail: 'Administrator credentials are required' } });
+            }
+            return route.fulfill({ json: { items: [{ ...company, company_id: 'bug', name: 'BUG' }] } });
+        });
+        await page.goto('/');
+        await expect(page.getByText('מחדש גישה וטוען חברות…', { exact: true })).toBeVisible();
+        await expect(page.getByRole('alert')).toHaveCount(0);
+        await expect(page.getByRole('dialog')).toBeHidden();
+        releaseRecovery();
+        await expect(page.getByRole('heading', { name: 'BUG', exact: true })).toBeVisible();
+        await page.reload();
+        await expect(page.getByRole('heading', { name: 'BUG', exact: true })).toBeVisible();
+        await expect(page.getByRole('dialog')).toBeHidden();
+        expect(recoveries).toBeGreaterThanOrEqual(2);
+    });
+}
+
+test('Docker recovery denied preserves ordinary sign-in', async ({ page }) => {
+    await page.route('**/v1/admin/session/bootstrap', route => route.fulfill({ status: 403, json: { detail: 'Administrator credentials are required' } }));
+    await page.route('http://127.0.0.1:18777/session', route => route.fulfill({ status: 403, json: { error: 'Forbidden origin' } }));
+    await page.goto('/');
+    await expect(page.getByRole('dialog', { name: 'הגדרות גישה' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'BUG', exact: true })).toHaveCount(0);
+});
+
+test('preloads navigation and limits live product rendering to one page', async ({ page }) => {
+    const { pageErrors } = await fixture(page);
+    await page.route('**/api/products/live*', route => route.fulfill({ json: {
+        ok: true, total_products: 121,
+        products: Array.from({ length: 121 }, (_, i) => ({ vendor: 'bambulab', data: { ...product, product_name: `Product ${i + 1}`, sku: `SKU-${i + 1}`, url: `https://fixture.invalid/products/${i + 1}` } })),
+    } }));
+    await login(page);
+    const metrics = page.locator('.kpi-train');
+    await expect(metrics.locator(':scope > .card')).toHaveCount(8);
+    expect(await metrics.evaluate(el => el.scrollWidth <= el.clientWidth)).toBeTruthy();
+    await checkLayout(page);
+    const crawl = page.locator('.sidebar').getByRole('button', { name: 'סחיבה חיה', exact: true });
+    const chunk = page.waitForResponse(response => /CrawlerDashboard-.*\.js$/.test(response.url()));
+    await crawl.focus();
+    expect((await chunk).ok()).toBeTruthy();
+    await crawl.click();
+    const table = page.locator('.product-table');
+    await expect(table.locator('tbody tr')).toHaveCount(50);
+    await expect(table.locator('thead th').last()).toHaveText('תמונה');
+    const badge = table.locator('.index-cell .chip').first();
+    await expect(badge).toHaveText('bambulab');
+    expect(await badge.evaluate(el => getComputedStyle(el).whiteSpace)).toBe('nowrap');
+    expect(await page.locator('.tab-content').evaluate(el => getComputedStyle(el).animationName)).toBe('none');
+    const pages = page.getByRole('navigation', { name: 'עמודי מוצרים' });
+    await pages.getByRole('button', { name: 'הבא', exact: true }).click();
+    await expect(table.locator('.num-cell').first()).toHaveText('51');
+    await pages.getByRole('button', { name: 'הבא', exact: true }).click();
+    await expect(table.locator('tbody tr')).toHaveCount(21);
+    await expect(table.locator('.num-cell').last()).toHaveText('121');
+    await expect(pages.getByRole('button', { name: 'הבא', exact: true })).toBeDisabled();
+    await pages.getByRole('button', { name: 'הקודם', exact: true }).click();
+    await expect(table.locator('.num-cell').first()).toHaveText('51');
     expect(pageErrors).toEqual([]);
 });

@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 import httpx
 
 from ..core.config import settings
+from .configuration_history import tracked
 from ..schemas.ai import (
     AiModelOption,
     AiProvider,
@@ -161,6 +162,7 @@ class AiGatewayService:
             self._cache[cid] = default_cfg
             return default_cfg
 
+    @tracked('ai')
     def save_company_ai_config(self, company_id: str, payload: CompanyAiConfigSaveRequest) -> CompanyAiConfig:
         cid = str(company_id or "").strip().lower()
         if not cid:
@@ -179,18 +181,10 @@ class AiGatewayService:
             )
             file_path = self._get_tenant_file(cid)
             os.makedirs(os.path.dirname(file_path), exist_ok=True)
-            with open(file_path, "w", encoding="utf-8") as f:
-                json.dump(
-                    {
-                        "company_id": cid,
-                        "provider": cfg.provider.value,
-                        "model": cfg.model,
-                        "api_key": cfg.api_key,
-                        "updated_at": now,
-                    },
-                    f,
-                    indent=2,
-                )
+            from pathlib import Path
+            from .catalog_storage import atomic_json
+            atomic_json(Path(file_path), {'company_id': cid, 'provider': cfg.provider.value,
+                                         'model': cfg.model, 'api_key': cfg.api_key, 'updated_at': now})
             self._cache[cid] = cfg
             return cfg
 

@@ -14,6 +14,9 @@ venv
 out_catalogs
 out_*
 state
+runtime_backups
+artifacts
+.localdb
 node_modules
 **/node_modules
 **/dist

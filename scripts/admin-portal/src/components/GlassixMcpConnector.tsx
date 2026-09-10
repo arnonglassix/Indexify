@@ -104,8 +104,8 @@ export function GlassixMcpConnector({ activeCompany, apiKeys, showToast }: Glass
                 <div className="label">{he ? 'כיוון החיבור' : 'Connection direction'}</div>
                 <p style={{ margin: '8px 0 0', fontSize: 14, lineHeight: 1.6, color: 'var(--ink-secondary)' }}>
                     {he
-                        ? 'Glassix (בוט / סוכן AI)  ←  MCP  ←  HOLYCOW INDEX (הקטלוג של החברה). מדביקים ב-Glassix את כתובת השרת ואת המפתח. מכאן הקטלוג זמין לשיחה.'
-                        : 'Glassix (bot / AI agent)  ←  MCP  ←  HOLYCOW INDEX (this company catalog). Paste the server URL and live key into Glassix.'}
+                        ? 'Glassix (בוט / סוכן AI)  ←  MCP  ←  Indexify (הקטלוג של החברה). מדביקים ב-Glassix את כתובת השרת ואת המפתח. מכאן הקטלוג זמין לשיחה.'
+                        : 'Glassix (bot / AI agent)  ←  MCP  ←  Indexify (this company catalog). Paste the server URL and live key into Glassix.'}
                 </p>
             </div>
 

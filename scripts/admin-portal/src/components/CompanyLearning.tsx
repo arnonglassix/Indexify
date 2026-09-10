@@ -14,7 +14,7 @@ export function CompanyLearning({ companyId, keys, query }: { companyId: string;
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
     const [saved, setSaved] = useState(false);
-    const canManage = !!(keys.companyAdminKey || keys.superAdminKey);
+    const canManage = !!(keys.companyAdminKey || keys.superAdminKey || api.hasCatalogAccess());
     const refresh = useCallback(async () => {
         try { setStatus(await api.loadLocalLearning(keys, companyId)); setError(''); }
         catch (failure) { setError(errorMessage(failure)); }

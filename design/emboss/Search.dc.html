@@ -1,0 +1,92 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Inter:wght@500;600;700&family=JetBrains+Mono:wght@500;600&display=swap');
+    body { margin: 0; }
+    a { color:#0072ff; } a:hover { color:#0056cc; }
+    .mono { font-family:'JetBrains Mono',monospace; }
+    .raised { background:#e7ebf0; box-shadow: 9px 9px 18px rgba(163,177,198,.55), -9px -9px 18px rgba(255,255,255,.95); }
+    .raised-sm { background:#e7ebf0; box-shadow: 6px 6px 12px rgba(163,177,198,.5), -6px -6px 12px rgba(255,255,255,.92); }
+    .inset { background:#e7ebf0; box-shadow: inset 4px 4px 9px rgba(163,177,198,.6), inset -4px -4px 9px rgba(255,255,255,.95); }
+    .pill { font-size:11px;font-weight:800;padding:3px 10px;border-radius:999px; }
+    .nav { display:flex;align-items:center;gap:11px;padding:12px 14px;border-radius:14px;color:#64748b;font-weight:700;font-size:14px; }
+    .nav.on { color:#4f46e5; box-shadow: inset 3px 3px 7px rgba(163,177,198,.55), inset -3px -3px 7px rgba(255,255,255,.95); }
+    .electric { position:relative; border-radius:18px; overflow:hidden; }
+    .electric::before { content:""; position:absolute; left:50%; top:50%; width:130%; aspect-ratio:1; transform:translate(-50%,-50%); z-index:0;
+      background: conic-gradient(from 0deg, transparent 0 55%, #22d3ee 68%, #3b82f6 80%, #6366f1 90%, transparent 97%); animation: espin 1.6s linear infinite; }
+    @keyframes espin { to { transform:translate(-50%,-50%) rotate(360deg); } }
+    .electric > .inner { position:relative; z-index:1; margin:2px; border-radius:16px; }
+  </style>
+</helmet>
+<div style="direction:rtl;width:1440px;height:940px;box-sizing:border-box;overflow:hidden;background:#e7ebf0;
+     font-family:'Assistant','Inter',system-ui,sans-serif;color:#334155;">
+  <div style="height:66px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <div class="raised-sm" style="width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:800;background:linear-gradient(135deg,#22d3ee,#6366f1);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">H</div>
+      <div style="font-size:17px;font-weight:800;color:#1e293b;">HOLYCOW INDEX</div>
+    </div>
+    <div class="mono" style="font-size:12px;color:#94a3b8;">gamida / חיפוש</div>
+  </div>
+  <div style="display:flex;height:874px;padding:0 24px 24px;gap:22px;">
+    <div style="width:236px;flex:0 0 236px;">
+      <div class="raised" style="border-radius:24px;padding:16px;height:100%;">
+        <div class="inset" style="border-radius:16px;padding:13px 14px;margin-bottom:16px;"><div style="font-size:14px;font-weight:800;color:#1e293b;">גמידה שירותים ומסחר</div><div class="mono" style="font-size:11px;color:#94a3b8;">Gamida Trade</div></div>
+        <div style="display:flex;flex-direction:column;gap:5px;">
+          <div class="nav">◎ מבט כללי</div><div class="nav">▦ אינדקסים</div><div class="nav">◐ סחיבה חיה</div><div class="nav on">⌕ חיפוש</div><div class="nav">⊹ Glassix</div><div class="nav">⚇ צוות</div>
+        </div>
+      </div>
+    </div>
+    <div style="flex:1;overflow:hidden;">
+      <div style="font-size:25px;font-weight:800;color:#1e293b;margin-bottom:4px;">חיפוש קטלוג · PGVector</div>
+      <div style="color:#64748b;font-size:15px;margin-bottom:18px;">היברידי: מק"ט מדויק · וקטורי-סמנטי · טקסט מלא</div>
+
+      <!-- electric search bar (focal) -->
+      <div style="display:flex;gap:14px;align-items:center;margin-bottom:12px;">
+        <div class="electric" style="flex:1;">
+          <div class="inner inset" style="display:flex;align-items:center;gap:12px;padding:16px 18px;">
+            <span style="color:#64748b;font-size:18px;">⌕</span>
+            <span style="font-size:16px;color:#1e293b;">מדפסת תלת מימד</span>
+          </div>
+        </div>
+        <div class="inset" style="display:flex;border-radius:15px;overflow:hidden;padding:4px;">
+          <div class="raised-sm" style="padding:9px 16px;border-radius:11px;font-weight:800;font-size:13px;color:#4f46e5;">היברידי</div>
+          <div style="padding:9px 16px;font-weight:700;font-size:13px;color:#94a3b8;">PGVector</div>
+        </div>
+        <button class="raised" style="border:none;cursor:pointer;border-radius:15px;padding:15px 24px;font-family:inherit;font-weight:800;font-size:15px;color:#fff;background:linear-gradient(135deg,#4f46e5,#6366f1);">חפש</button>
+      </div>
+
+      <!-- gemini learning -->
+      <div class="raised-sm" style="border-radius:14px;padding:11px 16px;margin-bottom:18px;display:flex;align-items:center;gap:10px;color:#0e7490;font-size:13px;">
+        <span style="font-size:15px;">✦</span><span>שאילתה חדשה בעברית — <b style="color:#0891b2;">Gemini 3.8 לימד את המודל</b>: <span class="mono">3d printer · filament · bambulab</span> · הבא ייענה מקומית (חינם)</span>
+      </div>
+
+      <!-- results -->
+      <div style="color:#64748b;font-size:13px;margin-bottom:12px;">נמצאו <span class="mono" style="color:#1e293b;font-weight:700;">3</span> תוצאות · 41ms</div>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div class="raised" style="border-radius:18px;padding:16px 20px;display:flex;align-items:center;justify-content:space-between;">
+          <div><div style="font-weight:800;color:#1e293b;font-size:15px;">Bambu Lab P2S</div><div class="mono" style="font-size:12px;color:#94a3b8;">מק"ט p2s</div></div>
+          <div style="display:flex;align-items:center;gap:10px;"><span class="pill inset" style="color:#4f46e5;">PGVector 61%</span><span class="pill inset" style="color:#0891b2;">GIN</span><span class="mono raised-sm" style="padding:6px 12px;border-radius:10px;color:#4f46e5;font-weight:700;">50.9</span></div>
+        </div>
+        <div class="raised" style="border-radius:18px;padding:16px 20px;display:flex;align-items:center;justify-content:space-between;">
+          <div><div style="font-weight:800;color:#1e293b;font-size:15px;">Bambu Lab H2C</div><div class="mono" style="font-size:12px;color:#94a3b8;">מק"ט h2c</div></div>
+          <div style="display:flex;align-items:center;gap:10px;"><span class="pill inset" style="color:#4f46e5;">PGVector 52%</span><span class="pill inset" style="color:#0891b2;">GIN</span><span class="mono raised-sm" style="padding:6px 12px;border-radius:10px;color:#4f46e5;font-weight:700;">35.4</span></div>
+        </div>
+        <div class="raised" style="border-radius:18px;padding:16px 20px;display:flex;align-items:center;justify-content:space-between;">
+          <div><div style="font-weight:800;color:#1e293b;font-size:15px;">Bambu Lab AMS 2 Pro</div><div class="mono" style="font-size:12px;color:#94a3b8;">מק"ט ams-2-pro</div></div>
+          <div style="display:flex;align-items:center;gap:10px;"><span class="pill inset" style="color:#4f46e5;">PGVector 47%</span><span class="mono raised-sm" style="padding:6px 12px;border-radius:10px;color:#4f46e5;font-weight:700;">23.4</span></div>
+        </div>
+      </div>
+      <div class="mono" style="margin-top:16px;color:#94a3b8;font-size:12px;">חיפוש חוצה-שפות: עברית → מוצרים אנגליים דרך embeddings רב-לשוני</div>
+    </div>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

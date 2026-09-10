@@ -173,7 +173,7 @@ export interface Translations {
 
 export const TRANSLATIONS: Record<Language, Translations> = {
     he: {
-        brandName: 'HOLYCOW INDEX',
+        brandName: 'Indexify',
         brandSub: 'ארכיטקטורת AI 2028',
         systemCoreReady: 'GEMINI 3.8 FLASH מוכן',
         keysSet: 'מפתחות מוגדרים',
@@ -247,7 +247,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         subtabUsers: 'משתמשים',
         subtabSecurity: 'אבטחה',
 
-        welcomeTitle: 'HOLYCOW INDEX 2.0',
+        welcomeTitle: 'Indexify',
         welcomeSub: 'בחרו חברה, סחבו אינדקסים, וספקו ל-Glassix את הקטלוג דרך MCP.',
         welcomeSearchPlaceholder: 'חיפוש חברה לפי שם או מזהה...',
         welcomeNoCompanies: 'אין עדיין חברות במערכת',
@@ -321,7 +321,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         simulatorSub: 'התנסה בשיחת לקוח אמיתית מול סוכן ה-AI, וראה כיצד ה-DB וה-MCP מתשאלים ומאתרים את המוצר בזמן אמת.',
         simulatorPresetsTitle: 'תרחישים מוכנים להדגמה:',
         simulatorAgentName: 'סוכן מכירות ושירות (Glassix AI)',
-        simulatorConnectedStatus: 'מחובר ל-HOLYCOW INDEX (PGVector)',
+        simulatorConnectedStatus: 'מחובר ל-Indexify (PGVector)',
         simulatorInputPlaceholder: 'הקלד הודעה... (למשל: "כואב לי ביד" או "רפידות בלם לטויוטה")',
         simulatorClearBtn: 'נקה שיחה',
         simulatorInspectorTitle: 'Live MCP Tool Inspector (קריאות שרת בזמן אמת)',
@@ -329,7 +329,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         currentLangLabel: 'עברית',
     },
     en: {
-        brandName: 'HOLYCOW INDEX',
+        brandName: 'Indexify',
         brandSub: '2028 AI ARCHITECTURE',
         systemCoreReady: 'GEMINI 3.8 FLASH READY',
         keysSet: 'Keys set',
@@ -403,7 +403,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         subtabUsers: 'Users',
         subtabSecurity: 'Security',
 
-        welcomeTitle: 'HOLYCOW INDEX 2.0',
+        welcomeTitle: 'Indexify',
         welcomeSub: 'Open a company, crawl indexes, and serve the catalog to Glassix over MCP.',
         welcomeSearchPlaceholder: 'Search companies by name or ID...',
         welcomeNoCompanies: 'No companies yet',
@@ -477,7 +477,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         simulatorSub: 'Experience realistic customer conversations against the AI agent, seeing how PGVector & MCP retrieve SKUs in real time.',
         simulatorPresetsTitle: 'Ready-made Demo Scenarios:',
         simulatorAgentName: 'Sales & Service Agent (Glassix AI)',
-        simulatorConnectedStatus: 'Connected to HOLYCOW INDEX (PGVector)',
+        simulatorConnectedStatus: 'Connected to Indexify (PGVector)',
         simulatorInputPlaceholder: 'Type a message... (e.g., "hand pain" or "Toyota brake pads")',
         simulatorClearBtn: 'Clear Chat',
         simulatorInspectorTitle: 'Live MCP Tool Inspector (Real-time server calls)',

@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 from ..core.config import settings
 from ..schemas.company import CompanyRecord, CompanyUpsertRequest
+from .configuration_history import tracked
 
 logger = logging.getLogger("gamida.backend.company_service")
 
@@ -49,11 +50,9 @@ class CompanyService:
     def save(self) -> None:
         with self._lock:
             os.makedirs(os.path.dirname(self.file_path), exist_ok=True)
-            try:
-                with open(self.file_path, "w", encoding="utf-8") as f:
-                    json.dump(list(self._companies.values()), f, indent=2, ensure_ascii=False)
-            except Exception as exc:
-                logger.error("Failed to save companies file: %s", exc)
+            from pathlib import Path
+            from .catalog_storage import atomic_json
+            atomic_json(Path(self.file_path), list(self._companies.values()))
 
     def list_companies(self) -> List[Dict[str, Any]]:
         with self._lock:
@@ -121,6 +120,7 @@ class CompanyService:
             company["updated_at"] = int(time.time())
         self.save()
 
+    @tracked('company')
     def upsert_company(self, payload: CompanyUpsertRequest) -> Dict[str, Any]:
         cid = self._normalize_id(payload.company_id or "")
         if not cid:
@@ -154,6 +154,7 @@ class CompanyService:
                 "metadata": payload.metadata if payload.metadata is not None else existing.get("metadata", {}),
                 "created_at": existing.get("created_at") or now,
                 "updated_at": now,
+                "active": existing.get('active', True),
             }
             self._companies[cid] = record
 
@@ -294,13 +295,15 @@ class CompanyService:
                 logger.error("Failed loading features for %s: %s", cid, exc)
         return defaults
 
+    @tracked('features')
     def save_company_features(self, company_id: str, features: Dict[str, Any]) -> Dict[str, Any]:
         cid = self._normalize_id(company_id)
         current = self.get_company_features(cid)
         current.update(features)
         f_path = self._features_file(cid)
-        with open(f_path, "w", encoding="utf-8") as f:
-            json.dump(current, f, indent=2, ensure_ascii=False)
+        from pathlib import Path
+        from .catalog_storage import atomic_json
+        atomic_json(Path(f_path), current)
         return current
 
     # ==========================================
@@ -363,6 +366,7 @@ class CompanyService:
                 logger.error("Failed loading schedule for %s: %s", cid, exc)
         return defaults
 
+    @tracked('schedule')
     def save_company_crawl_schedule(self, company_id: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         cid = self._normalize_id(company_id)
         current = self.get_company_crawl_schedule(cid)
@@ -381,8 +385,9 @@ class CompanyService:
                 current["next_run_at"] = None
 
         s_path = self._schedule_file(cid)
-        with open(s_path, "w", encoding="utf-8") as f:
-            json.dump(current, f, indent=2, ensure_ascii=False)
+        from pathlib import Path
+        from .catalog_storage import atomic_json
+        atomic_json(Path(s_path), current)
         return current
 
     def trigger_company_crawl(self, company_id: str) -> Dict[str, Any]:

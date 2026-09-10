@@ -1,0 +1,84 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+    body { margin: 0; }
+    a { color:#818cf8; } a:hover { color:#a5b4fc; }
+    .mono { font-family:'JetBrains Mono',monospace; }
+    .pnl { background:#131a2a; border:1px solid #1e293b; border-radius:12px; }
+    .pill { font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px; }
+    .nav { display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:8px;color:#94a3b8;font-weight:600; }
+    .nav.on { background:#1e1b4b;color:#c7d2fe;font-weight:700;border:1px solid #312e81; }
+  </style>
+</helmet>
+<div style="direction:rtl;width:1440px;height:940px;box-sizing:border-box;overflow:hidden;
+     background:radial-gradient(circle at 100% 0%, rgba(99,102,241,.12) 0%, transparent 45%), #0b0f1a;
+     font-family:'Assistant',system-ui,sans-serif;color:#e2e8f0;">
+  <div style="height:60px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;background:#0d1220;border-bottom:1px solid #1e293b;">
+    <div style="display:flex;align-items:center;gap:11px;"><div style="width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#4338ca,#6366f1);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;">H</div><div style="font-size:16px;font-weight:800;color:#f1f5f9;">HOLYCOW INDEX</div></div>
+    <div class="mono" style="font-size:12px;color:#64748b;">gamida / סחיבה חיה</div>
+  </div>
+  <div style="display:flex;height:880px;">
+    <div style="width:210px;flex:0 0 210px;padding:16px 12px;background:#0d1220;border-inline-start:1px solid #1e293b;">
+      <div class="pnl" style="padding:11px 12px;margin-bottom:14px;background:#111827;"><div style="font-size:13px;font-weight:800;color:#f1f5f9;">גמידה שירותים ומסחר</div><div class="mono" style="font-size:11px;color:#64748b;">Gamida Trade</div></div>
+      <div style="display:flex;flex-direction:column;gap:3px;"><div class="nav">◎ מבט כללי</div><div class="nav">▦ אינדקסים</div><div class="nav on">◐ סחיבה חיה</div><div class="nav">⌕ חיפוש</div><div class="nav">⊹ Glassix</div><div class="nav">⚇ צוות</div></div>
+    </div>
+    <div style="flex:1;padding:22px 26px;overflow:hidden;">
+      <!-- running job -->
+      <div class="pnl" style="padding:20px;margin-bottom:16px;border-color:#312e81;background:linear-gradient(180deg,#161d3a,#131a2a);">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <span style="width:10px;height:10px;border-radius:50%;background:#818cf8;box-shadow:0 0 12px #6366f1;"></span>
+            <div><div style="font-size:18px;font-weight:800;color:#f8fafc;">סחיבה פעילה · Nightstick</div><div class="mono" style="font-size:12px;color:#64748b;">job crawl_gamida_0db452e3</div></div>
+            <span class="pill" style="background:#1e1b4b;color:#c7d2fe;border:1px solid #312e81;">crawling</span>
+          </div>
+          <button style="border:none;cursor:pointer;background:#e11d48;color:#fff;font-weight:800;font-size:14px;padding:11px 26px;border-radius:10px;font-family:inherit;box-shadow:0 0 20px rgba(225,29,72,.4);">■ עצור ריצה</button>
+        </div>
+        <div style="height:8px;border-radius:6px;background:#0b1220;overflow:hidden;margin-bottom:8px;"><div style="width:42%;height:100%;background:linear-gradient(90deg,#6366f1,#818cf8);"></div></div>
+        <div style="display:flex;gap:26px;color:#94a3b8;font-size:13px;">
+          <div>עמודים: <span class="mono" style="color:#e2e8f0;">143 / 1200</span></div>
+          <div>מוצרים: <span class="mono" style="color:#818cf8;font-weight:600;">88</span></div>
+          <div>כיסוי מק"ט: <span class="mono" style="color:#e2e8f0;">88%</span></div>
+          <div>זמן: <span class="mono" style="color:#e2e8f0;">04:12</span></div>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1.5fr;gap:16px;">
+        <!-- vendor queue -->
+        <div class="pnl" style="padding:16px 18px;">
+          <div style="font-size:15px;font-weight:800;color:#f1f5f9;margin-bottom:12px;">תור מקורות</div>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 11px;background:#0b1220;border-radius:8px;"><span style="font-weight:700;">Nightstick</span><span class="pill" style="background:#1e1b4b;color:#c7d2fe;border:1px solid #312e81;">רץ</span></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 11px;background:#0b1220;border-radius:8px;"><span style="color:#94a3b8;">uvex</span><span class="mono" style="color:#64748b;font-size:12px;">בתור #1</span></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 11px;background:#0b1220;border-radius:8px;"><span style="color:#94a3b8;">MasterLock</span><span class="mono" style="color:#64748b;font-size:12px;">בתור #2</span></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 11px;background:#0b1220;border-radius:8px;"><span style="color:#94a3b8;">SYSBEL</span><span class="pill" style="background:#052e2b;color:#34d399;border:1px solid #064e3b;">הושלם</span></div>
+          </div>
+        </div>
+        <!-- log terminal -->
+        <div class="pnl" style="padding:0;overflow:hidden;">
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:11px 16px;border-bottom:1px solid #1e293b;"><span style="font-size:14px;font-weight:800;color:#f1f5f9;">לוג חי</span><span class="mono" style="font-size:11px;color:#34d399;">● streaming</span></div>
+          <div class="mono" style="padding:14px 16px;font-size:12px;line-height:1.9;color:#94a3b8;background:#080c15;height:236px;overflow:hidden;">
+            <div><span style="color:#475569;">10:22:41</span> <span style="color:#34d399;">GET</span> /collections/newest-products … 200</div>
+            <div><span style="color:#475569;">10:22:42</span> parsed product <span style="color:#c7d2fe;">XPR-5552G</span> ✓</div>
+            <div><span style="color:#475569;">10:22:43</span> parsed product <span style="color:#c7d2fe;">USB-210</span> ✓</div>
+            <div><span style="color:#475569;">10:22:44</span> <span style="color:#fbbf24;">skip</span> is_product_detail=false</div>
+            <div><span style="color:#475569;">10:22:45</span> parsed product <span style="color:#c7d2fe;">NSR-1518</span> ✓</div>
+            <div><span style="color:#475569;">10:22:46</span> queued 12 links · depth 2</div>
+            <div><span style="color:#475569;">10:22:47</span> products so far: <span style="color:#818cf8;">88</span> · coverage 88%</div>
+            <div style="color:#334155;">▌</div>
+          </div>
+        </div>
+      </div>
+      <div class="mono" style="margin-top:14px;color:#475569;font-size:12px;">עצירה מיידית עם אסקלציה: דגל → terminate → kill (עוצר תוך ~5ש')</div>
+    </div>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

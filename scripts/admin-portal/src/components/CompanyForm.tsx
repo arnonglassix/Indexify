@@ -1,5 +1,5 @@
 import { errorMessage } from '../errors';
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import type { Company, ApiKeys, TabId } from '../types';
 import * as api from '../api';
 import { Icon } from './icons';
@@ -82,6 +82,8 @@ export function CompanyForm({
     loading,
 }: CompanyFormProps) {
     const { t, lang, dir } = useI18n();
+    const initialRefresh = useRef(onRefresh);
+    useEffect(() => { initialRefresh.current(); }, []);
     const [activeStudioTab, setActiveStudioTab] = useState<'wizard' | 'endpoints' | 'addIndex' | 'list' | 'features'>('wizard');
 
     // Form State

@@ -126,6 +126,9 @@ global_rate_limiter = SlidingWindowRateLimiter(
 class Principal:
     role: str
     company_id: str = ""
+    user_id: str = ""
+    user_role: str = ""
+    actor: str = ""
 
     @property
     def is_operator(self) -> bool:
@@ -147,6 +150,14 @@ def authenticate(headers: Any, company_id: str = "", *, allow_anonymous: bool = 
     from ..services.company_service import company_service
 
     cid = normalize_company_scope(company_id)
+    from ..services.session_service import resolve
+    session = resolve(headers)
+    if session:
+        user = session['user']
+        if cid and cid != user.company_id:
+            raise HTTPException(status_code=403, detail='Company scope does not match user session')
+        role = 'company_admin' if user.role.value in {'owner', 'admin'} else user.role.value
+        return Principal(role, user.company_id, user.user_id, user.role.value, f'{user.full_name} ({user.email})')
     super_key = str(headers.get("x-super-admin-key") or "").strip()
     admin_key = str(headers.get("x-company-admin-key") or "").strip()
     api_keys = [str(headers.get(name) or "").strip() for name in ("x-company-api-key", "x-api-key")]
@@ -223,15 +234,30 @@ def local_bootstrap_allowed(request: Request) -> bool:
 
 
 async def authorize_management(request: Request) -> Principal:
-    if request.url.path == "/v1/auth/company-login":
+    if request.url.path in {'/v1/auth/company-login', '/v1/auth/session', '/v1/auth/logout', '/v1/auth/password'}:
         enforce_network_policy(request, Principal("anonymous"))
         return Principal("anonymous")
     cid = await request_company_scope(request)
-    if request.url.path == "/v1/admin/session/bootstrap" and local_bootstrap_allowed(request):
+    from ..services.session_service import token_from_headers, resolve, check_csrf
+    if request.url.path == "/v1/admin/session/bootstrap" and not token_from_headers(request.headers) and local_bootstrap_allowed(request):
         principal = Principal("super_admin", cid)
     else:
         principal = authenticate(request.headers, cid)
-    if principal.role not in {"super_admin", "company_admin"}:
+    if principal.user_id:
+        check_csrf(request, lambda: resolve(request.headers))
+        if '/backups' in request.url.path and principal.user_role != 'owner':
+            raise HTTPException(403, 'Company backups contain recovery credentials and require an owner')
+        if request.url.path == '/v1/admin/session/bootstrap':
+            raise HTTPException(status_code=403, detail='User sessions cannot reveal API keys')
+        if request.url.path.endswith(('/generate-key', '/rotate-key')) and request.query_params.get('key_type', 'live') == 'admin':
+            raise HTTPException(403, 'Shared administrator keys require operator access')
+        if request.url.path in {'/v1/admin/companies', '/api/v1/companies'} and request.method == 'POST':
+            body = await request.json()
+            if isinstance(body, dict) and body.get('admin_keys') is not None:
+                raise HTTPException(403, 'Shared administrator keys require operator access')
+    if principal.role in {'viewer', 'catalog_editor'}:
+        authorize_user_capability(request, principal)
+    elif principal.role not in {"super_admin", "company_admin"}:
         raise HTTPException(status_code=403, detail="Administrator credentials are required")
 
     path = request.url.path
@@ -250,8 +276,29 @@ async def authorize_management(request: Request) -> Principal:
             raise HTTPException(status_code=403, detail="Only the operator can delete companies")
     request.state.principal = principal
     request.state.company_id = cid or principal.company_id
+    from ..services.configuration_history import actor_context
+    actor_context.set(principal.actor or ('operator' if principal.is_operator else f'company-admin:{principal.company_id}'))
     enforce_network_policy(request, principal)
     return principal
+
+
+def authorize_user_capability(request: Request, principal: Principal) -> None:
+    """Default deny for user roles; raw secrets and global management stay private."""
+    path = request.url.path
+    read_paths = {'/v1/admin/companies', '/api/v1/companies', '/v1/admin/company/workspace',
+                  '/api/v1/companies/workspace', '/v1/admin/operations'}
+    suffixes = ('/automation', '/features', '/learning', '/operations')
+    if request.method == 'GET' and (path in read_paths or (path.startswith('/v1/admin/companies/') and path.endswith(suffixes))):
+        return
+    if principal.role == 'catalog_editor':
+        editor_paths = {'/api/vendors', '/api/v1/vendors', '/api/vendors/save', '/api/v1/vendors/save',
+                        '/api/v1/company-indexes', '/api/v1/index-templates', '/api/v1/vendors/test-scrape', '/v1/catalogs/ingest',
+                        '/v1/admin/ai/pre-crawl-probe', '/v1/admin/ai/apply-recipe'}
+        if path in editor_paths or (path.startswith('/v1/admin/companies/') and (
+                path.endswith(('/crawl-schedule', '/crawl-schedule/trigger', '/automation/cancel', '/learning', '/ingest'))
+                or '/search-quality' in path)):
+            return
+    raise HTTPException(status_code=403, detail='Your role does not permit this action')
 
 
 async def authorize_catalog(request: Request) -> Principal:
@@ -259,6 +306,9 @@ async def authorize_catalog(request: Request) -> Principal:
         return await authorize_management(request)
     cid = await request_company_scope(request)
     principal = authenticate(request.headers, cid, allow_anonymous=not settings.REQUIRE_API_KEY)
+    if principal.user_id:
+        from ..services.session_service import resolve, check_csrf
+        check_csrf(request, lambda: resolve(request.headers))
     request.state.principal = principal
     request.state.company_id = cid or principal.company_id
     enforce_network_policy(request, principal)

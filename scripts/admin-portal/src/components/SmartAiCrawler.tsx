@@ -287,7 +287,7 @@ export const SmartAiCrawler: React.FC<SmartAiCrawlerProps> = ({
             >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '10px' }}>
                                         <h1 style={{ margin: 0, fontSize: '26px', fontWeight: 800, letterSpacing: '-0.5px' }}>
-                        HOLYCOW AI Smart Crawler & Auto-Healing
+                        Indexify AI Smart Crawler & Auto-Healing
                     </h1>
                     <span
                         style={{

@@ -1,0 +1,74 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@500&display=swap');
+    body { margin: 0; }
+    a { color:#0072ff; } a:hover { color:#0056cc; }
+    .mono { font-family:'JetBrains Mono',monospace; }
+    .raised { background:#e7ebf0; box-shadow: 12px 12px 24px rgba(163,177,198,.6), -12px -12px 24px rgba(255,255,255,.95); }
+    .inset { background:#e7ebf0; box-shadow: inset 4px 4px 9px rgba(163,177,198,.6), inset -4px -4px 9px rgba(255,255,255,.95); }
+    /* electric rotating border */
+    .electric { position:relative; border-radius:34px; overflow:hidden; }
+    .electric::before { content:""; position:absolute; left:50%; top:50%; width:170%; aspect-ratio:1;
+      transform:translate(-50%,-50%); z-index:0;
+      background: conic-gradient(from 0deg, transparent 0 58%, #22d3ee 70%, #3b82f6 80%, #6366f1 88%, transparent 96%);
+      animation: espin 1.5s linear infinite; }
+    @keyframes espin { to { transform:translate(-50%,-50%) rotate(360deg); } }
+    .electric > .inner { position:relative; z-index:1; margin:3px; border-radius:31px; background:#e7ebf0; }
+  </style>
+</helmet>
+<div style="direction:rtl;width:1440px;height:900px;box-sizing:border-box;overflow:hidden;background:#e7ebf0;
+     font-family:'Assistant','Inter',system-ui,sans-serif;color:#334155;display:flex;align-items:center;justify-content:center;position:relative;">
+
+  <!-- soft brand glow top -->
+  <div style="position:absolute;top:-120px;left:50%;transform:translateX(-50%);width:640px;height:300px;background:radial-gradient(circle, rgba(99,102,241,.10), transparent 70%);"></div>
+
+  <!-- login card with electric border -->
+  <div class="electric" style="width:470px;box-shadow:24px 24px 60px rgba(163,177,198,.6), -24px -24px 60px rgba(255,255,255,.95);">
+    <div class="inner" style="padding:40px 40px 34px;">
+      <div style="display:flex;flex-direction:column;align-items:center;margin-bottom:26px;">
+        <div class="raised" style="width:60px;height:60px;border-radius:20px;display:flex;align-items:center;justify-content:center;margin-bottom:16px;">
+          <div style="font-size:26px;font-weight:800;background:linear-gradient(135deg,#22d3ee,#6366f1);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">H</div>
+        </div>
+        <div style="font-size:22px;font-weight:800;color:#1e293b;">HOLYCOW INDEX</div>
+        <div style="font-size:14px;color:#64748b;margin-top:2px;">כניסה למרחב הניהול</div>
+      </div>
+
+      <!-- tabs -->
+      <div class="inset" style="display:flex;padding:5px;border-radius:16px;margin-bottom:22px;">
+        <div class="raised" style="flex:1;text-align:center;padding:10px;border-radius:12px;font-weight:800;color:#4f46e5;font-size:14px;">מנהל חברה</div>
+        <div style="flex:1;text-align:center;padding:10px;font-weight:700;color:#94a3b8;font-size:14px;">מפעיל-על</div>
+      </div>
+
+      <div style="font-size:12px;font-weight:700;color:#64748b;margin:0 4px 7px;">מזהה חברה</div>
+      <div class="inset" style="border-radius:15px;padding:14px 16px;margin-bottom:16px;display:flex;align-items:center;gap:10px;">
+        <span style="color:#94a3b8;">🏢</span><span class="mono" style="color:#334155;">gamida</span>
+      </div>
+
+      <div style="font-size:12px;font-weight:700;color:#64748b;margin:0 4px 7px;">מפתח מנהל חברה</div>
+      <div class="inset" style="border-radius:15px;padding:14px 16px;margin-bottom:24px;display:flex;align-items:center;gap:10px;">
+        <span style="color:#94a3b8;">🔑</span><span class="mono" style="color:#334155;letter-spacing:2px;">••••••••••••••</span>
+      </div>
+
+      <!-- primary button -->
+      <button class="raised" style="width:100%;border:none;cursor:pointer;border-radius:17px;padding:16px;font-family:inherit;font-weight:800;font-size:16px;color:#fff;
+        background:linear-gradient(135deg,#4f46e5,#6366f1);box-shadow:8px 8px 18px rgba(99,102,241,.4), -6px -6px 16px rgba(255,255,255,.7);">
+        כניסה למרחב →
+      </button>
+
+      <div style="text-align:center;margin-top:20px;font-size:13px;color:#94a3b8;">מאובטח · מפתח לכל חברה · בידוד מלא</div>
+    </div>
+  </div>
+
+  <div class="mono" style="position:absolute;bottom:20px;color:#94a3b8;font-size:12px;">Embossed + Electric · כיוון בהיר · הדגמה בלבד</div>
+</div>
+</x-dc>
+</body>
+</html>

@@ -1,4 +1,6 @@
 # Portal UI
+FROM rclone/rclone:1.75.1 AS cloud-tools
+
 FROM node:22-alpine AS portal
 WORKDIR /portal
 COPY scripts/admin-portal/package.json scripts/admin-portal/package-lock.json ./
@@ -18,9 +20,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt \
+RUN pip install --no-cache-dir -r requirements.txt
+# Avoid stale HTTP proxy caches while retaining apt's signature/hash checks.
+RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
     && python -m playwright install --with-deps chromium
 
+COPY --from=cloud-tools /usr/local/bin/rclone /usr/local/bin/rclone
 COPY . .
 COPY --from=portal /portal/dist /app/scripts/admin-portal/dist
 

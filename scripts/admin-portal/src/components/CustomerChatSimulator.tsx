@@ -83,8 +83,8 @@ export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: Cus
             sender: 'bot',
             text:
                 lang === 'he'
-                    ? 'שלום! אני סוכן ה-AI המחובר לקטלוג של' + (activeCompany?.name || 'HOLYCOW') + '. איזה מוצר, רופא או מק״ט אתה מחפש היום?'
-                    : 'Hello! I am the AI agent connected to' + (activeCompany?.name || 'HOLYCOW') + 'catalog. What product, doctor, or part are you looking for today?',
+                    ? 'שלום! אני סוכן ה-AI המחובר לקטלוג של' + (activeCompany?.name || 'Indexify') + '. איזה מוצר, רופא או מק״ט אתה מחפש היום?'
+                    : 'Hello! I am the AI agent connected to' + (activeCompany?.name || 'Indexify') + 'catalog. What product, doctor, or part are you looking for today?',
             timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
     ]);

@@ -1,0 +1,159 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+    body { margin: 0; }
+    a { color: #818cf8; } a:hover { color: #a5b4fc; }
+    .mono { font-family:'JetBrains Mono',monospace; }
+    .pnl { background:#131a2a; border:1px solid #1e293b; border-radius:12px; }
+    .pill { font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px; }
+  </style>
+</helmet>
+<div style="direction:rtl; width:1440px; height:940px; box-sizing:border-box; overflow:hidden;
+     background: radial-gradient(circle at 100% 0%, rgba(99,102,241,.12) 0%, transparent 45%), #0b0f1a;
+     font-family:'Assistant',system-ui,sans-serif; color:#e2e8f0;">
+
+  <!-- TOPBAR -->
+  <div style="height:60px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;background:#0d1220;border-bottom:1px solid #1e293b;">
+    <div style="display:flex;align-items:center;gap:11px;">
+      <div style="width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#4338ca,#6366f1);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;">H</div>
+      <div style="font-size:16px;font-weight:800;color:#f1f5f9;letter-spacing:.3px;">HOLYCOW INDEX</div>
+      <div class="mono" style="font-size:10px;font-weight:600;color:#818cf8;background:#1e1b4b;border:1px solid #312e81;padding:3px 7px;border-radius:6px;">v2 · 2028</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:12px;">
+      <div style="display:flex;align-items:center;gap:8px;background:#052e2b;color:#34d399;padding:5px 11px;border-radius:7px;font-size:12px;font-weight:700;border:1px solid #064e3b;"><span style="width:6px;height:6px;border-radius:50%;background:#34d399;box-shadow:0 0 8px #34d399;"></span>GEMINI 3.8</div>
+      <div class="mono" style="font-size:12px;color:#64748b;">gamida</div>
+      <div style="width:30px;height:30px;border-radius:8px;background:#1e293b;border:1px solid #334155;"></div>
+    </div>
+  </div>
+
+  <div style="display:flex;height:880px;">
+    <!-- RAIL (right in RTL) -->
+    <div style="width:210px;flex:0 0 210px;padding:16px 12px;background:#0d1220;border-inline-start:1px solid #1e293b;">
+      <div class="pnl" style="padding:11px 12px;margin-bottom:14px;background:#111827;">
+        <div style="font-size:13px;font-weight:800;color:#f1f5f9;">גמידה שירותים ומסחר</div>
+        <div class="mono" style="font-size:11px;color:#64748b;">Gamida Trade</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:3px;">
+        <div style="display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:8px;background:#1e1b4b;color:#c7d2fe;font-weight:700;border:1px solid #312e81;">◎ מבט כללי</div>
+        <div style="display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:8px;color:#94a3b8;font-weight:600;">▦ אינדקסים</div>
+        <div style="display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:8px;color:#94a3b8;font-weight:600;">◐ סחיבה חיה</div>
+        <div style="display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:8px;color:#94a3b8;font-weight:600;">⌕ חיפוש</div>
+        <div style="display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:8px;color:#94a3b8;font-weight:600;">⊹ Glassix</div>
+        <div style="display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:8px;color:#94a3b8;font-weight:600;">⚇ צוות</div>
+      </div>
+      <div style="margin-top:18px;color:#475569;font-size:12px;padding:0 6px;">← כל החברות</div>
+    </div>
+
+    <!-- MAIN -->
+    <div style="flex:1;padding:22px 26px;overflow:hidden;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;">
+        <div>
+          <div style="font-size:22px;font-weight:800;color:#f8fafc;">מבט כללי <span style="color:#475569;font-weight:600;font-size:15px;">/ מרכז אוטומציה</span></div>
+        </div>
+        <div style="display:flex;gap:10px;">
+          <button style="border:1px solid #334155;cursor:pointer;background:#131a2a;color:#cbd5e1;font-weight:700;font-size:13px;padding:9px 16px;border-radius:9px;font-family:inherit;">⌕ חיפוש מהיר</button>
+          <button style="border:none;cursor:pointer;background:#6366f1;color:#fff;font-weight:800;font-size:13px;padding:9px 18px;border-radius:9px;font-family:inherit;box-shadow:0 0 18px rgba(99,102,241,.4);">↻ סחוב עכשיו</button>
+        </div>
+      </div>
+
+      <!-- KPI STRIP -->
+      <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px;">
+        <div class="pnl" style="padding:14px 16px;">
+          <div style="color:#64748b;font-size:12px;font-weight:600;">כיסוי קטלוג</div>
+          <div class="mono" style="font-size:28px;font-weight:600;color:#f8fafc;margin-top:2px;">99<span style="color:#475569;font-size:15px;">%</span></div>
+        </div>
+        <div class="pnl" style="padding:14px 16px;">
+          <div style="color:#64748b;font-size:12px;font-weight:600;">זמינים לחיפוש</div>
+          <div class="mono" style="font-size:28px;font-weight:600;color:#818cf8;margin-top:2px;">626</div>
+        </div>
+        <div class="pnl" style="padding:14px 16px;">
+          <div style="color:#64748b;font-size:12px;font-weight:600;">MCP · Glassix</div>
+          <div style="font-size:16px;font-weight:800;color:#34d399;margin-top:8px;">● מוכן</div>
+        </div>
+        <div class="pnl" style="padding:14px 16px;">
+          <div style="color:#64748b;font-size:12px;font-weight:600;">אינדקסים</div>
+          <div class="mono" style="font-size:28px;font-weight:600;color:#f8fafc;margin-top:2px;">6<span style="color:#475569;font-size:15px;">/6</span></div>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1.7fr 1fr;gap:16px;">
+        <!-- INDEXES TABLE -->
+        <div class="pnl" style="padding:0;overflow:hidden;">
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid #1e293b;">
+            <div style="font-size:15px;font-weight:800;color:#f1f5f9;">אינדקסים · מקורות סחיבה</div>
+            <div class="mono" style="font-size:12px;color:#64748b;">6 sources</div>
+          </div>
+          <table style="width:100%;border-collapse:collapse;font-size:13px;">
+            <thead>
+              <tr style="color:#64748b;text-align:right;font-size:11px;font-weight:700;">
+                <th style="padding:9px 18px;font-weight:700;">מקור</th>
+                <th style="padding:9px 8px;font-weight:700;">כיסוי</th>
+                <th style="padding:9px 8px;font-weight:700;">מוצרים</th>
+                <th style="padding:9px 8px;font-weight:700;">מצב</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr style="border-top:1px solid #1e293b;">
+                <td style="padding:12px 18px;font-weight:700;color:#e2e8f0;">uvex</td>
+                <td style="padding:12px 8px;"><div style="width:80px;height:6px;border-radius:4px;background:#1e293b;overflow:hidden;"><div style="width:96%;height:100%;background:#6366f1;"></div></div></td>
+                <td class="mono" style="padding:12px 8px;color:#cbd5e1;">182</td>
+                <td style="padding:12px 8px;"><span class="pill" style="background:#052e2b;color:#34d399;border:1px solid #064e3b;">תקין</span></td>
+              </tr>
+              <tr style="border-top:1px solid #1e293b;">
+                <td style="padding:12px 18px;font-weight:700;color:#e2e8f0;">Nightstick</td>
+                <td style="padding:12px 8px;"><div style="width:80px;height:6px;border-radius:4px;background:#1e293b;overflow:hidden;"><div style="width:88%;height:100%;background:#6366f1;"></div></div></td>
+                <td class="mono" style="padding:12px 8px;color:#cbd5e1;">143</td>
+                <td style="padding:12px 8px;"><span class="pill" style="background:#052e2b;color:#34d399;border:1px solid #064e3b;">תקין</span></td>
+              </tr>
+              <tr style="border-top:1px solid #1e293b;">
+                <td style="padding:12px 18px;font-weight:700;color:#e2e8f0;">MasterLock</td>
+                <td style="padding:12px 8px;"><div style="width:80px;height:6px;border-radius:4px;background:#1e293b;overflow:hidden;"><div style="width:72%;height:100%;background:#f59e0b;"></div></div></td>
+                <td class="mono" style="padding:12px 8px;color:#cbd5e1;">211</td>
+                <td style="padding:12px 8px;"><span class="pill" style="background:#3a2a06;color:#fbbf24;border:1px solid #78350f;">כיול</span></td>
+              </tr>
+              <tr style="border-top:1px solid #1e293b;">
+                <td style="padding:12px 18px;font-weight:700;color:#e2e8f0;">Brady <span class="mono" style="font-size:10px;color:#475569;">Dirxion</span></td>
+                <td style="padding:12px 8px;"><div style="width:80px;height:6px;border-radius:4px;background:#1e293b;overflow:hidden;"><div style="width:20%;height:100%;background:#fb7185;"></div></div></td>
+                <td class="mono" style="padding:12px 8px;color:#cbd5e1;">0</td>
+                <td style="padding:12px 8px;"><span class="pill" style="background:#3f1120;color:#fb7185;border:1px solid #881337;">צריך כיול</span></td>
+              </tr>
+              <tr style="border-top:1px solid #1e293b;">
+                <td style="padding:12px 18px;font-weight:700;color:#e2e8f0;">SYSBEL</td>
+                <td style="padding:12px 8px;"><div style="width:80px;height:6px;border-radius:4px;background:#1e293b;overflow:hidden;"><div style="width:90%;height:100%;background:#6366f1;"></div></div></td>
+                <td class="mono" style="padding:12px 8px;color:#cbd5e1;">90</td>
+                <td style="padding:12px 8px;"><span class="pill" style="background:#052e2b;color:#34d399;border:1px solid #064e3b;">תקין</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- SIDE -->
+        <div style="display:flex;flex-direction:column;gap:16px;">
+          <div class="pnl" style="padding:16px 18px;">
+            <div style="font-size:15px;font-weight:800;color:#f1f5f9;margin-bottom:12px;">מצב הקטלוג</div>
+            <div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #1e293b;"><span style="color:#64748b;">שלב</span><span class="pill" style="background:#1e1b4b;color:#c7d2fe;border:1px solid #312e81;">מוכן</span></div>
+            <div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #1e293b;"><span style="color:#64748b;">נאספו</span><span class="mono" style="color:#e2e8f0;">626</span></div>
+            <div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #1e293b;"><span style="color:#64748b;">זמינים</span><span class="mono" style="color:#34d399;">626</span></div>
+            <div style="display:flex;justify-content:space-between;padding:7px 0;"><span style="color:#64748b;">גרסה</span><span class="mono" style="font-size:11px;color:#94a3b8;">b863b40</span></div>
+          </div>
+          <div class="pnl" style="padding:16px 18px;">
+            <div style="font-size:15px;font-weight:800;color:#f1f5f9;margin-bottom:10px;">אוטומציה</div>
+            <div style="display:flex;align-items:center;gap:9px;background:#0b1220;border:1px solid #1e293b;border-radius:9px;padding:10px 12px;margin-bottom:8px;"><span style="width:7px;height:7px;border-radius:50%;background:#34d399;"></span><span class="mono" style="font-size:12px;color:#cbd5e1;">DAILY · 02:00</span></div>
+            <div style="color:#64748b;font-size:12px;line-height:1.6;">crawl + index + PGVector · כיול AI אוטומטי בתפוקה נמוכה</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

@@ -6,8 +6,11 @@ GTIN, Dirxion book codes, or generated hashes.
 
 from __future__ import annotations
 
+import copy
 import json
 import os
+import threading
+from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
@@ -77,10 +80,34 @@ def measure_rows(rows: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
     }
 
 
-def load_jsonl(path: Path) -> List[Dict[str, Any]]:
-    if not path.exists():
-        return []
+# Catalog files are rewritten only by a crawl or an ingest, but the portal's
+# /automation endpoint reads them every few seconds, so parsing is cached against
+# the file's identity (mtime + size). Bounded so a large tenant cannot grow it
+# without limit. Single backend process, per the deployment notes in AGENTS.md.
+_READ_CACHE_MAX = 32
+_read_cache: "OrderedDict[str, Tuple[Tuple[int, int], List[Dict[str, Any]], int]]" = OrderedDict()
+_read_cache_lock = threading.Lock()
+
+
+def read_catalog(path: Path) -> Tuple[List[Dict[str, Any]], int]:
+    """Parses a products.jsonl once, returning its dict rows and its malformed-line
+    count. A malformed line is one that is non-blank and either fails to parse or
+    does not hold a JSON object."""
+    try:
+        stat = path.stat()
+    except OSError:
+        return [], 0
+    stamp = (stat.st_mtime_ns, stat.st_size)
+    key = str(path)
+
+    with _read_cache_lock:
+        cached = _read_cache.get(key)
+        if cached is not None and cached[0] == stamp:
+            _read_cache.move_to_end(key)
+            return cached[1], cached[2]
+
     rows: List[Dict[str, Any]] = []
+    malformed = 0
     try:
         with open(path, "r", encoding="utf-8", errors="replace") as handle:
             for line in handle:
@@ -89,13 +116,42 @@ def load_jsonl(path: Path) -> List[Dict[str, Any]]:
                     continue
                 try:
                     item = json.loads(line)
-                except Exception:
+                except ValueError:
+                    malformed += 1
                     continue
                 if isinstance(item, dict):
                     rows.append(item)
+                else:
+                    malformed += 1
     except OSError:
-        return []
-    return rows
+        return [], 0
+
+    with _read_cache_lock:
+        _read_cache[key] = (stamp, rows, malformed)
+        _read_cache.move_to_end(key)
+        while len(_read_cache) > _READ_CACHE_MAX:
+            _read_cache.popitem(last=False)
+    return rows, malformed
+
+
+def load_jsonl(path: Path) -> List[Dict[str, Any]]:
+    return read_catalog(path)[0]
+
+
+def _stamp(path: Path) -> Optional[Tuple[int, int]]:
+    """Identity of a file for cache validation; None when it does not exist."""
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    return (stat.st_mtime_ns, stat.st_size)
+
+
+# Rolled-up per-company quality, keyed on the identity of every file it was built
+# from, so a crawl or an ingest invalidates it immediately.
+_MEASURE_CACHE_MAX = 16
+_measure_cache: "OrderedDict[str, Tuple[Any, Dict[str, Any]]]" = OrderedDict()
+_measure_cache_lock = threading.Lock()
 
 
 def vendor_products_path(out_root: str, company_id: str, vendor_name: str) -> Path:
@@ -104,23 +160,23 @@ def vendor_products_path(out_root: str, company_id: str, vendor_name: str) -> Pa
     return active_company_dir(out_root, cid) / str(vendor_name) / "products.jsonl"
 
 
-def measure_vendor(out_root: str, company_id: str, vendor_name: str) -> Dict[str, Any]:
-    path = vendor_products_path(out_root, company_id, vendor_name)
-    rows = load_jsonl(path)
+def _measure_vendor(
+    out_root: str,
+    company_id: str,
+    vendor_name: str,
+    path: Optional[Path] = None,
+) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+    """Returns the vendor's stats alongside the rows they were derived from, so a
+    caller rolling several vendors up does not have to re-read the same file.
+    `path` lets a caller that already resolved the active catalog directory skip
+    resolving it again, which costs a manifest read per lookup."""
+    if path is None:
+        path = vendor_products_path(out_root, company_id, vendor_name)
+    rows, malformed = read_catalog(path)
     stats = measure_rows(rows)
     stats["vendor"] = vendor_name
-    stats["malformed_lines"] = 0
-    if path.exists():
-        with path.open(encoding="utf-8", errors="replace") as handle:
-            for line in handle:
-                if line.strip():
-                    try:
-                        value = json.loads(line)
-                        if not isinstance(value, dict):
-                            stats["malformed_lines"] += 1
-                    except ValueError:
-                        stats["malformed_lines"] += 1
-    if stats["malformed_lines"]:
+    stats["malformed_lines"] = malformed
+    if malformed:
         stats["needs_heal"] = True
     report_path = path.with_name("report.json")
     try:
@@ -132,7 +188,11 @@ def measure_vendor(out_root: str, company_id: str, vendor_name: str) -> Dict[str
         stats["products_per_minute"] = round(stats["unique_products"] * 60 / elapsed, 2) if elapsed > 0 else None
     except (OSError, ValueError, TypeError):
         pass
-    return stats
+    return stats, rows
+
+
+def measure_vendor(out_root: str, company_id: str, vendor_name: str) -> Dict[str, Any]:
+    return _measure_vendor(out_root, company_id, vendor_name)[0]
 
 
 def measure_company(
@@ -148,12 +208,25 @@ def measure_company(
     if not names and root.exists():
         names = [p.name for p in root.iterdir() if p.is_dir() and not p.name.startswith("_")]
 
+    # The measurement is a pure function of the vendor files, but scoring every row
+    # is regex-heavy and the portal asks for it every few seconds. Fingerprint the
+    # inputs first; a few stat() calls are far cheaper than re-scoring the catalog.
+    product_paths = {name: root / name / "products.jsonl" for name in names}
+    fingerprint = (cid, str(out_root), tuple(names), tuple(
+        (_stamp(product_paths[name]), _stamp(product_paths[name].with_name("report.json")))
+        for name in names))
+    with _measure_cache_lock:
+        cached = _measure_cache.get(cid)
+        if cached is not None and cached[0] == fingerprint:
+            _measure_cache.move_to_end(cid)
+            return copy.deepcopy(cached[1])
+
     indexes: List[Dict[str, Any]] = []
     all_rows: List[Dict[str, Any]] = []
     for name in names:
-        stats = measure_vendor(str(out_root), cid, name)
+        stats, rows = _measure_vendor(str(out_root), cid, name, product_paths[name])
         indexes.append(stats)
-        all_rows.extend(load_jsonl(vendor_products_path(str(out_root), cid, name)))
+        all_rows.extend(rows)
 
     rolled = measure_rows(all_rows)
     rolled["company_id"] = cid
@@ -161,6 +234,12 @@ def measure_company(
     weak = [item["vendor"] for item in indexes if item.get("needs_heal")]
     rolled["weak_vendors"] = weak
     rolled["needs_heal"] = bool(weak) or bool(rolled.get("needs_heal"))
+
+    with _measure_cache_lock:
+        _measure_cache[cid] = (fingerprint, copy.deepcopy(rolled))
+        _measure_cache.move_to_end(cid)
+        while len(_measure_cache) > _MEASURE_CACHE_MAX:
+            _measure_cache.popitem(last=False)
     return rolled
 
 

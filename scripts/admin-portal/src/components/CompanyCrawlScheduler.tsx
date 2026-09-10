@@ -244,15 +244,33 @@ export const CompanyCrawlScheduler: React.FC<CompanyCrawlSchedulerProps> = ({
                 {triggerType === 'daily' || triggerType === 'weekly' ? (
                     <div>
                         <label className="label" style={{ fontSize: '12px', fontWeight: 800 }}>
-                            {lang === 'he' ? '2. שעת סחיבה ביום (Time of Day):' : '2. Time of Day (24h):'}
+                            {lang === 'he' ? '2. שעת סחיבה ביום (24 שעות):' : '2. Time of Day (24h):'}
                         </label>
-                        <input
-                            type="time"
-                            className="input"
-                            value={timeOfDay}
-                            onChange={(e) => setTimeOfDay(e.target.value)}
-                            style={{ fontWeight: 700, width: '100%', borderRadius: '10px' }}
-                        />
+                        <div className="inline" dir="ltr" role="group" aria-label={lang === 'he' ? 'שעת סחיבה ביום — 24 שעות' : 'Time of day — 24 hours'} style={{ gap: 6 }}>
+                            <select
+                                className="select"
+                                aria-label={lang === 'he' ? 'שעה (00–23)' : 'Hour (00–23)'}
+                                value={timeOfDay.split(':')[0]}
+                                onChange={(e) => setTimeOfDay(e.target.value + ':' + (timeOfDay.split(':')[1] || '00'))}
+                                style={{ flex: 1, fontWeight: 700, borderRadius: '10px' }}
+                            >
+                                {Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, '0')).map((hour) => (
+                                    <option key={hour} value={hour}>{hour}</option>
+                                ))}
+                            </select>
+                            <span aria-hidden="true">:</span>
+                            <select
+                                className="select"
+                                aria-label={lang === 'he' ? 'דקות (00–59)' : 'Minute (00–59)'}
+                                value={timeOfDay.split(':')[1]}
+                                onChange={(e) => setTimeOfDay((timeOfDay.split(':')[0] || '00') + ':' + e.target.value)}
+                                style={{ flex: 1, fontWeight: 700, borderRadius: '10px' }}
+                            >
+                                {Array.from({ length: 60 }, (_, minute) => String(minute).padStart(2, '0')).map((minute) => (
+                                    <option key={minute} value={minute}>{minute}</option>
+                                ))}
+                            </select>
+                        </div>
                     </div>
                 ) : (
                     <div>

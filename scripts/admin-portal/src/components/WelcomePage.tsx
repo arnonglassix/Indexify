@@ -4,13 +4,15 @@ import { useI18n } from '../i18n';
 
 interface WelcomePageProps {
     companies: Company[];
+    accessRequired: boolean;
+    loadError: string;
     onRefresh: () => void;
     onOpenWorkspace: (id: string, tab?: TabId) => void;
     onNavigate: (tab: TabId) => void;
     loading: boolean;
 }
 
-export function WelcomePage({ companies, onRefresh, onOpenWorkspace, onNavigate, loading }: WelcomePageProps) {
+export function WelcomePage({ companies, onRefresh, onOpenWorkspace, onNavigate, loading, accessRequired, loadError }: WelcomePageProps) {
     const { t, lang, dir } = useI18n();
     const [filter, setFilter] = useState('');
 
@@ -66,7 +68,17 @@ export function WelcomePage({ companies, onRefresh, onOpenWorkspace, onNavigate,
                 </button>
             </div>
 
-            {loading && companies.length === 0 ? (
+            {accessRequired ? (
+                <div className="card" role="status">
+                    <h3>{lang === 'he' ? 'נדרשת כניסה להצגת החברות' : 'Sign in to view companies'}</h3>
+                    <p>{lang === 'he' ? 'פתחו הגדרות והזינו מפתח מנהל מערכת או היכנסו לחברה עם מזהה ומפתח מנהל חברה.' : 'Open Settings and enter an administrator key, or sign in using a company ID and company admin key.'}</p>
+                </div>
+            ) : loadError ? (
+                <div className="card" role="alert">
+                    <h3>{lang === 'he' ? 'לא ניתן לטעון את החברות' : 'Unable to load companies'}</h3>
+                    <p>{loadError}</p>
+                </div>
+            ) : loading && companies.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '60px', color: 'var(--muted)' }}>
                     {lang === 'he' ? 'טוען חברות...' : 'Loading companies...'}
                 </div>

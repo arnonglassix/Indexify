@@ -31,9 +31,12 @@ def correct_local_learning(company_id: str, payload: LearningCorrection):
 
 
 @router.post("/v1/admin/companies/{company_id}/rotate-key")
-def rotate_company_key(company_id: str, key_type: str = Query("live", pattern="^(live|admin)$")):
+def rotate_company_key(company_id: str, request: Request, key_type: str = Query("live", pattern="^(live|admin)$")):
     try:
-        return company_service.generate_company_api_key(company_id, key_type, revoke_existing=True)
+        result = company_service.generate_company_api_key(company_id, key_type, revoke_existing=True)
+        if request.state.principal.user_id:
+            result.pop('admin_keys', None)
+        return result
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
 
@@ -113,6 +116,8 @@ def get_company_endpoints(company_id: str, request: Request):
     base_url = str(request.base_url).rstrip("/")
     try:
         data = company_service.get_company_endpoints(company_id=company_id, base_url=base_url)
+        if request.state.principal.user_id:
+            data.get('issued_keys', {}).pop('company_admin_key', None)
         return {"ok": True, **data}
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
@@ -121,11 +126,14 @@ def get_company_endpoints(company_id: str, request: Request):
 @router.post("/v1/admin/companies/{company_id}/generate-key")
 def generate_company_key(
     company_id: str,
+    request: Request,
     key_type: str = Query("live", pattern="^(live|admin)$"),
 ):
     """Generates a new secure API key (live or admin) for the company."""
     try:
         res = company_service.generate_company_api_key(company_id=company_id, key_type=key_type)
+        if request.state.principal.user_id:
+            res.pop('admin_keys', None)
         return res
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
