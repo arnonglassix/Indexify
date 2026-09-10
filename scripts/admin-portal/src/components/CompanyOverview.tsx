@@ -29,8 +29,11 @@ function formatEpoch(epoch?: number | null, lang: string = 'he') {
 
 function indexChipLabel(item: string | CompanyIndex): string {
     if (typeof item === 'string') return item;
-    const coverage = item.catalog_coverage_pct;
-    const name = coverage != null ? `${item.name} ${Math.round(coverage)}%` : item.name;
+    // Catalog coverage counts real part numbers, which a content source has none of.
+    // Showing it there would read as 0% coverage, i.e. as a fault.
+    const name = item.kind === 'content'
+        ? (item.page_count ? `${item.name} · ${item.page_count}` : item.name)
+        : (item.catalog_coverage_pct != null ? `${item.name} ${Math.round(item.catalog_coverage_pct)}%` : item.name);
     return item.last_run_status ? `${name} · ${item.last_run_status}` : name;
 }
 

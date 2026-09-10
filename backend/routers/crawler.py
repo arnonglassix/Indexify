@@ -182,3 +182,67 @@ def get_raw_crawler_logs(request: Request):
         with open(status.log_path, "r", encoding="utf-8", errors="replace") as f:
             return f.read()
     return "\n".join(crawler_service.get_logs(limit=1000, company_id=request.state.company_id or None))
+
+
+@router.get("/api/pages/live")
+def get_live_pages(
+    request: Request,
+    company_id: Optional[str] = Query(default=None),
+    vendor: Optional[str] = Query(default=None),
+    limit: int = Query(default=200, ge=1, le=2000),
+):
+    """Pages captured by a content source, for the crawl screen.
+
+    The catalog equivalent reads every file in full before slicing; this stops once
+    it has what was asked for, because a content crawl can hold far more text per
+    row than a product does.
+    """
+    from ..services.catalog_storage import active_company_dir
+
+    company_id = request.state.company_id or None
+    pages: List[Dict[str, Any]] = []
+    sources_found: List[str] = []
+    total = 0
+
+    if company_id:
+        run_root = crawler_service.get_output_root(company_id)
+        base = Path(run_root) / "companies" / company_id if run_root else active_company_dir(settings.OUT_ROOT, company_id)
+        search_dirs = [base]
+    else:
+        search_dirs = [settings.OUT_ROOT]
+
+    for base_dir in search_dirs:
+        if not base_dir.exists():
+            continue
+        for page_file in sorted(base_dir.glob("**/pages.jsonl")):
+            source_name = page_file.parent.name
+            if source_name.startswith("_"):
+                continue
+            if source_name not in sources_found:
+                sources_found.append(source_name)
+            if vendor and source_name.lower() != vendor.lower():
+                continue
+            try:
+                with open(page_file, "r", encoding="utf-8", errors="replace") as handle:
+                    for line in handle:
+                        line = line.strip()
+                        if not line:
+                            continue
+                        try:
+                            row = json.loads(line)
+                        except ValueError:
+                            continue
+                        total += 1
+                        if len(pages) < limit:
+                            pages.append({"vendor": source_name, "data": row})
+            except OSError:
+                continue
+
+    status = crawler_service.get_status(tail_lines=0, company_id=company_id)
+    return {
+        "ok": True,
+        "pages": pages,
+        "total_pages": total,
+        "selected_vendors": sources_found,
+        "running": status.running,
+    }

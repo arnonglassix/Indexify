@@ -458,6 +458,9 @@ class AutomationService:
                 "product_count": item.get("products_total") or 0,
                 "catalog_coverage_pct": item.get("catalog_coverage_pct") or 0,
                 "catalog_missing": item.get("catalog_missing") or 0,
+                # Present only for a content source; the index keeps its own counters.
+                "page_count": item.get("pages_total"),
+                "word_count": item.get("page_words"),
             }
         if stats_by_name:
             index_service.record_run_stats(cid, stats_by_name, default_status=status)

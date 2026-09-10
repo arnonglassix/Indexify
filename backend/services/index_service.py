@@ -328,6 +328,10 @@ class IndexService:
                 row["catalog_coverage_pct"] = float(extra.get("catalog_coverage_pct") or 0)
             if extra.get("catalog_missing") is not None:
                 row["catalog_missing"] = int(extra.get("catalog_missing") or 0)
+            if extra.get("page_count") is not None:
+                row["page_count"] = int(extra.get("page_count") or 0)
+            if extra.get("word_count") is not None:
+                row["word_count"] = int(extra.get("word_count") or 0)
             row["needs_recrawl"] = False
         if rows:
             self.save_indexes(company_id, rows, sync_company=False)

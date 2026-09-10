@@ -1,5 +1,7 @@
 """Catalog quality gate: ingestible rows, real מק״ט coverage, and SKU dedupe."""
 
+import json
+
 from backend.services.catalog_quality import (
     COVERAGE_THRESHOLD_PCT,
     catalog_number_of,
@@ -202,3 +204,69 @@ def test_measure_company_result_is_not_shared_between_callers(tmp_path) -> None:
     second = measure_company("acme", out_root=str(tmp_path))
     assert second["products_total"] == 1
     assert second["indexes"][0]["vendor"] == "V1"
+
+
+def _write(path, *rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
+
+
+PAGE = {"url": "https://x.test/a", "title": "Guide", "markdown": "# Guide\n\nText.",
+        "word_count": 120, "tables": 2, "images": [{"url": "https://x.test/i.png", "alt": "d"}]}
+
+
+def test_a_content_source_is_not_judged_by_catalog_coverage(tmp_path) -> None:
+    """It has no part numbers. Measured as a catalog it would read 0% coverage and be
+    flagged for healing, which also blocks the company's ingest."""
+    _write(tmp_path / "companies" / "acme" / "docs" / "pages.jsonl", PAGE,
+           {**PAGE, "url": "https://x.test/b", "word_count": 80, "tables": 0, "images": []})
+
+    report = measure_company("acme", out_root=str(tmp_path))
+    source = report["indexes"][0]
+
+    assert source["kind"] == "content"
+    assert source["pages_total"] == 2
+    assert source["page_words"] == 200
+    assert source["tables_total"] == 2
+    assert source["images_total"] == 1
+    assert source["needs_heal"] is False
+    # The company-level gate must let a content-only tenant through.
+    assert report["needs_heal"] is False
+    assert report["pages_total"] == 2
+
+
+def test_a_content_source_that_captured_nothing_needs_attention(tmp_path) -> None:
+    (tmp_path / "companies" / "acme" / "docs").mkdir(parents=True)
+    (tmp_path / "companies" / "acme" / "docs" / "pages.jsonl").write_text("", encoding="utf-8")
+
+    report = measure_company("acme", out_root=str(tmp_path))
+
+    assert report["indexes"][0]["needs_heal"] is True
+    assert report["weak_vendors"] == ["docs"]
+    assert report["needs_heal"] is True
+
+
+def test_catalog_and_content_sources_coexist(tmp_path) -> None:
+    """A weak catalog still fails the gate; the content source neither helps nor hides it."""
+    _write(tmp_path / "companies" / "acme" / "docs" / "pages.jsonl", PAGE)
+    _write(tmp_path / "companies" / "acme" / "parts" / "products.jsonl",
+           {"is_product_detail": True, "product_name": "Lock", "url": "https://x.test/p1"})
+
+    report = measure_company("acme", out_root=str(tmp_path))
+    kinds = {item["vendor"]: item.get("kind", "catalog") for item in report["indexes"]}
+
+    assert kinds == {"docs": "content", "parts": "catalog"}
+    assert report["pages_total"] == 1
+    # The catalog row carries no real part number, so coverage is 0 and the gate holds.
+    assert report["needs_heal"] is True
+    assert "parts" in report["weak_vendors"] and "docs" not in report["weak_vendors"]
+
+
+def test_content_metrics_refresh_when_pages_are_rewritten(tmp_path) -> None:
+    """measure_company is cached on file identity; pages.jsonl must be part of it."""
+    pages = tmp_path / "companies" / "acme" / "docs" / "pages.jsonl"
+    _write(pages, PAGE)
+    assert measure_company("acme", out_root=str(tmp_path))["pages_total"] == 1
+
+    _write(pages, PAGE, {**PAGE, "url": "https://x.test/b"})
+    assert measure_company("acme", out_root=str(tmp_path))["pages_total"] == 2

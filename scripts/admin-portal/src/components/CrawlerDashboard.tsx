@@ -5,6 +5,7 @@ import * as api from '../api';
 import { useI18n } from '../i18n';
 import { PageHeader } from './PageHeader';
 import { ProductResultsTable } from './ProductResultsTable';
+import { PageResultsTable } from './PageResultsTable';
 import { CrawlStatus } from './CrawlStatus';
 
 interface CrawlerDashboardProps {
@@ -44,6 +45,11 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
     const [exitCode, setExitCode] = useState<number | null | undefined>(undefined);
     const [logText, setLogText] = useState('');
     const [products, setProducts] = useState<api.CrawlerProductLiveRow[]>([]);
+    const [pages, setPages] = useState<api.CrawledPageRow[]>([]);
+    // Only a company that actually has a content source asks for pages. Polling for
+    // them on a catalog-only company would be a wasted request every 2.5s.
+    const hasContentSourceRef = useRef(false);
+    const [totalPages, setTotalPages] = useState(0);
     const [totalProducts, setTotalProducts] = useState(0);
     const [mode, setMode] = useState<'crawl' | 'crawl-sync'>('crawl');
     const [maxPages, setMaxPages] = useState(1200);
@@ -59,6 +65,7 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
     const loadVendors = useCallback(async () => {
         const data = await api.loadCrawlerVendors(keys, companyId);
         const nextVendors = (data.vendors || []).map((item) => text(item.name)).filter(Boolean);
+        hasContentSourceRef.current = (data.vendors || []).some((item) => item.kind === 'content');
         setVendors(nextVendors);
         setSelectedVendors((prev) => {
             if (!selectionTouchedRef.current) return nextVendors;
@@ -74,10 +81,11 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
     }, [companyId]);
 
     const refreshRuntime = useCallback(async () => {
-        const [state, logs, live] = await Promise.all([
+        const [state, logs, live, livePages] = await Promise.all([
             api.loadCrawlerRunState(keys, companyId),
             api.loadCrawlerLogs(keys, companyId, 220),
             api.loadCrawlerProducts(keys, companyId, 300),
+            hasContentSourceRef.current ? api.loadCrawlerPages(keys, companyId, 200).catch(() => null) : null,
         ]);
         setRunning(Boolean(state.running));
         setPauseRequested(Boolean(state.pause_requested));
@@ -86,6 +94,8 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
         setExitCode(state.exit_code);
         setLogText(text(logs.text));
         setProducts(Array.isArray(live.products) ? live.products : []);
+        setPages(livePages && Array.isArray(livePages.pages) ? livePages.pages : []);
+        setTotalPages(Number(livePages?.total_pages || 0));
         setTotalProducts(Number(live.total_products || 0));
     }, [keys, companyId]);
 
@@ -345,6 +355,19 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
                 <div className="label">{lang === 'he' ? 'יומן ריצה (Run Logs)' : 'Run Logs'}</div>
                 <pre className="crawler-logs">{logText || (lang === 'he' ? 'אין יומני ריצה כרגע.' : 'No logs yet.')}</pre>
             </div>
+
+            {pages.length > 0 && (
+                <div className="card section">
+                    <div className="label">{lang === 'he' ? 'עמודים שנסחבו' : 'Captured pages'}</div>
+                    <div className="meta">{lang === 'he'
+                        ? `${pages.length} עמודים · ${pages.reduce((sum, row) => sum + (row.data.word_count || 0), 0).toLocaleString()} מילים${totalPages > pages.length ? ` · מתוך ${totalPages}` : ''}`
+                        : `${pages.length} pages · ${pages.reduce((sum, row) => sum + (row.data.word_count || 0), 0).toLocaleString()} words${totalPages > pages.length ? ` of ${totalPages}` : ''}`}</div>
+                    <PageResultsTable
+                        rows={pages}
+                        emptyLabel={lang === 'he' ? 'אין עמודים עדיין. הפעילו סחיבה על מקור מידע.' : 'No pages yet. Run a crawl on a content source.'}
+                    />
+                </div>
+            )}
 
             <div className="card section">
                 <div className="label">{lang === 'he' ? 'מוצרים שחולצו' : 'Extracted products'}</div>

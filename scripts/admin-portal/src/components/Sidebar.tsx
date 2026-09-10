@@ -75,29 +75,29 @@ export function Sidebar({ activeTab, onSetTab, activeCompany, onCloseWorkspace, 
                     {/* Menu ordered by the product lifecycle: overview -> build -> use -> manage */}
                     <div className="sidebar-section">
                         <div className="sidebar-section-title">{he ? 'סקירה' : 'Overview'}</div>
-                        {btn('companyOperations', 'overview', he ? 'מצב החברה' : 'Company status')}
+                        {btn('companyOperations', 'chart', he ? 'מצב החברה' : 'Company status')}
                         {canAdmin && btn('companyOverview', 'overview', t.tabCompanyOverview)}
                     </div>
 
                     {canEdit && <div className="sidebar-section">
                         <div className="sidebar-section-title">{he ? 'בניית הקטלוג' : 'Build catalog'}</div>
                         {btn('companyIndexes', 'indexes', t.tabIndexes, INDEX_TABS)}
-                        {btn('contentSources', 'indexes', he ? 'מקורות מידע' : 'Content sources')}
+                        {btn('contentSources', 'globe', he ? 'מקורות מידע' : 'Content sources')}
                         {canAdmin && btn('crawlerDashboard', 'crawl', t.tabLiveCrawl)}
                     </div>}
 
                     <div className="sidebar-section">
                         <div className="sidebar-section-title">{he ? 'שימוש בקטלוג' : 'Use catalog'}</div>
                         {btn('companySearch', 'search', t.tabSearch, COMPANY_SEARCH_TABS)}
-                        {canEdit && btn('searchQuality', 'search', he ? 'איכות החיפוש' : 'Search quality')}
-                        {canAdmin && btn('glassixMcp', 'glassix', t.tabGlassix, GLASSIX_TABS)}
+                        {canEdit && btn('searchQuality', 'clipboard', he ? 'איכות החיפוש' : 'Search quality')}
+                        {canAdmin && btn('glassixMcp', 'chat', t.tabGlassix, GLASSIX_TABS)}
                     </div>
 
                     {canAdmin && <div className="sidebar-section">
                         <div className="sidebar-section-title">{he ? 'ניהול' : 'Manage'}</div>
                         {btn('companyUsers', 'team', t.tabTeam, TEAM_TABS)}
-                        {(!userRole || userRole === 'owner') && btn('companyBackups', 'security', he ? 'גיבויים' : 'Backups')}
-                        {btn('configurationHistory', 'overview', he ? 'היסטוריית שינויים' : 'Change history')}
+                        {(!userRole || userRole === 'owner') && btn('companyBackups', 'package', he ? 'גיבויים' : 'Backups')}
+                        {btn('configurationHistory', 'clock', he ? 'היסטוריית שינויים' : 'Change history')}
                     </div>}
 
                     <div className="sidebar-bottom">
@@ -111,13 +111,13 @@ export function Sidebar({ activeTab, onSetTab, activeCompany, onCloseWorkspace, 
                     <div className="sidebar-section">
                         <div className="sidebar-section-title">{t.navMainHub}</div>
                         {btn('welcome', 'home', t.tabHome)}
-                        {btn('operations', 'overview', he ? 'מצב כל החברות' : 'All company status')}
-                        {btn('manageCompanies', 'companies', t.tabManageCompanies)}
+                        {btn('operations', 'chart', he ? 'מצב כל החברות' : 'All company status')}
+                        {btn('manageCompanies', 'building', t.tabManageCompanies)}
                     </div>
                     <div className="sidebar-section">
                         <div className="sidebar-section-title">{t.navGlobalGov}</div>
-                        {btn('globalSecurity', 'security', t.tabGlobalSecurity)}
-                        {btn('globalBackups', 'security', he ? 'גיבויים וענן' : 'Backups & cloud')}
+                        {btn('globalSecurity', 'shield', t.tabGlobalSecurity)}
+                        {btn('globalBackups', 'package', he ? 'גיבויים וענן' : 'Backups & cloud')}
                     </div>
                 </>
             )}

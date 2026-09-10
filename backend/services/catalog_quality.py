@@ -195,6 +195,30 @@ def measure_vendor(out_root: str, company_id: str, vendor_name: str) -> Dict[str
     return _measure_vendor(out_root, company_id, vendor_name)[0]
 
 
+def measure_content_source(vendor_name: str, pages_path: Path) -> Dict[str, Any]:
+    """Quality of a content source: how much text was captured, not part coverage.
+    Empty is the only failure mode, since a source that stored nothing is broken."""
+    pages, malformed = read_catalog(pages_path)
+    words = sum(int(page.get("word_count") or 0) for page in pages)
+    return {
+        "vendor": vendor_name,
+        "kind": "content",
+        "pages_total": len(pages),
+        "page_words": words,
+        "page_words_median": sorted(int(p.get("word_count") or 0) for p in pages)[len(pages) // 2] if pages else 0,
+        "images_total": sum(len(page.get("images") or []) for page in pages),
+        "tables_total": sum(int(page.get("tables") or 0) for page in pages),
+        "malformed_lines": malformed,
+        "needs_heal": len(pages) == 0,
+        # Catalog fields are reported as zero so existing consumers keep their shape,
+        # but weak_vendors is driven by needs_heal above, not by coverage.
+        "products_total": 0,
+        "unique_products": 0,
+        "catalog_coverage_pct": 0.0,
+        "catalog_missing": 0,
+    }
+
+
 def measure_company(
     company_id: str,
     *,
@@ -212,8 +236,10 @@ def measure_company(
     # is regex-heavy and the portal asks for it every few seconds. Fingerprint the
     # inputs first; a few stat() calls are far cheaper than re-scoring the catalog.
     product_paths = {name: root / name / "products.jsonl" for name in names}
+    page_paths = {name: root / name / "pages.jsonl" for name in names}
     fingerprint = (cid, str(out_root), tuple(names), tuple(
-        (_stamp(product_paths[name]), _stamp(product_paths[name].with_name("report.json")))
+        (_stamp(product_paths[name]), _stamp(product_paths[name].with_name("report.json")),
+         _stamp(page_paths[name]))
         for name in names))
     with _measure_cache_lock:
         cached = _measure_cache.get(cid)
@@ -224,6 +250,13 @@ def measure_company(
     indexes: List[Dict[str, Any]] = []
     all_rows: List[Dict[str, Any]] = []
     for name in names:
+        # A source that produced pages rather than products is a content source. It
+        # has no part numbers, so catalog coverage is meaningless for it: measured as
+        # a catalog it would read 0% and be flagged for healing, which would also
+        # block the company's ingest.
+        if not product_paths[name].exists() and page_paths[name].exists():
+            indexes.append(measure_content_source(name, page_paths[name]))
+            continue
         stats, rows = _measure_vendor(str(out_root), cid, name, product_paths[name])
         indexes.append(stats)
         all_rows.extend(rows)
@@ -233,7 +266,15 @@ def measure_company(
     rolled["indexes"] = indexes
     weak = [item["vendor"] for item in indexes if item.get("needs_heal")]
     rolled["weak_vendors"] = weak
-    rolled["needs_heal"] = bool(weak) or bool(rolled.get("needs_heal"))
+    catalog_indexes = [item for item in indexes if item.get("kind") != "content"]
+    if not catalog_indexes:
+        # Content-only company: there is no catalog to judge, so the catalog gate
+        # must not reject it.
+        rolled["needs_heal"] = bool(weak)
+    else:
+        rolled["needs_heal"] = bool(weak) or bool(rolled.get("needs_heal"))
+    rolled["pages_total"] = sum(int(item.get("pages_total") or 0) for item in indexes)
+    rolled["page_words"] = sum(int(item.get("page_words") or 0) for item in indexes)
 
     with _measure_cache_lock:
         _measure_cache[cid] = (fingerprint, copy.deepcopy(rolled))

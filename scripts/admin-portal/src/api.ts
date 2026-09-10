@@ -140,6 +140,7 @@ function buildCrawlerHeaders(keys: ApiKeys, companyId: string): Record<string, s
 
 export interface CrawlerVendorDef {
     name: string;
+    kind?: 'catalog' | 'content';
 }
 
 export interface CrawlerVendorsResponse {
@@ -228,6 +229,35 @@ export async function loadCrawlerProducts(keys: ApiKeys, companyId: string, limi
     const q = new URLSearchParams({ company_id: companyId, limit: String(limit) });
     const resp = await fetch(`/api/products/live?${q.toString()}`, { method: 'GET', headers: buildCrawlerHeaders(keys, companyId) });
     return handleCrawlerResponse<CrawlerProductsResponse>(resp);
+}
+
+export interface CrawledPageRow {
+    vendor: string;
+    data: {
+        url: string;
+        title: string;
+        markdown: string;
+        word_count: number;
+        tables: number;
+        lang: string;
+        source: string;
+        content_hash: string;
+        images?: { url: string; alt: string }[];
+    };
+}
+
+export interface CrawlerPagesResponse {
+    ok: boolean;
+    pages: CrawledPageRow[];
+    total_pages: number;
+    selected_vendors: string[];
+    running?: boolean;
+}
+
+export async function loadCrawlerPages(keys: ApiKeys, companyId: string, limit = 200): Promise<CrawlerPagesResponse> {
+    const q = new URLSearchParams({ company_id: companyId, limit: String(limit) });
+    const resp = await fetch(`/api/pages/live?${q.toString()}`, { method: 'GET', headers: buildCrawlerHeaders(keys, companyId) });
+    return handleCrawlerResponse<CrawlerPagesResponse>(resp);
 }
 
 export async function startCrawlerRun(
