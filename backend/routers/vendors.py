@@ -3,6 +3,7 @@
 from typing import Any, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
+from pydantic import BaseModel, Field, HttpUrl
 
 from ..schemas.vendor import ScraperTestRequest, ScraperTestResponse
 from ..services.vendor_service import vendor_service
@@ -82,3 +83,26 @@ async def save_vendors(request: Request, company_id: Optional[str] = Query(defau
 @router.post("/api/v1/vendors/test-scrape", response_model=ScraperTestResponse)
 def test_vendor_scrape(req: ScraperTestRequest):
     return vendor_service.test_scraper(req)
+
+
+class PagePreviewRequest(BaseModel):
+    url: HttpUrl
+    min_words: int = Field(default=25, ge=0, le=2000)
+
+
+@router.post("/api/v1/content/preview-page")
+def preview_content_page(req: PagePreviewRequest, request: Request):
+    """Fetches one page and returns it as Markdown, without creating a source.
+
+    This is how an operator checks whether a site is worth crawling: a content site
+    may hold its text in an embedded payload rather than the served DOM, and the
+    only reliable way to know is to look at what comes back.
+    """
+    from ..services.content_preview import fetch_page_markdown
+
+    try:
+        return {"ok": True, **fetch_page_markdown(str(req.url), min_words=req.min_words)}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Could not read the page: {exc}")

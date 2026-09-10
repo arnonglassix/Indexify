@@ -8,10 +8,16 @@ interface CompanyIndexesProps {
     keys: ApiKeys;
     onToast: (msg: string, type: 'info' | 'success' | 'error') => void;
     onOpenLiveCrawl: () => void;
+    /** Catalog indexes and content sources are two screens over one stored record,
+     *  so scheduling, runs, backups and history stay shared. */
+    kind?: 'catalog' | 'content';
 }
 
 interface EditorState {
     name: string;
+    scope: 'single' | 'list' | 'section' | 'site';
+    minWords: number;
+    excludePatterns: string;
     startUrls: string;
     allowedHosts: string;
     usePlaywright: boolean;
@@ -27,13 +33,16 @@ function asLines(value: string): string[] {
         .filter(Boolean);
 }
 
-function toEditor(v: CompanyIndex | null): EditorState {
+function toEditor(v: CompanyIndex | null, kind: 'catalog' | 'content' = 'catalog'): EditorState {
     return {
         name: String(v?.name || ''),
+        scope: (v?.scope || 'section') as EditorState['scope'],
+        minWords: Number(v?.min_words ?? 25),
+        excludePatterns: Array.isArray(v?.exclude_url_patterns) ? v!.exclude_url_patterns.join('\n') : '',
         startUrls: Array.isArray(v?.start_urls) ? v!.start_urls.join('\n') : '',
         allowedHosts: Array.isArray(v?.allowed_hosts) ? v!.allowed_hosts.join('\n') : '',
         usePlaywright: Boolean(v?.use_playwright),
-        maxPages: Number(v?.max_pages || 1200),
+        maxPages: Number(v?.max_pages || (kind === 'content' ? 200 : 1200)),
         maxDepth: Number(v?.max_depth || 4),
         enabled: v?.enabled !== false,
     };
@@ -48,13 +57,14 @@ function slugFromUrl(url: string): string {
     }
 }
 
-export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl }: CompanyIndexesProps) {
+export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind = 'catalog' }: CompanyIndexesProps) {
+    const isContent = kind === 'content';
     const { t, lang, dir } = useI18n();
     const companyId = company.company_id;
     const [indexes, setIndexes] = useState<CompanyIndex[]>([]);
     const [templates, setTemplates] = useState<CompanyIndex[]>([]);
     const [selectedIndex, setSelectedIndex] = useState(-1);
-    const [editor, setEditor] = useState<EditorState>(toEditor(null));
+    const [editor, setEditor] = useState<EditorState>(toEditor(null, kind));
     const [saving, setSaving] = useState(false);
     const [loading, setLoading] = useState(false);
     const [filter, setFilter] = useState('');
@@ -95,15 +105,16 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl }: Comp
 
     useEffect(() => {
         const current = selectedIndex >= 0 ? indexes[selectedIndex] : null;
-        setEditor(toEditor(current || null));
-    }, [selectedIndex, indexes]);
+        setEditor(toEditor(current || null, kind));
+    }, [selectedIndex, indexes, kind]);
 
     const filtered = useMemo(() => {
         const q = filter.trim().toLowerCase();
         return indexes
             .map((item, index) => ({ item, index }))
+            .filter(({ item }) => ((item.kind || 'catalog') === kind))
             .filter(({ item }) => !q || `${item.name} ${(item.start_urls || []).join(' ')}`.toLowerCase().includes(q));
-    }, [indexes, filter]);
+    }, [indexes, filter, kind]);
 
     const persist = async (next: CompanyIndex[], toastMsg?: string) => {
         setSaving(true);
@@ -134,6 +145,12 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl }: Comp
             max_pages: editor.maxPages,
             max_depth: editor.maxDepth,
             enabled: editor.enabled,
+            kind,
+            ...(kind === 'content' ? {
+                scope: editor.scope,
+                min_words: editor.minWords,
+                exclude_url_patterns: asLines(editor.excludePatterns),
+            } : {}),
         };
         const next = [...indexes];
         if (selectedIndex >= 0) next[selectedIndex] = row;
@@ -145,7 +162,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl }: Comp
 
     const addBlank = () => {
         setSelectedIndex(-1);
-        setEditor(toEditor({ name: '', start_urls: [], allowed_hosts: [], enabled: true }));
+        setEditor(toEditor({ name: '', start_urls: [], allowed_hosts: [], enabled: true }, kind));
     };
 
     const removeSelected = async () => {
@@ -186,7 +203,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl }: Comp
     const applyTemplate = (name: string) => {
         const tpl = templates.find((item) => item.name === name);
         if (!tpl) return;
-        setEditor(toEditor({ ...tpl, enabled: true }));
+        setEditor(toEditor({ ...tpl, enabled: true }, kind));
         setSelectedIndex(-1);
         setWizardName(tpl.name);
         if (tpl.start_urls?.[0]) setWizardUrl(tpl.start_urls[0]);
@@ -361,6 +378,42 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl }: Comp
                         <input type="checkbox" checked={editor.usePlaywright} onChange={(e) => setEditor({ ...editor, usePlaywright: e.target.checked })} id="idx-pw" />
                         <label htmlFor="idx-pw">Playwright</label>
                     </div>
+                    {isContent && <>
+                        <div className="section">
+                            <div className="label">{lang === 'he' ? 'היקף הסחיבה' : 'Crawl scope'}</div>
+                            <select className="select" aria-label={lang === 'he' ? 'היקף הסחיבה' : 'Crawl scope'}
+                                value={editor.scope}
+                                onChange={(e) => setEditor({ ...editor, scope: e.target.value as EditorState['scope'] })}>
+                                <option value="single">{lang === 'he' ? 'עמוד אחד בלבד' : 'A single page'}</option>
+                                <option value="list">{lang === 'he' ? 'רק הכתובות שברשימה' : 'Only the listed addresses'}</option>
+                                <option value="section">{lang === 'he' ? 'תת-אתר (מומלץ)' : 'Section of the site (recommended)'}</option>
+                                <option value="site">{lang === 'he' ? 'אתר שלם' : 'The whole site'}</option>
+                            </select>
+                            <div className="meta">{editor.scope === 'site'
+                                ? (lang === 'he'
+                                    ? `סחיבת אתר שלם עוצרת אחרי ${editor.maxPages} עמודים. אתר גדול יכול להגיע לתקרה.`
+                                    : `A whole-site crawl stops after ${editor.maxPages} pages. A large site can reach that ceiling.`)
+                                : (lang === 'he'
+                                    ? 'תת-אתר נשאר תחת הנתיב של כתובת הפתיחה.'
+                                    : 'A section crawl stays under the start address path.')}</div>
+                        </div>
+                        <div className="section">
+                            <div className="label">{lang === 'he' ? 'כתובות להחרגה (מכיל)' : 'Exclude addresses containing'}</div>
+                            <textarea className="input" rows={2} value={editor.excludePatterns}
+                                aria-label={lang === 'he' ? 'כתובות להחרגה' : 'Exclude addresses'}
+                                onChange={(e) => setEditor({ ...editor, excludePatterns: e.target.value })}
+                                style={{ direction: 'ltr' }} placeholder="/archive/" />
+                        </div>
+                        <div className="section">
+                            <div className="label">{lang === 'he' ? 'מינימום מילים לעמוד' : 'Minimum words per page'}</div>
+                            <input className="input" type="number" min={0} value={editor.minWords}
+                                aria-label={lang === 'he' ? 'מינימום מילים לעמוד' : 'Minimum words per page'}
+                                onChange={(e) => setEditor({ ...editor, minWords: Number(e.target.value) })} />
+                            <div className="meta">{lang === 'he'
+                                ? 'עמודים קצרים יותר נספרים אך לא נשמרים — לרוב דפי ניווט.'
+                                : 'Shorter pages are counted but not stored; they are usually navigation.'}</div>
+                        </div>
+                    </>}
                     <div className="inline" style={{ marginTop: 14, gap: 8 }}>
                         <button className="btn" onClick={saveEditor} disabled={saving || loading}>{saving ? '...' : t.btnSave}</button>
                         <button className="btn ghost" onClick={crawlNow} disabled={triggering || saving || !indexes.some((item) => item.enabled !== false)}>{triggering ? '...' : t.indexesCrawlNow}</button>

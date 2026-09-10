@@ -887,3 +887,11 @@ export async function changeUserPassword(current_password: string, new_password:
     }, body: JSON.stringify({ current_password, new_password }) }));
     setPortalSession(null);
 }
+
+export async function previewContentPage(keys: ApiKeys, url: string, companyId?: string) {
+    const headers = companyId ? buildCrawlerHeaders(keys, companyId) : buildHeaders(keys);
+    const resp = await fetch('/api/v1/content/preview-page', {
+        method: 'POST', headers, body: JSON.stringify({ url }),
+    });
+    return handleResponse<import('./types').ContentPagePreview>(resp);
+}

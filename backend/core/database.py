@@ -90,8 +90,12 @@ ALTER TABLE products ADD COLUMN IF NOT EXISTS availability VARCHAR(120);
 ALTER TABLE products ADD COLUMN IF NOT EXISTS raw_data JSONB DEFAULT '{}'::jsonb;
 ALTER TABLE products ADD COLUMN IF NOT EXISTS embedding_model TEXT NOT NULL DEFAULT '';
 ALTER TABLE products ALTER COLUMN doc_id TYPE VARCHAR(512);
+-- Content pages live beside products so one search, and one MCP tool, answers over
+-- both. Existing rows default to 'product', so no backfill is needed.
+ALTER TABLE products ADD COLUMN IF NOT EXISTS doc_type VARCHAR(16) NOT NULL DEFAULT 'product';
 CREATE INDEX IF NOT EXISTS idx_products_catalog_number ON products (catalog_number);
 CREATE INDEX IF NOT EXISTS idx_products_company ON products (company_id);
+CREATE INDEX IF NOT EXISTS idx_products_doc_type ON products (company_id, doc_type);
 """
 
 

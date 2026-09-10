@@ -13,6 +13,9 @@ class SearchRequest(BaseModel):
     include_related: bool = False
     related_k: int = 4
     company_id: Optional[str] = None
+    # Restrict to catalog products or to crawled content pages. Empty returns both,
+    # which is the default so one question can be answered from either.
+    doc_type: Optional[str] = None
 
 
 class ProductItem(BaseModel):
@@ -31,6 +34,8 @@ class ProductItem(BaseModel):
     category: Optional[str] = None
     score: Optional[float] = None
     matched_fields: Optional[List[str]] = None
+    # "product" for a catalog row, "page" for a crawled content page.
+    doc_type: str = "product"
 
 
 class SearchResponse(BaseModel):

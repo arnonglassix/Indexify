@@ -378,6 +378,37 @@ def _clip(value: Any, limit: int) -> str:
     return str(value or "")[:limit]
 
 
+def _balanced_selection(scored, limit: int):
+    """Keeps both kinds of answer present.
+
+    Products and content pages are ranked against each other by one score, so a
+    question like "how do I fit this lock" can fill every slot with pages and hide
+    the lock itself, or the reverse. When both kinds are available, a minority kind
+    is guaranteed roughly a third of the results before ranking takes the rest.
+    """
+    if limit <= 0 or not scored:
+        return []
+    by_kind = {"product": [], "page": []}
+    for entry in scored:
+        kind = "page" if str(entry[3].get("doc_type") or "product") == "page" else "product"
+        by_kind[kind].append(entry)
+    products, pages = by_kind["product"], by_kind["page"]
+    if not products or not pages:
+        return scored[:limit]
+    reserved = max(1, limit // 3)
+    minority, majority = (pages, products) if len(pages) <= len(products) else (products, pages)
+    kept = minority[:min(reserved, len(minority))]
+    keep_ids = {id(entry) for entry in kept}
+    for entry in scored:
+        if len(kept) >= limit:
+            break
+        if id(entry) not in keep_ids:
+            kept.append(entry)
+            keep_ids.add(id(entry))
+    kept.sort(key=lambda item: item[0], reverse=True)
+    return kept[:limit]
+
+
 def _to_product_item(
     row: Dict[str, Any],
     score: float,
@@ -391,6 +422,7 @@ def _to_product_item(
     specs_dict = raw_specs if isinstance(raw_specs, dict) else ({"details": str(raw_specs)} if raw_specs else {})
     return ProductItem(
         doc_id=str(row.get("doc_id") or row.get("url") or ""),
+        doc_type="page" if str(row.get("doc_type") or "") == "page" else "product",
         product_name=str(row.get("product_name") or row.get("title") or "Unnamed Product"),
         vendor=str(row.get("vendor") or "unknown"),
         catalog_number=cat or None,
@@ -793,13 +825,24 @@ class SearchService:
 
         if cid:
             all_rows = filter_ingestible(all_rows, company_id=cid)
-        result = {"ok": False, "ingested": 0, "candidate_products": len(all_rows),
+
+        # Content pages are ingested in the same call as products, never separately:
+        # a company ingest replaces every row for the tenant, so pages loaded on
+        # their own would be deleted by the next catalog ingest.
+        from .content_documents import collect_page_rows
+        page_rows, page_errors = collect_page_rows(root_path, cid or None)
+        errors.extend(page_errors)
+        product_count = len(all_rows)
+        all_rows = all_rows + page_rows
+
+        result = {"ok": False, "ingested": 0, "candidate_products": product_count,
+                  "candidate_pages": len(page_rows),
                   "vendors": sorted({str(row.get("vendor") or "unknown") for row in all_rows}),
                   "in_memory_index_size": self.local_index.total_products, "pgvector_active": False}
         if errors:
             return {**result, "error": "; ".join(errors[:5]), "errors": errors, "rejected": len(errors)}
         if not all_rows:
-            return {**result, "error": "No valid products to ingest"}
+            return {**result, "error": "No valid products or pages to ingest"}
         is_pg_ready = db_manager.is_connected() or db_manager.connect()
         if not is_pg_ready:
             return {**result, "error": "PostgreSQL is unavailable; previous searchable catalog was preserved"}
@@ -835,7 +878,14 @@ class SearchService:
             if row.get("embedding_model") != fingerprint or not emb or len(emb) != settings.VECTOR_DIM:
                 name = str(row.get("product_name") or row.get("title") or "")
                 desc = str(row.get("product_description") or row.get("description") or "")
-                full_text = f"{name}. {name}. {row.get('category') or ''} {row.get('vendor') or ''}. {desc[:220]} {_norm(row.get('specs') or {})[:120]}"
+                if str(row.get("doc_type") or "product") == "page":
+                    # A page is matched on what it says. The product formula repeats
+                    # the name and mixes in category, vendor and specs, none of which
+                    # a content page has, and truncates the body to 220 characters.
+                    heading = str((row.get("raw_data") or {}).get("heading") or "")
+                    full_text = f"{name}. {heading}. {desc}"[:2000]
+                else:
+                    full_text = f"{name}. {name}. {row.get('category') or ''} {row.get('vendor') or ''}. {desc[:220]} {_norm(row.get('specs') or {})[:120]}"
                 row["embedding"] = embedding_service.embed_text(full_text)
                 row["embedding_model"] = fingerprint
         if is_pg_ready:
@@ -851,10 +901,11 @@ class SearchService:
                             doc_id, company_id, vendor, product_name, sku, mpn, gtin,
                             catalog_number, price, price_currency, availability,
                             url, image_url, description, specs, category,
-                            pdf_urls, embedding, embedding_model, raw_data, updated_at
-                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                            pdf_urls, embedding, embedding_model, raw_data, doc_type, updated_at
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
                         ON CONFLICT (doc_id) DO UPDATE SET
                             company_id = EXCLUDED.company_id,
+                            doc_type = EXCLUDED.doc_type,
                             product_name = EXCLUDED.product_name,
                             sku = EXCLUDED.sku,
                             mpn = EXCLUDED.mpn,
@@ -875,7 +926,7 @@ class SearchService:
                         """
                         for row in rows:
                             try:
-                                doc_id = _pg_doc_id(row)
+                                doc_id = str(row.get("doc_id") or "") if row.get("doc_type") == "page" else _pg_doc_id(row)
                                 if not doc_id:
                                     raise ValueError("Product has no persistent source identity")
 
@@ -897,9 +948,14 @@ class SearchService:
                                     specs = {"details": specs}
                                 cat = _clip(row.get("category") or "", 255)
 
+                                doc_type = "page" if str(row.get("doc_type") or "") == "page" else "product"
                                 emb = row.get("embedding")
                                 if not emb or len(emb) != settings.VECTOR_DIM:
-                                    full_text = f"{name}. {name}. {cat} {vendor}. {desc[:220]} {_norm(specs)[:120]}"
+                                    if doc_type == "page":
+                                        heading = str((row.get("raw_data") or {}).get("heading") or "")
+                                        full_text = f"{name}. {heading}. {desc}"[:2000]
+                                    else:
+                                        full_text = f"{name}. {name}. {cat} {vendor}. {desc[:220]} {_norm(specs)[:120]}"
                                     emb = embedding_service.embed_text(full_text)
 
                                 cur.execute(
@@ -912,6 +968,7 @@ class SearchService:
                                         emb,
                                         fingerprint,
                                         json.dumps(row, default=str),
+                                        doc_type,
                                     )
                                 )
                             except Exception as row_exc:
@@ -1022,7 +1079,8 @@ class SearchService:
 
         def _dispatch() -> SearchResponse:
             if is_pg_ready and q:
-                return self._pgvector_hybrid_search(q, target_vendors, limit, req.include_related, req.related_k, company_id=company_id)
+                return self._pgvector_hybrid_search(q, target_vendors, limit, req.include_related, req.related_k,
+                                                   company_id=company_id, doc_type=str(req.doc_type or '').strip().lower())
             if is_pg_ready and not q:
                 return self._pgvector_recent_products(target_vendors, limit, company_id=company_id)
             return self._fast_inmemory_search(q, target_vendors, limit, req.include_related, req.related_k, company_id=company_id)
@@ -1091,6 +1149,7 @@ class SearchService:
         include_related: bool,
         related_k: int,
         company_id: str = "",
+        doc_type: str = "",
     ) -> SearchResponse:
         # Cross-lingual: expand Hebrew terms to English so Hebrew queries match
         # English catalogs via full-text (and augment the embedding text too).
@@ -1103,26 +1162,29 @@ class SearchService:
         ts_query = _build_or_tsquery(query, english_terms) or "zzzznomatchzzzz"
         vendor_filter = vendors if vendors else None
         company_filter = company_id or ""
+        doc_type_filter = doc_type if doc_type in {"product", "page"} else ""
 
         sql = """
         WITH semantic_search AS (
-            SELECT id, doc_id, product_name, vendor, sku, mpn, catalog_number, url, image_url, description, specs, category,
+            SELECT id, doc_id, product_name, vendor, sku, mpn, catalog_number, url, image_url, description, specs, category, doc_type,
                    1 - (embedding <=> %s::vector) AS vector_similarity,
                    ROW_NUMBER() OVER (ORDER BY embedding <=> %s::vector) AS rank_semantic
             FROM products
             WHERE (%s::text[] IS NULL OR vendor = ANY(%s::text[]))
               AND (%s = '' OR company_id = %s)
+              AND (%s = '' OR doc_type = %s)
               AND embedding_model = %s
             LIMIT 60
         ),
         text_search AS (
-            SELECT id, doc_id, product_name, vendor, sku, mpn, catalog_number, url, image_url, description, specs, category,
+            SELECT id, doc_id, product_name, vendor, sku, mpn, catalog_number, url, image_url, description, specs, category, doc_type,
                    ts_rank_cd(tsv_content, to_tsquery('english', %s)) AS text_rank,
                    ROW_NUMBER() OVER (ORDER BY ts_rank_cd(tsv_content, to_tsquery('english', %s)) DESC) AS rank_text
             FROM products
             WHERE tsv_content @@ to_tsquery('english', %s)
               AND (%s::text[] IS NULL OR vendor = ANY(%s::text[]))
               AND (%s = '' OR company_id = %s)
+              AND (%s = '' OR doc_type = %s)
             LIMIT 60
         )
         SELECT 
@@ -1138,6 +1200,7 @@ class SearchService:
             coalesce(s.description, t.description) AS description,
             coalesce(s.specs, t.specs) AS specs,
             coalesce(s.category, t.category) AS category,
+            coalesce(s.doc_type, t.doc_type) AS doc_type,
             coalesce(s.vector_similarity, 0.0) AS vector_similarity,
             coalesce(t.text_rank, 0.0) AS text_rank,
             (coalesce(1.0 / (60 + s.rank_semantic), 0.0) + coalesce(1.0 / (60 + t.rank_text), 0.0)) AS rrf_score
@@ -1154,8 +1217,10 @@ class SearchService:
                     cur.execute(
                         sql,
                         (
-                            query_embedding, query_embedding, vendor_filter, vendor_filter, company_filter, company_filter, embedding_service.fingerprint,
+                            query_embedding, query_embedding, vendor_filter, vendor_filter, company_filter, company_filter,
+                            doc_type_filter, doc_type_filter, embedding_service.fingerprint,
                             ts_query, ts_query, ts_query, vendor_filter, vendor_filter, company_filter, company_filter,
+                            doc_type_filter, doc_type_filter,
                             limit,
                         )
                     )
@@ -1183,7 +1248,8 @@ class SearchService:
                         scored.append((final, sim, txt, r))
 
                     scored.sort(key=lambda x: x[0], reverse=True)
-                    for final, sim, txt, r in scored[:limit]:
+                    selected = _balanced_selection(scored, limit) if not doc_type_filter else scored[:limit]
+                    for final, sim, txt, r in selected:
                         score = round(max(final, 0.0) * 100, 2)
                         matched = []
                         if sim > 0.4:

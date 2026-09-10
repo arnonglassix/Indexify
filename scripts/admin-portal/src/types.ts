@@ -83,6 +83,7 @@ export type TabId =
     | 'globalBackups'
     | 'welcome'
     | 'companyIndexes'
+    | 'contentSources'
     | 'companyOverview'
     | 'companySearch'
     | 'glassixMcp'
@@ -222,6 +223,29 @@ export interface CompanyIndex {
     catalog_coverage_pct?: number;
     catalog_missing?: number;
     needs_recrawl?: boolean;
+    /** 'catalog' extracts products; 'content' keeps pages as Markdown. */
+    kind?: 'catalog' | 'content';
+    /** How far a content source may follow links. */
+    scope?: 'single' | 'list' | 'section' | 'site';
+    include_url_patterns?: string[];
+    exclude_url_patterns?: string[];
+    min_words?: number;
+    page_count?: number;
+    word_count?: number;
+}
+
+export interface ContentPagePreview {
+    ok: boolean;
+    captured: boolean;
+    url?: string;
+    title?: string;
+    markdown?: string;
+    word_count?: number;
+    tables?: number;
+    lang?: string;
+    images?: { url: string; alt: string }[];
+    source?: string;
+    reason?: string;
 }
 
 export interface AutomationStatus {

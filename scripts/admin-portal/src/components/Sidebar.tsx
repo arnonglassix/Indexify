@@ -82,6 +82,7 @@ export function Sidebar({ activeTab, onSetTab, activeCompany, onCloseWorkspace, 
                     {canEdit && <div className="sidebar-section">
                         <div className="sidebar-section-title">{he ? 'בניית הקטלוג' : 'Build catalog'}</div>
                         {btn('companyIndexes', 'indexes', t.tabIndexes, INDEX_TABS)}
+                        {btn('contentSources', 'indexes', he ? 'מקורות מידע' : 'Content sources')}
                         {canAdmin && btn('crawlerDashboard', 'crawl', t.tabLiveCrawl)}
                     </div>}
 

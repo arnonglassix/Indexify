@@ -51,6 +51,7 @@ const COMPANY_HASH: Record<string, TabId> = {
   backups: 'companyBackups',
   overview: 'companyOverview',
   indexes: 'companyIndexes',
+  content: 'contentSources',
   crawl: 'crawlerDashboard',
   search: 'companySearch',
   glassix: 'glassixMcp',
@@ -64,6 +65,7 @@ const HASH_COMPANY_SLUG: Partial<Record<TabId, string>> = {
   companyBackups: 'backups',
   companyOverview: 'overview',
   companyIndexes: 'indexes',
+  contentSources: 'content',
   vendorSources: 'indexes',
   smartAiCrawler: 'indexes',
   crawlerDashboard: 'crawl',
@@ -134,6 +136,7 @@ const COMPANY_TABS: TabId[] = [
   'companyUsers',
   'crawlerDashboard',
   'companyIndexes',
+  'contentSources',
   'glassixMcp',
 ];
 
@@ -508,6 +511,16 @@ export default function App() {
             company={activeCompany}
             keys={activeApiKeys}
             onToast={showToast}
+            onOpenLiveCrawl={() => handleSetTab(role === 'catalog_editor' ? 'companyOperations' : 'crawlerDashboard')}
+          />
+        ) : companyScreenMissing;
+      case 'contentSources':
+        return activeCompany ? (
+          <CompanyIndexes
+            company={activeCompany}
+            keys={activeApiKeys}
+            onToast={showToast}
+            kind="content"
             onOpenLiveCrawl={() => handleSetTab(role === 'catalog_editor' ? 'companyOperations' : 'crawlerDashboard')}
           />
         ) : companyScreenMissing;

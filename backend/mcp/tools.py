@@ -19,7 +19,7 @@ logger = logging.getLogger("holycow.mcp.tools")
 MCP_TOOLS_DEFINITIONS = [
     {
         "name": "holycow_hybrid_search",
-        "description": "Search product and service catalogs using PGVector hybrid dense vector + full-text search. Returns relevant doctors, automotive parts, industrial safety equipment, and products with specs, compliance standards, and image links.",
+        "description": "Search a company's catalog and its crawled content pages using PGVector hybrid dense vector + full-text search. Returns products with specs, compliance standards and image links, and pages such as guides, help articles and installation instructions. Each result carries doc_type: 'product' or 'page'. Leave doc_type unset to search both, which is usually what answers a customer question best.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -39,6 +39,11 @@ MCP_TOOLS_DEFINITIONS = [
                 "company_id": {
                     "type": "string",
                     "description": "Optional company ID to scope the search to authorized vendor catalogs only."
+                },
+                "doc_type": {
+                    "type": "string",
+                    "enum": ["product", "page"],
+                    "description": "Optional. 'product' searches only catalog items, 'page' only crawled content such as guides and help articles. Omit to search both."
                 }
             },
             "required": ["query"]
@@ -263,7 +268,9 @@ def execute_mcp_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         limit = min(int(arguments.get("limit") or 5), 20)
         company_id = arguments.get("company_id")
 
-        req = SearchRequest(query=query, brand_hint=brand_hint, limit=limit, company_id=company_id)
+        doc_type = str(arguments.get("doc_type") or "").strip().lower()
+        req = SearchRequest(query=query, brand_hint=brand_hint, limit=limit, company_id=company_id,
+                            doc_type=doc_type if doc_type in {"product", "page"} else None)
         res = search_service.search(req)
 
         formatted_items = []
@@ -280,11 +287,14 @@ def execute_mcp_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
                 "image_url": p.image_url,
                 "similarity_score": f"{p.score}%",
                 "matched_signals": p.matched_fields,
+                "doc_type": p.doc_type,
             })
 
         return {
             "total_found": res.total,
             "query": query,
+            # The key stays "products" so existing bot configurations keep working;
+            # each entry says what it is through doc_type.
             "products": formatted_items,
         }
 
