@@ -21,6 +21,34 @@ function Write-ProgressLog([string]$Message) {
     Add-Content -LiteralPath $logPath -Encoding UTF8 -Value ('[' + (Get-Date -Format 'HH:mm:ss') + '] ' + $Message)
 }
 
+function Clear-StaleDockerSocket {
+    # Docker Desktop keeps AF_UNIX sockets under %LOCALAPPDATA%. When a previous run
+    # did not shut down cleanly - or a security product locks the files while they are
+    # being created - the leftovers become unreadable, and startup dies with
+    # "rename ... sailor-ingest.sock.stale: The file cannot be accessed by the system".
+    # The broken entries cannot be deleted individually, but renaming the parent
+    # directory is a single operation on its own entry and does work.
+    # Only ever called when Docker is not running, so nothing is in use.
+    foreach ($name in @('Docker Desktop', 'com.docker.backend', 'com.docker.build', 'vpnkit')) {
+        Get-Process -Name $name -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    }
+    $targets = @((Join-Path $env:LOCALAPPDATA 'Docker/run'), (Join-Path $env:LOCALAPPDATA 'docker-secrets-engine'))
+    $stamp = Get-Date -Format 'yyyyMMddHHmmss'
+    foreach ($dir in $targets) {
+        if (-not (Test-Path -LiteralPath $dir)) { continue }
+        $aside = "$(Split-Path $dir -Leaf)_stale_$stamp"
+        try {
+            Rename-Item -LiteralPath $dir -NewName $aside -ErrorAction Stop
+            New-Item -ItemType Directory -Path $dir -Force | Out-Null
+            Remove-Item -LiteralPath (Join-Path (Split-Path $dir -Parent) $aside) -Recurse -Force -ErrorAction SilentlyContinue
+            Write-ProgressLog "Cleared stale Docker sockets in $(Split-Path $dir -Leaf)."
+        } catch {
+            # Not fatal: a normal start still works when the sockets are healthy.
+            Write-ProgressLog "Could not reset $(Split-Path $dir -Leaf); continuing."
+        }
+    }
+}
+
 function Test-DockerReady {
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
@@ -43,6 +71,7 @@ try {
         Write-ProgressLog 'Starting Docker Desktop...'
         $desktopExecutable = Join-Path $env:ProgramFiles 'Docker/Docker/Docker Desktop.exe'
         if (-not (Test-Path -LiteralPath $desktopExecutable)) { throw 'Docker Desktop executable was not found.' }
+        Clear-StaleDockerSocket
         Start-Process -FilePath $desktopExecutable -WindowStyle Hidden | Out-Null
         $dockerDeadline = (Get-Date).AddMinutes(4)
         while (-not (Test-DockerReady)) {
