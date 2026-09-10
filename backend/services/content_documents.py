@@ -100,6 +100,12 @@ def page_chunks(page: Dict[str, Any]) -> List[Dict[str, str]]:
                 continue
             if text:
                 chunks.append({"heading": heading, "text": text})
+    # A short leading chunk has nothing behind it to fold into, so it folds forward.
+    # Left alone it embeds as noise and can match queries it has no answer for.
+    while len(chunks) > 1 and len(chunks[0]["text"]) < MIN_CHUNK_CHARS:
+        merged = f"{chunks[0]['text']}\n\n{chunks[1]['text']}".strip()
+        chunks[1] = {"heading": chunks[0]["heading"] or chunks[1]["heading"], "text": merged}
+        chunks.pop(0)
     return chunks
 
 
