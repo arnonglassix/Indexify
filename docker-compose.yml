@@ -55,6 +55,12 @@ services:
       - ${CATALOG_OUT_HOST:-./out_catalogs}:/app/out_catalogs
       - ${STATE_ROOT_HOST:-./state}:/app/state
       - ${BACKUP_ROOT_HOST:-./runtime_backups}:/app/runtime_backups
+      # The image still bakes the portal, so an image built elsewhere serves it on
+      # its own. Mounting the host build over it means a portal change needs only
+      # `npm run build` in scripts/admin-portal, not a rebuild of a 2.5 GB image --
+      # and it survives the container being recreated. Read-only: the backend only
+      # ever serves these files. If the directory is missing, build the portal.
+      - ${PORTAL_DIST_HOST:-./scripts/admin-portal/dist}:/app/scripts/admin-portal/dist:ro
 
   # Dev-only: standalone Vite preview of the portal. In production the portal is
   # baked into the backend image and served at http://<host>:8777/portal/ (same

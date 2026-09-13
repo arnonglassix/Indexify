@@ -49,6 +49,9 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
     // Only a company that actually has a content source asks for pages. Polling for
     // them on a catalog-only company would be a wasted request every 2.5s.
     const hasContentSourceRef = useRef(false);
+    // Which kinds this company actually has, so the screen shows the results that
+    // belong to the work being done rather than an empty table of the other kind.
+    const [sourceKinds, setSourceKinds] = useState({ catalog: false, content: false });
     const [totalPages, setTotalPages] = useState(0);
     const [totalProducts, setTotalProducts] = useState(0);
     const [mode, setMode] = useState<'crawl' | 'crawl-sync'>('crawl');
@@ -65,7 +68,13 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
     const loadVendors = useCallback(async () => {
         const data = await api.loadCrawlerVendors(keys, companyId);
         const nextVendors = (data.vendors || []).map((item) => text(item.name)).filter(Boolean);
-        hasContentSourceRef.current = (data.vendors || []).some((item) => item.kind === 'content');
+        const definitions = data.vendors || [];
+        const kinds = {
+            catalog: definitions.some((item) => (item.kind || 'catalog') === 'catalog'),
+            content: definitions.some((item) => item.kind === 'content'),
+        };
+        hasContentSourceRef.current = kinds.content;
+        setSourceKinds(kinds);
         setVendors(nextVendors);
         setSelectedVendors((prev) => {
             if (!selectionTouchedRef.current) return nextVendors;
@@ -356,7 +365,7 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
                 <pre className="crawler-logs">{logText || (lang === 'he' ? 'אין יומני ריצה כרגע.' : 'No logs yet.')}</pre>
             </div>
 
-            {pages.length > 0 && (
+            {(sourceKinds.content || pages.length > 0) && (
                 <div className="card section">
                     <div className="label">{lang === 'he' ? 'עמודים שנסחבו' : 'Captured pages'}</div>
                     <div className="meta">{lang === 'he'
@@ -369,6 +378,7 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
                 </div>
             )}
 
+            {(sourceKinds.catalog || products.length > 0 || !sourceKinds.content) && (
             <div className="card section">
                 <div className="label">{lang === 'he' ? 'מוצרים שחולצו' : 'Extracted products'}</div>
                 <div className="inline" style={{ marginBottom: 10 }}>
@@ -384,6 +394,7 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
                     emptyLabel={lang === 'he' ? 'אין מוצרים עדיין. הפעילו סחיבה או בחרו אינדקס.' : 'No products yet. Start a crawl or pick an index.'}
                 />
             </div>
+            )}
         </div>
     );
 }
