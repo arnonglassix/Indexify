@@ -5,10 +5,7 @@ export type Language = 'he' | 'en';
 export interface Translations {
     // App Shell & TopBar
     brandName: string;
-    brandSub: string;
     systemCoreReady: string;
-    keysSet: string;
-    noKeys: string;
     settings: string;
     role: string;
     active: string;
@@ -174,10 +171,7 @@ export interface Translations {
 export const TRANSLATIONS: Record<Language, Translations> = {
     he: {
         brandName: 'Indexify',
-        brandSub: 'ארכיטקטורת AI 2028',
         systemCoreReady: 'GEMINI 3.8 FLASH מוכן',
-        keysSet: 'מפתחות מוגדרים',
-        noKeys: 'חסרים מפתחות',
         settings: 'הגדרות',
         role: 'הרשאה',
         active: 'פעיל',
@@ -330,10 +324,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     },
     en: {
         brandName: 'Indexify',
-        brandSub: '2028 AI ARCHITECTURE',
         systemCoreReady: 'GEMINI 3.8 FLASH READY',
-        keysSet: 'Keys set',
-        noKeys: 'No keys',
         settings: 'Settings',
         role: 'Role',
         active: 'Active',

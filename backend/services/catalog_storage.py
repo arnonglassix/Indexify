@@ -147,7 +147,12 @@ def publish_run(out_root: str | Path, company_id: str, run_root: str | Path, *, 
     if not version_root.is_relative_to(root / "_runs"):
         raise ValueError("Catalog version must be inside the run directory")
     directory = version_root / "companies" / cid
-    if products <= 0 or not list(directory.glob("*/products.jsonl")):
+    # A run is empty only when it produced neither products nor pages. A content
+    # source never writes products.jsonl, so counting products alone would refuse to
+    # publish a perfectly good crawl of a knowledge base.
+    has_products = products > 0 and bool(list(directory.glob("*/products.jsonl")))
+    has_pages = any(path.stat().st_size > 0 for path in directory.glob("*/pages.jsonl"))
+    if not has_products and not has_pages:
         raise ValueError("Cannot publish an empty catalog")
     previous = active_manifest(root, cid)
     manifest = {

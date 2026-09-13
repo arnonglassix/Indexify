@@ -46,6 +46,7 @@ from .utils import (
 from .zendesk import discover_links_via_zendesk_api, is_cloudflare_challenge_html, is_cloudflare_challenge_response
 from .page_cache import PageCache
 from .readable import extract_readable
+from .discovery import discover_urls
 
 PRODUCT_ROWS_FLUSH_SIZE = 1
 
@@ -259,6 +260,7 @@ def crawl_site(
     pages_captured = pages_thin = 0
     page_words = 0
     is_content = str(getattr(cfg, "kind", "catalog")).lower() == "content"
+    browserless_reads = 0
     catalog_links: Set[str] = set()
     download_links: Set[str] = set()
     downloaded_urls: Set[str] = set()
@@ -324,6 +326,36 @@ def crawl_site(
 
     session = requests.Session()
     robots = RobotsCache()
+
+    # A content source asks the site for its own index before following any links.
+    # Link-following finds only what the navigation exposes and costs a request per
+    # page to learn it; a sitemap is one request, authoritative, and includes pages
+    # nothing links to. Catalog crawls are untouched -- they are steered by product
+    # keywords, which a sitemap does not replace.
+    sitemap_seeded = 0
+    if is_content:
+        try:
+            discovered = discover_urls(
+                session,
+                cfg.start_urls,
+                cfg.allowed_hosts,
+                include_patterns=getattr(cfg, "include_url_patterns", None) or [],
+                exclude_patterns=getattr(cfg, "exclude_url_patterns", None) or [],
+                limit=cfg.max_pages,
+            )
+        except Exception as exc:
+            logging.warning("sitemap discovery failed for %s: %s", cfg.name, exc)
+            discovered = []
+        for location in discovered:
+            normalized = canonicalize_url(norm_url(location))
+            if normalized in enqueued or normalized in seen:
+                continue
+            enqueued.add(normalized)
+            queue.append((normalized, 0))
+            sitemap_seeded += 1
+        if sitemap_seeded:
+            logging.info("vendor=%s seeded %d urls from sitemap", cfg.name, sitemap_seeded)
+            _event(run_id, "sitemap_seeded", vendor=cfg.name, urls=sitemap_seeded)
     product_rows: List[Dict[str, Any]] = []
     catalog_rows: List[Dict[str, Any]] = []
     products_before = len(parsed_product_urls)
@@ -508,16 +540,37 @@ def crawl_site(
                     if is_js_shell:
                         requests_js_shell_hits += 1
                     if playwright_session is not None and use_playwright_fallback and is_js_shell:
-                        try:
-                            html = playwright_session.fetch_html(url)
-                            fetched_by_playwright = True
-                        except Exception as exc:
-                            logging.warning("playwright fallback failed %s: %s", url, exc)
+                        # A content site can look like an empty shell and still carry
+                        # its whole article in an embedded payload -- that is the
+                        # common case for server-rendered frameworks. Try reading it
+                        # before paying ~20s to render, and only escalate if the plain
+                        # response genuinely yields nothing usable.
+                        readable_without_browser = False
+                        if is_content:
+                            try:
+                                readable_without_browser = extract_readable(
+                                    url, html, min_words=getattr(cfg, "min_words", 25)) is not None
+                            except Exception:
+                                readable_without_browser = False
+                        if readable_without_browser:
+                            browserless_reads += 1
+                            logging.debug("skipping render, page is readable as served: %s", url)
+                        else:
+                            try:
+                                html = playwright_session.fetch_html(url)
+                                fetched_by_playwright = True
+                            except Exception as exc:
+                                logging.warning("playwright fallback failed %s: %s", url, exc)
                     if (
                         playwright_session is not None
                         and not adaptive_force_playwright
                         and requests_pages_seen >= 6
                         and requests_js_shell_hits >= 3
+                        # A server-rendered content site trips the JS-shell heuristic
+                        # on every page while its text sits in an embedded payload we
+                        # are already reading. Switching the whole vendor to a browser
+                        # there costs ~20s per page and returns the same text.
+                        and not (is_content and browserless_reads >= 2)
                     ):
                         adaptive_force_playwright = True
                         logging.info(

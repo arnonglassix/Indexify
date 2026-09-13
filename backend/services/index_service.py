@@ -183,7 +183,7 @@ class IndexService:
         for row in unique:
             if not row.get("enabled", True):
                 continue
-            crawler_vendors.append({
+            vendor_row = {
                 "name": row["name"],
                 "start_urls": row.get("start_urls") or [],
                 "allowed_hosts": row.get("allowed_hosts") or [],
@@ -192,7 +192,20 @@ class IndexService:
                 "max_depth": int(row.get("max_depth") or 4),
                 "custom_selectors": row.get("custom_selectors") or {},
                 "product_keywords": row.get("product_keywords") or [],
-            })
+            }
+            # This mirror is what the crawler process actually reads. Omitting the
+            # content settings here made a content source crawl silently as a
+            # catalog: no pages kept, no sitemap discovery, and every page rendered
+            # in a browser it did not need.
+            if row.get("kind") == "content":
+                vendor_row.update({
+                    "kind": "content",
+                    "scope": row.get("scope") or "section",
+                    "include_url_patterns": row.get("include_url_patterns") or [],
+                    "exclude_url_patterns": row.get("exclude_url_patterns") or [],
+                    "min_words": int(row.get("min_words") or 25),
+                })
+            crawler_vendors.append(vendor_row)
 
         path = self.indexes_file(cid)
         payload = {

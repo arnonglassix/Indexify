@@ -52,8 +52,7 @@ export function TopBar({
         <>
             <header className="topbar">
                 <div className="topbar-left">
-                                        <span className="topbar-brand">{t.brandName}</span>
-                    <span className="topbar-sub">{t.brandSub}</span>
+                    <span className="topbar-brand">{t.brandName}</span>
                     {activeCompany && (
                         <div className="topbar-company">
                             <span className="topbar-company-dot" />
@@ -70,19 +69,7 @@ export function TopBar({
                 </div>
                 <div className="topbar-right">
                     {onUserSignIn && <button className="topbar-btn" onClick={onUserSignIn}>{lang === 'he' ? 'כניסת משתמש' : 'User sign-in'}</button>}
-                    {/* Language Switcher Button */}
-                    <button
-                        className="lang-toggle-btn"
-                        onClick={() => setLang(lang === 'he' ? 'en' : 'he')}
-                        title={lang === 'he' ? 'Switch to English' : 'עבור לעברית'}
-                    >
-                                                <span>{lang === 'he' ? 'English' : 'עברית'}</span>
-                    </button>
-
-                    <span className={`topbar-keys-badge ${hasKeys ? 'ok' : 'warn'}`}>
-                        {hasKeys ? t.keysSet : t.noKeys}
-                    </span>
-                    <button className="topbar-btn" onClick={() => setOpen(true)} title="API Keys Settings">
+                    <button className="topbar-btn" onClick={() => setOpen(true)} title={lang === 'he' ? 'הגדרות' : 'Settings'}>
                         {t.settings}
                     </button>
                 </div>
@@ -98,6 +85,21 @@ export function TopBar({
                             <button className="modal-close" onClick={() => setOpen(false)}><Icon name="close" size={15} /></button>
                         </div>
                         <div className="modal-body">
+                            <div className="section">
+                                <label className="label" htmlFor="settings-language">
+                                    {lang === 'he' ? 'שפת הממשק' : 'Interface language'}
+                                </label>
+                                <select
+                                    id="settings-language"
+                                    className="select"
+                                    style={{ maxWidth: 220 }}
+                                    value={lang}
+                                    onChange={(event) => setLang(event.target.value === 'en' ? 'en' : 'he')}
+                                >
+                                    <option value="he">עברית</option>
+                                    <option value="en">English</option>
+                                </select>
+                            </div>
                             {loginError && <p role="alert" className="status-error">{loginError}</p>}
                             {!activeCompany && (
                                 <form className="company-login" onSubmit={async (event) => {

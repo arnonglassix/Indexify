@@ -340,6 +340,16 @@ def normalize_vendor_definitions(raw_vendors: Any) -> List[Dict[str, Any]]:
             record["custom_selectors"] = item["custom_selectors"]
         if item.get("product_keywords"):
             record["product_keywords"] = _as_text_list(item["product_keywords"])
+        # Content-source settings. Without these the crawl cannot tell it is meant to
+        # keep pages rather than extract products, and silently runs as a catalog.
+        kind = str(item.get("kind") or "").strip().lower()
+        if kind == "content":
+            record["kind"] = "content"
+            scope = str(item.get("scope") or "").strip().lower()
+            record["scope"] = scope if scope in {"single", "list", "section", "site"} else "section"
+            record["include_url_patterns"] = _as_text_list(item.get("include_url_patterns"))
+            record["exclude_url_patterns"] = _as_text_list(item.get("exclude_url_patterns"))
+            record["min_words"] = int(item.get("min_words") or 25)
         normalized.append(record)
 
     return normalized

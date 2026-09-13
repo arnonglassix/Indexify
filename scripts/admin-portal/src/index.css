@@ -146,16 +146,6 @@ body {
   letter-spacing: 0.4px;
 }
 
-.topbar-sub {
-  font-size: 11px;
-  color: #4338ca;
-  background: var(--accent-pastel);
-  border: 1px solid rgba(99, 102, 241, 0.25);
-  padding: 3px 8px;
-  border-radius: 6px;
-  font-weight: 700;
-  letter-spacing: 0.3px;
-}
 
 .topbar-right {
   display: flex;
@@ -185,27 +175,7 @@ body {
 }
 
 /* Language Switcher Pill */
-.lang-toggle-btn {
-  background: linear-gradient(135deg, #ede9fe 0%, #e0e7ff 100%);
-  border: 1px solid rgba(99, 102, 241, 0.3);
-  color: #4338ca;
-  border-radius: 20px;
-  padding: 6px 14px;
-  font-size: 12px;
-  font-weight: 800;
-  cursor: pointer;
-  font-family: inherit;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  transition: all 0.2s ease;
-  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.1);
-}
 
-.lang-toggle-btn:hover {
-  background: linear-gradient(135deg, #e0e7ff 0%, #c7d2fe 100%);
-  transform: scale(1.03);
-}
 
 /* TopBar active company */
 .topbar-company {
@@ -244,25 +214,8 @@ body {
 }
 
 /* TopBar keys badge */
-.topbar-keys-badge {
-  font-size: 11px;
-  font-weight: 700;
-  padding: 4px 10px;
-  border-radius: 999px;
-  transition: all .2s;
-}
 
-.topbar-keys-badge.ok {
-  background: var(--accent-emerald-pastel);
-  color: var(--accent-emerald);
-  border: 1px solid rgba(5, 150, 105, 0.25);
-}
 
-.topbar-keys-badge.warn {
-  background: var(--accent-peach-pastel);
-  color: var(--accent-peach);
-  border: 1px solid rgba(217, 119, 6, 0.25);
-}
 
 /* ===== APP BODY & SIDEBAR (RTL / LTR Logical Grid) ===== */
 .layout, .app-body {
@@ -1007,7 +960,6 @@ code {
   .layout, .app-body { display: flex; flex-direction: column; }
   .topbar { position: relative; height: auto; min-height: var(--topbar-h); padding: 12px 16px; flex-wrap: wrap; gap: 12px; }
   .topbar-left, .topbar-right { flex-wrap: wrap; min-width: 0; }
-  .topbar-sub { display: none; }
   .topbar-company { margin-inline-start: 0; max-width: 100%; }
   .sidebar { position: relative; top: 0; height: auto; padding: 8px 16px; flex-direction: row; flex-wrap: wrap; border-inline-end: none; border-bottom: 1px solid var(--line); }
   .sidebar-section, .sidebar-bottom { display: contents; }
@@ -1079,7 +1031,6 @@ body { background: var(--bg); }
   border-bottom: none;
   box-shadow: 0 8px 20px rgba(163,177,198,.35);
 }
-.topbar-sub { background: var(--bg); border: none; box-shadow: var(--neu-inset-sm); }
 
 .sidebar { background: var(--bg); border-inline-end: none; }
 
@@ -1123,9 +1074,6 @@ body { background: var(--bg); }
 .btn.danger { box-shadow: 6px 6px 14px rgba(225,29,72,.3), -5px -5px 12px rgba(255,255,255,.7); }
 
 /* pills / chips / badges: soft raised */
-.chip, .cc-status, .topbar-keys-badge, .topbar-company {
-  border: none; background: var(--bg); box-shadow: var(--neu-inset-sm);
-}
 .subtab.active { box-shadow: var(--neu-inset); }
 
 /* modals & toasts */
@@ -1141,8 +1089,6 @@ body { background: var(--bg); }
 /* topbar action buttons */
 .topbar-btn { background: var(--bg); border: none; box-shadow: var(--shadow-sm); }
 .topbar-btn:hover { background: var(--bg); box-shadow: var(--neu-inset-sm); }
-.lang-toggle-btn { background: var(--bg); border: none; box-shadow: var(--shadow-sm); }
-.lang-toggle-btn:hover { box-shadow: var(--neu-inset-sm); }
 
 /* tables: cells transparent on the embossed card, whisper-soft striping */
 th { background: transparent; border-bottom: 1px solid var(--line); color: var(--muted); }
@@ -1157,7 +1103,6 @@ tr:hover td { background: rgba(99, 102, 241, 0.08); }
 /* status chips keep their hue, lose the border, gain a soft press */
 .cc-status.active { background: var(--bg); border: none; box-shadow: var(--neu-inset-sm); color: var(--accent-emerald); }
 .cc-status.inactive { background: var(--bg); border: none; box-shadow: var(--neu-inset-sm); color: var(--muted); }
-.topbar-keys-badge.ok, .topbar-keys-badge.warn { border: none; box-shadow: var(--neu-inset-sm); }
 .sidebar-company-badge { background: var(--bg); border: none; box-shadow: var(--neu-inset-sm); }
 .menu-btn.active { border: none; }
 
