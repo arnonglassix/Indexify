@@ -378,6 +378,28 @@ def _clip(value: Any, limit: int) -> str:
     return str(value or "")[:limit]
 
 
+def _apply_rerank(query, scored, limit):
+    """Reordered shortlist, or the original when reranking has no opinion. Only the
+    candidates that could plausibly make the answer are considered."""
+    if len(scored) < 2:
+        return scored
+    from .reranker import rerank, MAX_CANDIDATES
+
+    window = min(len(scored), max(limit * 3, MAX_CANDIDATES))
+    head = scored[:window]
+    try:
+        order = rerank(query, [entry[3] for entry in head])
+    except Exception as exc:
+        logger.info("rerank skipped (%s)", exc)
+        return scored
+    if not order:
+        return scored
+    reordered = [head[index] for index in order if 0 <= index < len(head)]
+    if len(reordered) != len(head):
+        return scored
+    return reordered + scored[window:]
+
+
 def _balanced_selection(scored, limit: int):
     """Keeps both kinds of answer present.
 
@@ -1317,6 +1339,11 @@ class SearchService:
                         scored.append((final, sim, txt, r))
 
                     scored.sort(key=lambda x: x[0], reverse=True)
+                    # Retrieval is good at narrowing thousands to a shortlist and only
+                    # fair at ordering it, because neither the vector nor the term
+                    # overlap ever saw the query and the text together. Reorder the
+                    # shortlist before trimming to what the caller asked for.
+                    scored = _apply_rerank(query, scored, limit)
                     selected = _balanced_selection(scored, limit) if not doc_type_filter else scored[:limit]
                     for final, sim, txt, r in selected:
                         score = round(max(final, 0.0) * 100, 2)
