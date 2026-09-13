@@ -86,7 +86,15 @@ class Settings:
     QUERY_AI_TIMEOUT: float = max(0.1, float(os.environ.get("RETRIEVAL_QUERY_AI_TIMEOUT", "8")))
     # Reranking reorders the retrieved shortlist by reading it against the query.
     # It is advisory: on timeout or any failure the retrieval order is kept.
-    RERANK_ENABLED: bool = str(os.environ.get("RETRIEVAL_RERANK_ENABLED", "1")).strip().lower() not in {"0", "false", "no"}
+    #
+    # Off by default on the evidence. Measured on the freetv knowledge base with
+    # scripts/evaluate_search.py (38 questions): hit@5 unchanged at 86.8%, top1
+    # 68.4% -> 71.1%, median latency 41ms -> 388ms. That top1 gain is exactly one
+    # question out of 38 for roughly nine times the latency, which is a direction
+    # rather than a result. Turn it on with RETRIEVAL_RERANK_ENABLED=1 once it has
+    # been measured against real user questions, where free-form phrasing gives it
+    # far more to work with than a page title does.
+    RERANK_ENABLED: bool = str(os.environ.get("RETRIEVAL_RERANK_ENABLED", "0")).strip().lower() not in {"0", "false", "no"}
     RERANK_TIMEOUT: float = max(0.1, float(os.environ.get("RETRIEVAL_RERANK_TIMEOUT", "8")))
     QUERY_AI_BUDGET: int = max(0, int(os.environ.get("RETRIEVAL_QUERY_AI_BUDGET", "30")))
     QUERY_CACHE_TTL: int = max(60, int(os.environ.get("RETRIEVAL_QUERY_CACHE_TTL", "604800")))

@@ -9,6 +9,14 @@ from backend.services import reranker
 from backend.services.reranker import _candidate_text, _parse_scores, rerank
 
 
+@pytest.fixture(autouse=True)
+def rerank_enabled(monkeypatch):
+    """Reranking ships off by default -- the measured gain did not justify the
+    latency (see config). These tests are about what it does when switched on;
+    the default itself is covered by test_it_can_be_switched_off."""
+    monkeypatch.setattr(settings, "RERANK_ENABLED", True)
+
+
 def page(name: str, body: str, heading: str = ""):
     return {"product_name": name, "description": body, "raw_data": {"heading": heading}}
 
