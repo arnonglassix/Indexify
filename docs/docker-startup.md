@@ -34,3 +34,24 @@ Latest operations/company-user upgrade validation, approximately 11:30 Asia/Jeru
 - Follow-up repair: automatic host-authorized local session recovery now restores the company list. The in-app browser displayed all three companies, and the user confirmed they also appeared in Chrome after opening the updated URL. The launcher retries readiness and authenticated access during cold-start delays before opening a browser; it does not report success based only on a running container.
 
 - Final startup validation on 2026-09-09 at 10:34:45 (Asia/Jerusalem): the updated launcher completed successfully under Windows PowerShell 5.1 with `-NoBrowser -NoErrorDialog`, after building the final image, waiting for health/readiness, and verifying a real administrator session plus authenticated company listing. Browser launch was deliberately omitted during this automated check; the desktop shortcut continues to call this same launcher with `-NoBuild`.
+
+## Application code is mounted, not only baked (2026-09-13)
+
+`docker-compose.yml` mounts `backend/`, `pipeline/`, the portal `dist/` and
+`scripts/evaluate_search.py` into the backend container read-only, over the copies
+baked into the image.
+
+Why: the image is ~2.5 GB and a cold rebuild re-downloads pip wheels and the
+Playwright browser. On a machine with little free disk that rebuild has twice
+filled the WSL2 virtual disk mid-build, which remounts read-only and takes the
+database down with it. Mounting means this machine always runs the committed code,
+a `docker compose up` cannot silently resurrect an older build, and a code change
+needs only a restart.
+
+What still needs a real rebuild: anything in the image itself -- `requirements.txt`,
+system packages, the Playwright browser, the Dockerfile. The Dockerfile still copies
+the application in, so an image built elsewhere runs standalone with no mounts.
+
+After changing the portal, run `npm run build` in `scripts/admin-portal`; the
+container serves `dist/` from the host. If that directory is missing the portal
+returns 404 until it is built.

@@ -61,6 +61,16 @@ services:
       # and it survives the container being recreated. Read-only: the backend only
       # ever serves these files. If the directory is missing, build the portal.
       - ${PORTAL_DIST_HOST:-./scripts/admin-portal/dist}:/app/scripts/admin-portal/dist:ro
+      # Application code, for the same reason. The image bakes it too, so a built
+      # image still runs standalone; mounting the working tree over it means this
+      # machine runs the committed code without a 2.5 GB rebuild for every change,
+      # and a `docker compose up` can no longer silently resurrect an older build.
+      # Read-only: nothing in the container writes to its own source. Dependencies
+      # and the Playwright browsers still come from the image, so a change to
+      # requirements.txt does still need a rebuild.
+      - ./backend:/app/backend:ro
+      - ./pipeline:/app/pipeline:ro
+      - ./scripts/evaluate_search.py:/app/scripts/evaluate_search.py:ro
 
   # Dev-only: standalone Vite preview of the portal. In production the portal is
   # baked into the backend image and served at http://<host>:8777/portal/ (same
