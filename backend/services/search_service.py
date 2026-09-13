@@ -409,6 +409,20 @@ def _balanced_selection(scored, limit: int):
     return kept[:limit]
 
 
+def _row_content_hash(row: Dict[str, Any]) -> str:
+    """Identity of the text a row's embedding was built from. Pages carry the hash of
+    the whole page plus their chunk index; anything else hashes its own text."""
+    raw = row.get("raw_data") or {}
+    if str(row.get("doc_type") or "") == "page":
+        page_hash = str(raw.get("content_hash") or "")
+        return f"{page_hash}:{raw.get('chunk', 0)}" if page_hash else ""
+    name = str(row.get("product_name") or row.get("title") or "")
+    desc = str(row.get("product_description") or row.get("description") or "")
+    if not name and not desc:
+        return ""
+    return hashlib.sha256(f"{name}|{desc}".encode("utf-8")).hexdigest()
+
+
 def _to_product_item(
     row: Dict[str, Any],
     score: float,
@@ -866,6 +880,47 @@ class SearchService:
                 result["warning"] = f"Local index refresh failed: {exc}"
         return result
 
+    def _reusable_embeddings(self, rows, replace_company, fingerprint):
+        """Stored embeddings for the rows about to be written, keyed by doc_id, as
+        (content_hash, embedding). Only rows embedded with the current model qualify:
+        a vector from another model is not comparable with today's queries."""
+        wanted = [str(row.get("doc_id") or "") for row in rows if row.get("doc_id")]
+        if not wanted:
+            return {}
+        found = {}
+        try:
+            with db_manager.get_connection() as conn, conn.cursor() as cur:
+                cur.execute(
+                    """SELECT doc_id, doc_type, product_name, description, embedding, raw_data
+                       FROM products
+                       WHERE doc_id = ANY(%s) AND embedding_model = %s
+                         AND (%s = '' OR company_id = %s)""",
+                    (wanted, fingerprint, replace_company or "", replace_company or ""),
+                )
+                for record in cur.fetchall():
+                    embedding = record.get("embedding")
+                    if embedding is None:
+                        continue
+                    # raw_data holds the whole row as it was ingested, so a page's
+                    # own metadata sits one level in under its own "raw_data" key.
+                    payload = record.get("raw_data") or {}
+                    if not isinstance(payload, dict):
+                        payload = {}
+                    inner = payload.get("raw_data")
+                    stored = {
+                        "doc_type": record.get("doc_type"),
+                        "product_name": record.get("product_name"),
+                        "description": record.get("description"),
+                        "raw_data": inner if isinstance(inner, dict) else payload,
+                    }
+                    found[str(record["doc_id"])] = (_row_content_hash(stored), embedding)
+        except Exception as exc:
+            # Never let this stop an ingest; the cost is only that everything is
+            # embedded again, which is what happened before this existed.
+            logger.warning("Could not read stored embeddings for reuse: %s", exc)
+            return {}
+        return found
+
     def ingest_products(self, rows: List[Dict[str, Any]], is_pg_ready: bool = False, *, replace_company: Optional[str] = None, publication_version: Optional[str] = None) -> int:
         if not rows:
             return 0
@@ -873,7 +928,19 @@ class SearchService:
         if not is_pg_ready:
             return 0
         fingerprint = embedding_service.fingerprint
+        # Re-crawling a knowledge base usually finds most pages unchanged, but every
+        # row arrives without an embedding and would be re-embedded from scratch.
+        # Embedding is the expensive part of an ingest, so reuse the stored vector
+        # whenever the text behind it is byte-for-byte the same.
+        reusable = self._reusable_embeddings(rows, replace_company, fingerprint)
+        reused = 0
         for row in rows:
+            if not row.get("embedding"):
+                cached = reusable.get(str(row.get("doc_id") or ""))
+                if cached is not None and cached[0] and cached[0] == _row_content_hash(row):
+                    row["embedding"] = cached[1]
+                    row["embedding_model"] = fingerprint
+                    reused += 1
             emb = row.get("embedding")
             if row.get("embedding_model") != fingerprint or not emb or len(emb) != settings.VECTOR_DIM:
                 name = str(row.get("product_name") or row.get("title") or "")
@@ -888,6 +955,8 @@ class SearchService:
                     full_text = f"{name}. {name}. {row.get('category') or ''} {row.get('vendor') or ''}. {desc[:220]} {_norm(row.get('specs') or {})[:120]}"
                 row["embedding"] = embedding_service.embed_text(full_text)
                 row["embedding_model"] = fingerprint
+        if reused:
+            logger.info("Reused %d/%d stored embeddings; only changed rows were embedded", reused, len(rows))
         if is_pg_ready:
             try:
                 with db_manager.get_connection() as conn, conn.transaction():
