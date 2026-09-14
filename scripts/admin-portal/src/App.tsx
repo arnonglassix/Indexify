@@ -491,6 +491,27 @@ export default function App() {
       const targets: Record<string, TabId> = { indexes: 'companyIndexes', crawl: role === 'catalog_editor' ? 'companyIndexes' : 'crawlerDashboard', backups: 'companyBackups', quality: 'searchQuality', search: 'companySearch' };
       void handleOpenWorkspace(cid, targets[action] || 'companyOperations');
     };
+    // A screen for a kind of data the company does not keep (reached by an old link
+    // or a shortcut) says so and points to the kind it does keep.
+    const companyKinds = activeCompany?.data_types?.length ? activeCompany.data_types : ['catalog', 'content'];
+    if (activeCompany && ((tab === 'companyIndexes' && !companyKinds.includes('catalog')) || (tab === 'contentSources' && !companyKinds.includes('content')))) {
+      const other: TabId = tab === 'companyIndexes' ? 'contentSources' : 'companyIndexes';
+      return (
+        <div className="empty-state">
+          <div className="empty-title">{tab === 'companyIndexes'
+            ? (lang === 'he' ? 'החברה לא משתמשת בקטלוג מוצרים' : 'This company does not use a product catalog')
+            : (lang === 'he' ? 'החברה לא משתמשת במקורות מידע' : 'This company does not use content sources')}</div>
+          <p className="empty-copy">
+            {lang === 'he'
+              ? 'סוגי המידע של החברה נקבעים בניהול החברות. אפשר להפעיל שם את הסוג הזה.'
+              : 'A company\'s data types are set in Manage companies, where this type can be switched on.'}
+          </p>
+          <button className="btn" onClick={() => handleSetTab(other)}>
+            {other === 'contentSources' ? (lang === 'he' ? 'למקורות המידע' : 'Go to content sources') : (lang === 'he' ? 'לאינדקסים' : 'Go to indexes')}
+          </button>
+        </div>
+      );
+    }
     switch (tab) {
       case 'operations':
         return <Operations keys={globalApiKeys} onOpen={openOperation} />;

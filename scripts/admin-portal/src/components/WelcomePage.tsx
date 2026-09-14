@@ -163,7 +163,7 @@ export function WelcomePage({ companies, onRefresh, onOpenWorkspace, onNavigate,
                                         className="btn btn-xs ghost"
                                         onClick={(e) => {
                                             e.stopPropagation();
-                                            onOpenWorkspace(c.company_id, 'companyIndexes');
+                                            onOpenWorkspace(c.company_id, c.data_types?.length && !c.data_types.includes('catalog') ? 'contentSources' : 'companyIndexes');
                                         }}
                                     >
                                         {lang === 'he' ? 'אינדקסים' : 'Indexes'}

@@ -1,6 +1,6 @@
 import { errorMessage } from '../errors';
 import { useState, useEffect, useRef } from 'react';
-import type { Company, ApiKeys, TabId } from '../types';
+import type { Company, ApiKeys, TabId, DataType } from '../types';
 import * as api from '../api';
 import { Icon } from './icons';
 import { useI18n } from '../i18n';
@@ -63,6 +63,27 @@ const DOMAIN_OPTIONS = [
     },
 ];
 
+const ALL_DATA_TYPES: DataType[] = ['catalog', 'content'];
+
+const DATA_TYPE_OPTIONS: { id: DataType; icon: string; nameHe: string; nameEn: string; descHe: string; descEn: string }[] = [
+    {
+        id: 'catalog',
+        icon: 'indexes',
+        nameHe: 'קטלוג מוצרים',
+        nameEn: 'Product catalog',
+        descHe: 'סחיבת מוצרים עם מק"ט, מפרט ותמונות מאתרי ספקים.',
+        descEn: 'Crawl products with SKUs, specs and images from vendor sites.',
+    },
+    {
+        id: 'content',
+        icon: 'link',
+        nameHe: 'מקורות מידע',
+        nameEn: 'Content sources',
+        descHe: 'שמירת דפי תוכן כמלל מלא: מרכז עזרה, מחירים, תנאים ומדריכים.',
+        descEn: 'Keep content pages as full text: help centre, pricing, terms and guides.',
+    },
+];
+
 function slugify(text: string): string {
     return text
         .toString()
@@ -94,7 +115,15 @@ export function CompanyForm({
     const [vendors, setVendors] = useState('');
     const [, setAdminKeys] = useState('');
     const [active, setActive] = useState(true);
+    const [dataTypes, setDataTypes] = useState<DataType[]>(ALL_DATA_TYPES);
     const [saving, setSaving] = useState(false);
+
+    // At least one kind stays selected: a company with neither has nothing to search.
+    const toggleDataType = (kind: DataType) => {
+        setDataTypes((prev) => prev.includes(kind)
+            ? (prev.length > 1 ? prev.filter((item) => item !== kind) : prev)
+            : ALL_DATA_TYPES.filter((item) => item === kind || prev.includes(item)));
+    };
 
     // Endpoints & Ingest State
     const [endpointsData, setEndpointsData] = useState<api.CompanyEndpointsResponse | null>(null);
@@ -164,6 +193,7 @@ export function CompanyForm({
         setVendors((c.vendors || []).join(','));
         setAdminKeys('');
         setActive(c.active);
+        setDataTypes(c.data_types?.length ? c.data_types : ALL_DATA_TYPES);
         setActiveApiKey('');
         loadEndpointsForCompany(c.company_id);
         loadFeaturesForCompany(c.company_id);
@@ -178,6 +208,7 @@ export function CompanyForm({
         setVendors('');
         setAdminKeys('');
         setActive(true);
+        setDataTypes(ALL_DATA_TYPES);
         setEndpointsData(null);
         setIngestSuccess('');
         setActiveApiKey('');
@@ -250,6 +281,7 @@ export function CompanyForm({
                 domain_type: domainType,
                 description: description.trim() || undefined,
                 active,
+                data_types: dataTypes,
             });
             const cid = data.company.company_id;
             setCompanyId(cid);
@@ -465,6 +497,60 @@ export function CompanyForm({
                                 );
                             })}
                         </div>
+                    </div>
+
+                    {/* Data types: a product catalog, content sources, or both */}
+                    <div style={{ marginBottom: '20px' }}>
+                        <label className="label">{lang === 'he' ? 'סוגי המידע שהחברה סוחבת' : 'Data this company collects'}</label>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '10px' }}>
+                            {DATA_TYPE_OPTIONS.map((option) => {
+                                const checked = dataTypes.includes(option.id);
+                                const last = checked && dataTypes.length === 1;
+                                return (
+                                    <label
+                                        key={option.id}
+                                        title={last ? (lang === 'he' ? 'חובה להשאיר לפחות סוג מידע אחד' : 'At least one data type must stay selected') : undefined}
+                                        style={{
+                                            display: 'flex',
+                                            gap: '10px',
+                                            alignItems: 'flex-start',
+                                            background: checked ? 'var(--accent-pastel)' : '#ffffff',
+                                            border: checked ? '2px solid var(--accent)' : '1px solid var(--card-border)',
+                                            borderRadius: '12px',
+                                            padding: '12px 14px',
+                                            cursor: last ? 'default' : 'pointer',
+                                            boxShadow: 'var(--shadow-sm)',
+                                        }}
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            className="check"
+                                            checked={checked}
+                                            disabled={last}
+                                            aria-label={lang === 'he' ? option.nameHe : option.nameEn}
+                                            onChange={() => toggleDataType(option.id)}
+                                            style={{ marginTop: '2px' }}
+                                        />
+                                        <span>
+                                            <span style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                                                <Icon name={option.icon} size={18} />
+                                                <span style={{ fontSize: '13px', fontWeight: 800, color: 'var(--ink)' }}>
+                                                    {lang === 'he' ? option.nameHe : option.nameEn}
+                                                </span>
+                                            </span>
+                                            <span style={{ display: 'block', fontSize: '11px', color: 'var(--muted)', lineHeight: '1.4' }}>
+                                                {lang === 'he' ? option.descHe : option.descEn}
+                                            </span>
+                                        </span>
+                                    </label>
+                                );
+                            })}
+                        </div>
+                        <p style={{ margin: '8px 0 0 0', fontSize: '12px', color: 'var(--muted)' }}>
+                            {lang === 'he'
+                                ? 'אפשר לבחור סוג אחד או את שניהם. החיפוש וה-MCP עונים רק מהסוגים שנבחרו; אינדקסים של סוג שכובה נשמרים ולא נסחבים.'
+                                : 'Choose one type or both. Search and MCP answer only from the chosen types; indexes of a switched-off type are kept but not crawled.'}
+                        </p>
                     </div>
 
                     {/* Inputs Form */}

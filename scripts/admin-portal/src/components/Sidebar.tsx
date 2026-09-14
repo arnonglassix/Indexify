@@ -25,6 +25,10 @@ export function Sidebar({ activeTab, onSetTab, activeCompany, onCloseWorkspace, 
     const he = lang === 'he';
     const canEdit = userRole !== 'viewer';
     const canAdmin = !userRole || ['owner', 'admin'].includes(userRole);
+    const dataTypes = activeCompany?.data_types?.length ? activeCompany.data_types : ['catalog', 'content'];
+    const usesCatalog = dataTypes.includes('catalog');
+    const usesContent = dataTypes.includes('content');
+    const buildTitle = usesCatalog ? (he ? 'בניית הקטלוג' : 'Build catalog') : (he ? 'בניית המידע' : 'Build content');
 
     const isActive = (tab: TabId, aliases: TabId[] = []) => activeTab === tab || aliases.includes(activeTab);
 
@@ -61,9 +65,9 @@ export function Sidebar({ activeTab, onSetTab, activeCompany, onCloseWorkspace, 
                     </div>
 
                     {canEdit && <div className="sidebar-section">
-                        <div className="sidebar-section-title">{he ? 'בניית הקטלוג' : 'Build catalog'}</div>
-                        {btn('companyIndexes', 'indexes', t.tabIndexes, INDEX_TABS)}
-                        {btn('contentSources', 'link', he ? 'מקורות מידע' : 'Content sources')}
+                        <div className="sidebar-section-title">{buildTitle}</div>
+                        {usesCatalog && btn('companyIndexes', 'indexes', t.tabIndexes, INDEX_TABS)}
+                        {usesContent && btn('contentSources', 'link', he ? 'מקורות מידע' : 'Content sources')}
                         {canAdmin && btn('crawlerDashboard', 'crawl', t.tabLiveCrawl)}
                     </div>}
 

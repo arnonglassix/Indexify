@@ -1,7 +1,12 @@
+/** 'catalog' is the product catalog; 'content' is pages kept as Markdown. */
+export type DataType = 'catalog' | 'content';
+
 export interface Company {
     company_id: string;
     name: string;
     domain_type?: string;
+    /** Which kinds of data the company keeps. Missing means both. */
+    data_types?: DataType[];
     description?: string;
     contact_email?: string;
     vendors: string[];
@@ -31,6 +36,9 @@ export interface CompanySecurityConfig {
 }
 
 export interface SearchResult {
+    doc_id?: string;
+    /** 'page' is one passage of a content page; anything else is a catalog product. */
+    doc_type?: 'product' | 'page';
     score: number;
     vendor: string;
     product_name: string;

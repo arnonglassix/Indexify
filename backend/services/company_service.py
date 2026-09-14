@@ -15,6 +15,24 @@ from .configuration_history import tracked
 
 logger = logging.getLogger("gamida.backend.company_service")
 
+DATA_TYPES: Tuple[str, ...] = ("catalog", "content")
+
+
+def normalize_data_types(value: Any) -> List[str]:
+    """Which kinds of data a company keeps: its product catalog, content pages, or both.
+
+    Unset or empty means both, so companies created before the choice existed keep
+    everything they had, and no company can be left with nothing to search.
+    """
+    items = value if isinstance(value, (list, tuple, set)) else [value]
+    wanted = {str(item or "").strip().lower() for item in items}
+    return [kind for kind in DATA_TYPES if kind in wanted] or list(DATA_TYPES)
+
+
+def doc_types_for(data_types: Any) -> List[str]:
+    """The search doc_type values that belong to a company's data types."""
+    return ["product" if kind == "catalog" else "page" for kind in normalize_data_types(data_types)]
+
 
 class CompanyService:
     def __init__(self, file_path: str = "") -> None:
@@ -105,6 +123,7 @@ class CompanyService:
         row["api_keys_count"] = len(row.get("api_keys") or [])
         row["ip_allowlist_count"] = len(row.get("ip_allowlist") or [])
         row["updated_at_epoch"] = int(row.get("updated_at") or 0)
+        row["data_types"] = normalize_data_types(row.get("data_types"))
         row.pop("api_keys", None)
         row.pop("admin_keys", None)
         return row
@@ -152,6 +171,7 @@ class CompanyService:
                 "ip_allowlist_enabled": payload.ip_allowlist_enabled if payload.ip_allowlist_enabled is not None else existing.get("ip_allowlist_enabled", False),
                 "ip_allowlist": payload.ip_allowlist if payload.ip_allowlist is not None else existing.get("ip_allowlist", []),
                 "metadata": payload.metadata if payload.metadata is not None else existing.get("metadata", {}),
+                "data_types": normalize_data_types(payload.data_types if payload.data_types is not None else existing.get("data_types")),
                 "created_at": existing.get("created_at") or now,
                 "updated_at": now,
                 "active": existing.get('active', True),
@@ -159,7 +179,23 @@ class CompanyService:
             self._companies[cid] = record
 
         self.save()
+        if existing and record["data_types"] != normalize_data_types(existing.get("data_types")):
+            self._resync_crawler_indexes(cid)
         return self.public_view(record)
+
+    def company_data_types(self, company_id: str) -> List[str]:
+        return normalize_data_types((self.get_company_raw(company_id) or {}).get("data_types"))
+
+    def _resync_crawler_indexes(self, cid: str) -> None:
+        # The crawler reads a mirror of the indexes that holds only the kinds the
+        # company uses. Rebuild it so a change of data types applies to the next crawl.
+        from .index_service import index_service
+        try:
+            rows = index_service.get_indexes(cid)
+            if rows:
+                index_service.save_indexes(cid, rows, sync_company=False)
+        except Exception as exc:
+            logger.warning("Could not rebuild crawler indexes for %s: %s", cid, exc)
 
     def generate_company_api_key(self, company_id: str, key_type: str = "live", *, revoke_existing: bool = False) -> Dict[str, Any]:
         cid = self._normalize_id(company_id)

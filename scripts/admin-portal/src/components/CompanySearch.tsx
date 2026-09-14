@@ -4,6 +4,7 @@ import * as api from '../api';
 import { useI18n } from '../i18n';
 import { VectorSearchSandbox } from './VectorSearchSandbox';
 import { ProductResultsTable, type ProductTableRow } from './ProductResultsTable';
+import { PageMatchesTable, type PageTableRow } from './PageMatchesTable';
 import { CompanyLearning } from './CompanyLearning';
 
 interface CompanySearchProps {
@@ -29,7 +30,14 @@ function lookupResultField(item: SearchResult, key: string): string {
     return nestedField(item.row, key);
 }
 
+function isPage(item: SearchResult): boolean {
+    return item.doc_type === 'page';
+}
+
 function dedupeKey(item: SearchResult): string {
+    // Several passages of one page share its URL. Each is a separate answer -- the
+    // price can be the third passage of a page -- so they are kept and grouped later.
+    if (isPage(item)) return `page|${item.doc_id || `${lookupResultField(item, 'url')}|${normalize(item.snippet || item.description)}`}`;
     const vendor = lookupResultField(item, 'vendor');
     const catalog = lookupResultField(item, 'catalog_number');
     const sku = lookupResultField(item, 'sku');
@@ -83,8 +91,33 @@ function toTableRows(items: SearchResult[]): ProductTableRow[] {
     });
 }
 
+/** Group page passages by page, in the order the search ranked them. */
+function toPageRows(items: SearchResult[]): PageTableRow[] {
+    const byPage = new Map<string, PageTableRow>();
+    for (const item of items) {
+        const url = item.url || '';
+        const key = url.split('#')[0] || item.product_name || item.doc_id || String(byPage.size);
+        const text = item.description || item.snippet || item.description_snippet || '';
+        let row = byPage.get(key);
+        if (!row) {
+            row = { url, title: item.product_name || '', vendor: item.vendor || '', score: item.score, passages: [] };
+            byPage.set(key, row);
+        }
+        if (text && !row.passages.some((passage) => passage.text === text)) row.passages.push({ text, score: item.score });
+        row.score = Math.max(row.score ?? 0, item.score ?? 0);
+    }
+    return [...byPage.values()];
+}
+
+type KindFilter = 'all' | 'product' | 'page';
+
 export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
     const { t, lang, dir } = useI18n();
+    const he = lang === 'he';
+    const kinds = company.data_types?.length ? company.data_types : ['catalog', 'content'];
+    const usesCatalog = kinds.includes('catalog');
+    const usesContent = kinds.includes('content');
+    const [kindFilter, setKindFilter] = useState<KindFilter>('all');
     const [query, setQuery] = useState('');
     const [vendors, setVendors] = useState('');
     const [topK, setTopK] = useState(8);
@@ -106,7 +139,8 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
         setSearchError('');
         setPrimary([]);
         setRelated([]);
-        onToast(lang === 'he' ? 'מחפש בקטלוג...' : 'Searching...', 'info');
+        setKindFilter('all');
+        onToast(lang === 'he' ? 'מחפש...' : 'Searching...', 'info');
         try {
             const res = await api.runSearch(keys, company.company_id, mode, query, vendors, topK, relatedK);
             const d = res.data;
@@ -117,7 +151,8 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
                 : dedupeResults(pickList(d, 'related'), new Set(primaryUnique.map(dedupeKey)));
             setPrimary(primaryUnique);
             setRelated(relatedUnique);
-            onToast(lang === 'he' ? `נמצאו ${primaryUnique.length} תוצאות` : `Found ${primaryUnique.length} results`, 'success');
+            const found = primaryUnique.filter((item) => !isPage(item)).length + toPageRows(primaryUnique.filter(isPage)).length;
+            onToast(lang === 'he' ? `נמצאו ${found} תוצאות` : `Found ${found} results`, 'success');
         } catch (err: unknown) {
             const message = err instanceof Error ? err.message : String(err);
             setSearchError(message);
@@ -125,6 +160,28 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
         } finally {
             setSearching(false);
         }
+    };
+
+    // Products and pages answer differently, so each gets the table that fits it; the
+    // kind holding the best match comes first.
+    const renderResults = (label: string, items: SearchResult[]) => {
+        const products = kindFilter === 'page' ? [] : items.filter((item) => !isPage(item));
+        const pages = kindFilter === 'product' ? [] : toPageRows(items.filter(isPage));
+        if (!products.length && !pages.length) return null;
+        const productBlock = products.length ? (
+            <div className="section" style={{ marginTop: 14 }}>
+                <div className="label">{label} · {he ? 'מוצרים' : 'Products'} ({products.length})</div>
+                <ProductResultsTable rows={toTableRows(products)} showScore />
+            </div>
+        ) : null;
+        const pageBlock = pages.length ? (
+            <div className="section" style={{ marginTop: 14 }}>
+                <div className="label">{label} · {he ? 'דפי מידע' : 'Pages'} ({pages.length})</div>
+                <PageMatchesTable rows={pages} query={searchedQuery} showScore />
+            </div>
+        ) : null;
+        const pagesFirst = pages.length > 0 && (!products.length || (pages[0].score ?? 0) >= (products[0].score ?? 0));
+        return pagesFirst ? <>{pageBlock}{productBlock}</> : <>{productBlock}{pageBlock}</>;
     };
 
     return (
@@ -139,7 +196,11 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
             ) : (
                 <>
             <div className="section-title">
-                {lang === 'he' ? `חיפוש בקטלוג: ${company.name}` : `Catalog Search: ${company.name}`}
+                {usesCatalog && usesContent
+                    ? (he ? `חיפוש בקטלוג ובמקורות המידע: ${company.name}` : `Catalog & content search: ${company.name}`)
+                    : usesContent
+                        ? (he ? `חיפוש במקורות המידע: ${company.name}` : `Content search: ${company.name}`)
+                        : (he ? `חיפוש בקטלוג: ${company.name}` : `Catalog Search: ${company.name}`)}
             </div>
 
             <div className="card">
@@ -149,12 +210,17 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
                         <div className="label">{lang === 'he' ? 'שאילתת חיפוש' : 'Query'}</div>
                         <input
                             className="input"
-                            placeholder={lang === 'he' ? 'חפש מוצרים, רופאים, חלפים...' : 'Search products, doctors...'}
+                            placeholder={usesCatalog && usesContent
+                                ? (he ? 'חפשו מוצר או שאלו שאלה...' : 'Search a product or ask a question...')
+                                : usesContent
+                                    ? (he ? 'שאלו שאלה, למשל: כמה עולה מנוי?' : 'Ask a question, e.g. how much is a subscription?')
+                                    : (he ? 'חפש מוצרים, רופאים, חלפים...' : 'Search products, doctors...')}
                             value={query}
                             onChange={(e) => setQuery(e.target.value)}
                             onKeyDown={(e) => { if (e.key === 'Enter') onSearch(); }}
                         />
                     </div>
+                    {usesCatalog ? (
                     <div>
                         <div className="label">{lang === 'he' ? 'ספק / מותג' : 'Brand / Vendor'}</div>
                         <input
@@ -164,6 +230,7 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
                             onChange={(e) => setVendors(e.target.value)}
                         />
                     </div>
+                    ) : null}
                     <div>
                         <div className="label">{lang === 'he' ? 'מצב חיפוש' : 'Search Mode'}</div>
                         <select
@@ -186,6 +253,7 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
                             onChange={(e) => setTopK(Number(e.target.value))}
                         />
                     </div>
+                    {usesCatalog ? (
                     <div>
                         <div className="label">Related K</div>
                         <input
@@ -197,6 +265,7 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
                             onChange={(e) => setRelatedK(Number(e.target.value))}
                         />
                     </div>
+                    ) : null}
                     <div style={{ alignSelf: 'end' }}>
                         <button className="btn" onClick={onSearch} disabled={searching} style={{ width: '100%' }}>
                             {searching ? '...' : t.btnSearch}
@@ -210,23 +279,28 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
                     {searchError
                         ? (lang === 'he' ? 'החיפוש לא הושלם' : 'Search did not complete')
                         : searchedQuery
-                            ? (lang === 'he' ? `לא נמצאו מוצרים עבור "${searchedQuery}"` : `No products found for "${searchedQuery}"`)
+                            ? (usesContent
+                                ? (he ? `לא נמצאו תוצאות עבור "${searchedQuery}"` : `No results found for "${searchedQuery}"`)
+                                : (he ? `לא נמצאו מוצרים עבור "${searchedQuery}"` : `No products found for "${searchedQuery}"`))
                             : (lang === 'he' ? 'הזן שאילתת חיפוש לצפייה בתוצאות' : 'Run a search to see results here')}
                 </div>
             ) : (
                 <>
-                    {primary.length > 0 ? (
-                        <div className="section" style={{ marginTop: 14 }}>
-                            <div className="label">{lang === 'he' ? 'תוצאות' : 'Results'} ({primary.length})</div>
-                            <ProductResultsTable rows={toTableRows(primary)} showScore emptyLabel={lang === 'he' ? 'אין תוצאות.' : 'No results.'} />
+                    {primary.some(isPage) && primary.some((item) => !isPage(item)) ? (
+                        <div className="subtabs" role="group" aria-label={he ? 'סוג תוצאה' : 'Result type'} style={{ marginTop: 14 }}>
+                            {([
+                                ['all', he ? 'הכל' : 'All'],
+                                ['page', he ? 'דפי מידע' : 'Pages'],
+                                ['product', he ? 'מוצרים' : 'Products'],
+                            ] as [KindFilter, string][]).map(([value, label]) => (
+                                <button key={value} className={`subtab ${kindFilter === value ? 'active' : ''}`} aria-pressed={kindFilter === value} onClick={() => setKindFilter(value)}>
+                                    {label}
+                                </button>
+                            ))}
                         </div>
                     ) : null}
-                    {related.length > 0 ? (
-                        <div className="section" style={{ marginTop: 14 }}>
-                            <div className="label">{lang === 'he' ? 'קשורים' : 'Related'} ({related.length})</div>
-                            <ProductResultsTable rows={toTableRows(related)} showScore />
-                        </div>
-                    ) : null}
+                    {renderResults(he ? 'תוצאות' : 'Results', primary)}
+                    {renderResults(he ? 'קשורים' : 'Related', related)}
                 </>
             )}
                 </>

@@ -341,6 +341,7 @@ export async function saveCompany(
         vendors?: string | null;
         admin_keys?: string | null;
         active: boolean;
+        data_types?: import('./types').DataType[];
     }
 ): Promise<{ company: Company }> {
     const resp = await fetch('/v1/admin/companies', { method: 'POST', headers: buildHeaders(keys), body: JSON.stringify(body) });

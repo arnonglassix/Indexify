@@ -17,7 +17,7 @@ _locks = defaultdict(threading.RLock)
 RUNTIME = {'updated_at', 'created_at', 'last_run_at', 'last_run_status', 'next_run_at',
            'mcp_ready_at', 'last_ingest_at', 'last_collected_at', 'collected_products',
            'product_count', 'catalog_coverage_pct', 'catalog_missing', 'needs_recrawl', 'has_custom_key'}
-COMPANY_FIELDS = {'company_name', 'name', 'domain_type', 'description', 'contact_email', 'vendors', 'metadata'}
+COMPANY_FIELDS = {'company_name', 'name', 'domain_type', 'description', 'contact_email', 'vendors', 'metadata', 'data_types'}
 SENSITIVE = re.compile(r'password|secret|token|api.?key|admin.?key|authorization|cookie|auth_config', re.I)
 
 def dump(value):

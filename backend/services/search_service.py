@@ -1175,16 +1175,26 @@ class SearchService:
         else:
             target_vendors = brand_vendors or list(allowed_vendors or [])
 
+        doc_type = str(req.doc_type or "").strip().lower()
+        if company_id:
+            # A company that keeps only one kind of data answers only from that kind,
+            # whatever the caller asked for -- rows of a switched-off kind may still
+            # sit in the database from before the switch.
+            from .company_service import company_service, doc_types_for
+            allowed = doc_types_for(company_service.company_data_types(company_id))
+            if len(allowed) == 1:
+                doc_type = allowed[0]
+
         is_pg_ready = not publication_pending(settings.OUT_ROOT, company_id) and (db_manager.is_connected() or db_manager.connect())
 
-        exact = self._exact_catalog_search(q, target_vendors, company_id, limit, is_pg_ready) if q else None
+        exact = self._exact_catalog_search(q, target_vendors, company_id, limit, is_pg_ready) if q and doc_type != "page" else None
         if exact is not None:
             return exact
 
         def _dispatch() -> SearchResponse:
             if is_pg_ready and q:
                 return self._pgvector_hybrid_search(q, target_vendors, limit, req.include_related, req.related_k,
-                                                   company_id=company_id, doc_type=str(req.doc_type or '').strip().lower())
+                                                   company_id=company_id, doc_type=doc_type)
             if is_pg_ready and not q:
                 return self._pgvector_recent_products(target_vendors, limit, company_id=company_id)
             return self._fast_inmemory_search(q, target_vendors, limit, req.include_related, req.related_k, company_id=company_id)

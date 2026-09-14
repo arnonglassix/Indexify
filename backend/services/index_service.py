@@ -148,6 +148,10 @@ class IndexService:
             return []
         return [self.normalize_index(row) for row in rows if isinstance(row, dict) and row.get("name")]
 
+    def _enabled_kinds(self, company_id: str) -> List[str]:
+        from .company_service import company_service
+        return company_service.company_data_types(company_id)
+
     @tracked('indexes')
     def save_indexes(self, company_id: str, records: List[Dict[str, Any]], *, sync_company: bool = True) -> List[Dict[str, Any]]:
         cid = _normalize_id(company_id)
@@ -160,6 +164,13 @@ class IndexService:
             if isinstance(row, dict) and "needs_recrawl" in row and str(row.get("name") or "").strip()
         }
         normalized = [self.normalize_index(row) for row in records if isinstance(row, dict)]
+        enabled_kinds = self._enabled_kinds(cid)
+        for row in normalized:
+            # Refuse only what is being added. An index of a kind the company has since
+            # switched off is kept, so switching the kind back on restores it as it was.
+            if row["name"] and row["name"].lower() not in previous and row["kind"] not in enabled_kinds:
+                label = "content sources" if row["kind"] == "content" else "catalog indexes"
+                raise ValueError(f"This company does not use {label}. Enable that data type in the company settings first.")
         seen = set()
         unique: List[Dict[str, Any]] = []
         for row in normalized:
@@ -181,7 +192,7 @@ class IndexService:
 
         crawler_vendors = []
         for row in unique:
-            if not row.get("enabled", True):
+            if not row.get("enabled", True) or row.get("kind", "catalog") not in enabled_kinds:
                 continue
             vendor_row = {
                 "name": row["name"],

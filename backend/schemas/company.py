@@ -22,6 +22,7 @@ class CompanyRecord(BaseModel):
     ip_allowlist_enabled: bool = False
     ip_allowlist: List[str] = Field(default_factory=list)
     metadata: Optional[dict] = None
+    data_types: Optional[List[str]] = None
     updated_at: Optional[int] = None
     created_at: Optional[int] = None
 
@@ -39,6 +40,8 @@ class CompanyUpsertRequest(BaseModel):
     ip_allowlist_enabled: Optional[bool] = None
     ip_allowlist: Optional[List[str]] = None
     metadata: Optional[dict] = None
+    # "catalog", "content", or both. Unset keeps what the company already has.
+    data_types: Optional[List[str]] = None
 
 
 class SecurityUpdateRequest(BaseModel):
