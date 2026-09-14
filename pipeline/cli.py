@@ -285,6 +285,14 @@ def main_catalog(argv: Optional[List[str]] = None) -> int:
         errors.append(message)
         logging.error(message)
 
+    # A site that stopped the crawl by rate limiting it leaves a partial result. Reporting
+    # it as an error keeps the previous catalog active instead of publishing half a site.
+    for crawl in crawl_results:
+        if crawl.get("finish_reason") == "rate_limited":
+            message = f"crawl rate limited vendor={crawl.get('vendor')}: stopped to respect the site; resume later or enable polite mode"
+            errors.append(message)
+            logging.error(message)
+
     finished = time.time()
     summary = {
         "run_id": run_id,

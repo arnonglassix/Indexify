@@ -25,7 +25,14 @@ interface EditorState {
     maxPages: number;
     maxDepth: number;
     enabled: boolean;
+    politeMode: boolean;
+    requestDelaySec: number;
+    maxRequestsPerMinute: number;
+    respectRobots: boolean;
 }
+
+// Where polite mode starts; matches POLITE_DEFAULTS in pipeline/crawler/politeness.py.
+const POLITE_DEFAULTS = { requestDelaySec: 4, maxRequestsPerMinute: 10, respectRobots: true };
 
 function asLines(value: string): string[] {
     return String(value || '')
@@ -46,6 +53,10 @@ function toEditor(v: CompanyIndex | null, kind: 'catalog' | 'content' = 'catalog
         maxPages: Number(v?.max_pages || (kind === 'content' ? 200 : 1200)),
         maxDepth: Number(v?.max_depth || 4),
         enabled: v?.enabled !== false,
+        politeMode: Boolean(v?.polite_mode),
+        requestDelaySec: Number(v?.request_delay_sec || 0),
+        maxRequestsPerMinute: Number(v?.max_requests_per_minute || 0),
+        respectRobots: Boolean(v?.respect_robots),
     };
 }
 
@@ -149,6 +160,10 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
             max_pages: editor.maxPages,
             max_depth: editor.maxDepth,
             enabled: editor.enabled,
+            polite_mode: editor.politeMode,
+            request_delay_sec: editor.requestDelaySec,
+            max_requests_per_minute: editor.maxRequestsPerMinute,
+            respect_robots: editor.respectRobots,
             kind,
             ...(kind === 'content' ? {
                 scope: editor.scope,
@@ -185,11 +200,15 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
     // What a content calibration decided, so saving it is not a silent change of scope.
     const calibrationNote = (recipe: api.SiteRecipeData): string => {
         const plan = recipe.content_plan;
-        if (!plan) return '';
+        if (!plan) {
+            return (recipe.stealth_settings as Record<string, unknown> | undefined)?.polite_mode
+                ? (lang === 'he' ? ' · האתר מוגן, הופעל מצב נימוס' : ' · protected site, polite mode on')
+                : '';
+        }
         const blocked = plan.exclude_url_patterns.join(', ');
         return lang === 'he'
-            ? ` · ${plan.sitemap_pages ? `${plan.sitemap_pages} דפים ב-sitemap` : 'אין sitemap'} · ${plan.include_url_patterns.length ? `רק ${plan.include_url_patterns.join(', ')}` : 'כל האתר'}${blocked ? ` · נחסמו ${blocked}` : ''} · ${plan.use_playwright ? 'עם דפדפן' : 'בלי דפדפן'} · תקרה ${plan.max_pages}`
-            : ` · ${plan.sitemap_pages ? `${plan.sitemap_pages} sitemap pages` : 'no sitemap'} · ${plan.include_url_patterns.length ? `only ${plan.include_url_patterns.join(', ')}` : 'whole site'}${blocked ? ` · excluded ${blocked}` : ''} · ${plan.use_playwright ? 'browser' : 'no browser'} · ceiling ${plan.max_pages}`;
+            ? ` · ${plan.sitemap_pages ? `${plan.sitemap_pages} דפים ב-sitemap` : 'אין sitemap'} · ${plan.include_url_patterns.length ? `רק ${plan.include_url_patterns.join(', ')}` : 'כל האתר'}${blocked ? ` · נחסמו ${blocked}` : ''} · ${plan.use_playwright ? 'עם דפדפן' : 'בלי דפדפן'} · תקרה ${plan.max_pages}${plan.polite_mode ? ' · מצב נימוס (האתר מוגן)' : ''}`
+            : ` · ${plan.sitemap_pages ? `${plan.sitemap_pages} sitemap pages` : 'no sitemap'} · ${plan.include_url_patterns.length ? `only ${plan.include_url_patterns.join(', ')}` : 'whole site'}${blocked ? ` · excluded ${blocked}` : ''} · ${plan.use_playwright ? 'browser' : 'no browser'} · ceiling ${plan.max_pages}${plan.polite_mode ? ' · polite mode (protected site)' : ''}`;
     };
 
     // Per-row AI (re-)calibration: probe the index's start URL, generate a fresh
@@ -507,6 +526,51 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                                 : 'Shorter pages are counted but not stored; they are usually navigation.'}</div>
                         </div>
                     </>}
+                    <div className="section">
+                        <div className="inline" style={{ gap: 8 }}>
+                            <input
+                                type="checkbox"
+                                id="idx-polite"
+                                checked={editor.politeMode}
+                                onChange={(e) => setEditor(e.target.checked
+                                    ? {
+                                        ...editor,
+                                        politeMode: true,
+                                        requestDelaySec: editor.requestDelaySec || POLITE_DEFAULTS.requestDelaySec,
+                                        maxRequestsPerMinute: editor.maxRequestsPerMinute || POLITE_DEFAULTS.maxRequestsPerMinute,
+                                        respectRobots: true,
+                                    }
+                                    : { ...editor, politeMode: false })}
+                            />
+                            <label htmlFor="idx-polite">{lang === 'he' ? 'מצב נימוס (לאתר מוגן, למשל Cloudflare)' : 'Polite mode (for protected sites, e.g. Cloudflare)'}</label>
+                        </div>
+                        {editor.politeMode && (
+                            <div className="form-grid" style={{ marginTop: 8 }}>
+                                <div>
+                                    <div className="label">{lang === 'he' ? 'השהיה בין בקשות (שניות)' : 'Delay between requests (seconds)'}</div>
+                                    <input className="input" type="number" min={0} max={120} step={0.5}
+                                        aria-label={lang === 'he' ? 'השהיה בין בקשות' : 'Delay between requests'}
+                                        value={editor.requestDelaySec}
+                                        onChange={(e) => setEditor({ ...editor, requestDelaySec: Math.max(0, Math.min(120, Number(e.target.value) || 0)) })} />
+                                </div>
+                                <div>
+                                    <div className="label">{lang === 'he' ? 'תקרת בקשות לדקה (0 = ללא)' : 'Requests per minute (0 = no ceiling)'}</div>
+                                    <input className="input" type="number" min={0} max={600} step={1}
+                                        aria-label={lang === 'he' ? 'תקרת בקשות לדקה' : 'Requests per minute'}
+                                        value={editor.maxRequestsPerMinute}
+                                        onChange={(e) => setEditor({ ...editor, maxRequestsPerMinute: Math.max(0, Math.min(600, Math.round(Number(e.target.value) || 0))) })} />
+                                </div>
+                                <div className="inline" style={{ gap: 8, alignSelf: 'end' }}>
+                                    <input type="checkbox" id="idx-robots" checked={editor.respectRobots}
+                                        onChange={(e) => setEditor({ ...editor, respectRobots: e.target.checked })} />
+                                    <label htmlFor="idx-robots">{lang === 'he' ? 'לכבד את robots.txt' : 'Respect robots.txt'}</label>
+                                </div>
+                            </div>
+                        )}
+                        <div className="meta">{lang === 'he'
+                            ? 'כשאתר מבקש להאט (429 או Cloudflare 1015) הסחיבה מאטה בכל מקרה, ואחרי חסימות חוזרות נעצרת ושומרת את מקומה בלי להחליף את הנתונים הקיימים.'
+                            : 'When a site asks to slow down (429 or Cloudflare 1015) the crawl always backs off, and after repeated refusals it stops, keeps its place, and leaves the existing data in place.'}</div>
+                    </div>
                     <div className="inline" style={{ marginTop: 14, gap: 8 }}>
                         <button className="btn" onClick={saveEditor} disabled={saving || loading}>{saving ? '...' : t.btnSave}</button>
                         <button className="btn ghost" onClick={crawlNow} disabled={triggering || saving || !indexes.some((item) => item.enabled !== false)}>{triggering ? '...' : t.indexesCrawlNow}</button>

@@ -51,13 +51,17 @@ MCP_TOOLS_DEFINITIONS = [
     },
     {
         "name": "holycow_guided_finder",
-        "description": "Universal diagnostic finder for all domains: Doctors/Medical Symptoms (e.g. 'כואב לי ביד' -> Orthopedic Specialist), Automotive Problems (e.g. 'חריקות בבלימה' -> Brake Pads), Industrial Safety, and Catalog SKUs. Conducts an intelligent triage interview with the NEXT BEST DIAGNOSTIC QUESTION to pinpoint the exact specialist or part.",
+        "description": "Universal finder for a company's catalog and its knowledge pages. A question answered by a page (pricing, terms, how-to) returns status ANSWER_FOUND with the passages and page links; a product need returns EXACT_MATCH_FOUND or DISAMBIGUATION_REQUIRED with the NEXT BEST DIAGNOSTIC QUESTION (doctors by symptom, auto parts by issue, industrial safety, SKUs). Every status also carries 'answers' (pages) and 'products' when the company keeps both.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "part_or_category": {
                     "type": "string",
-                    "description": "The general part type, category, or symptom (e.g. 'כואב לי ביד', 'Safety Glove', 'רפידות בלם', 'Lockout Padlock', 'רופא עיניים')."
+                    "description": "The customer's question, part type, category, or symptom (e.g. 'כמה עולה מנוי', 'כואב לי ביד', 'Safety Glove', 'רפידות בלם')."
+                },
+                "user_message": {
+                    "type": "string",
+                    "description": "Optional. The customer's latest message, accepted as an alias of latest_user_utterance."
                 },
                 "known_attributes": {
                     "type": "object",
@@ -160,6 +164,34 @@ MCP_TOOLS_DEFINITIONS = [
 ]
 
 
+def _page_answers(pages: List[Any], limit: int = 3) -> List[Dict[str, Any]]:
+    """The best passage of each distinct page, in ranked order."""
+    answers: List[Dict[str, Any]] = []
+    seen: Set[str] = set()
+    for item in pages:
+        page = (item.url or item.doc_id or "").split("#", 1)[0]
+        if page in seen:
+            continue
+        seen.add(page)
+        answers.append({
+            "title": item.product_name,
+            "url": item.url,
+            "passage": str(item.description or item.snippet or "")[:1500],
+            "score": item.score,
+        })
+        if len(answers) == limit:
+            break
+    return answers
+
+
+def _product_summary(products: List[Any], limit: int = 4) -> List[Dict[str, Any]]:
+    return [
+        {"id_or_sku": c.catalog_number or c.sku or c.doc_id, "catalog_number": c.catalog_number or c.sku,
+         "name": c.product_name, "vendor": c.vendor, "url": c.url, "image_url": c.image_url, "key_specs": c.specs}
+        for c in products[:limit]
+    ]
+
+
 def execute_mcp_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
     """Execute an MCP tool call by name and arguments."""
     logger.info("Executing MCP tool: %s with args: %s", name, arguments)
@@ -167,11 +199,13 @@ def execute_mcp_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
     if name in ("holycow_guided_finder", "holycow_guided_sku_finder"):
         part_type = str(arguments.get("part_or_category") or "").strip()
         known_attrs = arguments.get("known_attributes") or {}
-        latest_text = str(arguments.get("latest_user_utterance") or "").strip()
+        # "user_message" is what a chat client naturally sends; without it the search
+        # ran on an empty query and the customer's question was never asked.
+        latest_text = str(arguments.get("latest_user_utterance") or arguments.get("user_message") or "").strip()
         company_id = arguments.get("company_id")
 
         # Multi-Domain Intent & Symptom Reasoning
-        domain_res = domain_reasoner.reason_query(f"{part_type} {latest_text}")
+        domain_res = domain_reasoner.reason_query(f"{part_type} {latest_text}", company_id=company_id)
         detected_domain = domain_res.domain
         detected_entities = domain_res.detected_entities
 
@@ -185,9 +219,15 @@ def execute_mcp_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         res = search_service.search(req)
 
         candidates = res.results
-        total_matched = len(candidates)
+        # One company may keep a catalog, knowledge pages, or both, and one question can
+        # touch both. Pages answer; products are triaged. Neither is dropped for the other.
+        pages = [c for c in candidates if getattr(c, "doc_type", "product") == "page"]
+        products = [c for c in candidates if getattr(c, "doc_type", "product") != "page"]
+        answers = _page_answers(pages)
+        product_summary = _product_summary(products)
+        total_matched = len(products)
 
-        if total_matched == 0:
+        if not candidates:
             clarify = f"Ask the customer to clarify their specific requirement or location for {', '.join(detected_entities[:2]) or 'this category'}."
             return {
                 "status": "NO_MATCH",
@@ -196,13 +236,28 @@ def execute_mcp_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
                 "message": f"No specific items matched '{compound_query}'.",
                 "recommended_next_question": domain_res.recommended_question,
                 "suggestion_for_agent": clarify,
+                "answers": [],
+                "products": [],
                 # Keep the agent_instruction key present in every branch for a stable contract.
                 "agent_instruction": clarify,
             }
 
+        # The best match is a page ("how much is a subscription"): there is no SKU to
+        # pinpoint and no attribute to disambiguate, so hand over the passages.
+        if answers and (not products or candidates[0] is pages[0]):
+            return {
+                "status": "ANSWER_FOUND",
+                "domain": detected_domain,
+                "detected_entities": detected_entities,
+                "answers": answers,
+                "products": product_summary,
+                "agent_instruction": "Answer the customer in their own language using only these passages, and give the page link."
+                                     + (" Related products are listed if the customer is looking for one." if product_summary else ""),
+            }
+
         # If exactly 1 match or top match has very high dominance (>90% score and >15% higher than 2nd)
-        if total_matched == 1 or (candidates[0].score >= 88 and (len(candidates) > 1 and candidates[0].score - candidates[1].score > 15)):
-            p = candidates[0]
+        if total_matched == 1 or ((products[0].score or 0) >= 88 and (len(products) > 1 and (products[0].score or 0) - (products[1].score or 0) > 15)):
+            p = products[0]
             entity_label = "Specialist / Doctor" if detected_domain == "medical" else ("Part Number" if detected_domain == "automotive" else "Product SKU")
             return {
                 "status": "EXACT_MATCH_FOUND",
@@ -217,12 +272,13 @@ def execute_mcp_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
                 "image_url": p.image_url,
                 "confidence": f"{p.score}%",
                 "reasoning": domain_res.reasoning,
+                "answers": answers,
                 "agent_instruction": f"Present the exact {entity_label} ({p.product_name}) to the customer and confirm if this meets their need.",
             }
 
         # Multiple candidates found -> Analyze differentiating attributes
         spec_diffs: Dict[str, Set[str]] = {}
-        for cand in candidates[:6]:
+        for cand in products[:6]:
             if isinstance(cand.specs, dict):
                 for k, v in cand.specs.items():
                     if k not in known_attrs and v:
@@ -239,11 +295,6 @@ def execute_mcp_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
                 best_options = sorted(list(distinct_vals))
                 break
 
-        candidate_summary = [
-            {"id_or_sku": c.catalog_number or c.sku or c.doc_id, "catalog_number": c.catalog_number or c.sku, "name": c.product_name, "vendor": c.vendor, "key_specs": c.specs}
-            for c in candidates[:4]
-        ]
-
         if best_discriminator:
             question_hint = f"Ask the customer to specify their required '{best_discriminator}' (Options found: {', '.join(best_options[:4])})."
         else:
@@ -254,7 +305,9 @@ def execute_mcp_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             "domain": detected_domain,
             "detected_entities": detected_entities,
             "candidates_count": total_matched,
-            "top_candidates": candidate_summary,
+            "top_candidates": product_summary,
+            "products": product_summary,
+            "answers": answers,
             "differentiating_attribute": best_discriminator,
             "possible_options": best_options[:5],
             "recommended_next_question": question_hint,

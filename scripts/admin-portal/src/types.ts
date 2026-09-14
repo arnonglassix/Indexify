@@ -242,6 +242,12 @@ export interface CompanyIndex {
     word_count?: number;
     /** What the operator said a crawl missed, and what calibration did about it. */
     calibration_notes?: CalibrationNote[];
+    /** Polite mode: a slower pace for sites that protect themselves, e.g. behind Cloudflare. */
+    polite_mode?: boolean;
+    request_delay_sec?: number;
+    /** 0 means no ceiling. */
+    max_requests_per_minute?: number;
+    respect_robots?: boolean;
 }
 
 export interface CalibrationNote {

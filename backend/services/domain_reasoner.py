@@ -5,9 +5,14 @@ car parts, safety equipment, or exact product categories with smart triage quest
 """
 
 from functools import lru_cache
+import hashlib
 import json
 import logging
+import os
 import re
+import threading
+import time
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..core.config import settings
@@ -124,9 +129,11 @@ class DomainReasoner:
     """Intelligent multi-domain intent reasoning & problem-to-solution engine."""
 
     def __init__(self) -> None:
-        pass
+        self._lock = threading.Lock()
+        self._learning: Dict[str, threading.Thread] = {}
 
-    def reason_query(self, user_query: str, domain_hint: Optional[str] = None) -> DomainReasoningResult:
+    def reason_query(self, user_query: str, domain_hint: Optional[str] = None,
+                     company_id: Optional[str] = None) -> DomainReasoningResult:
         clean = str(user_query or "").strip().lower()
         if not clean:
             return DomainReasoningResult(
@@ -143,10 +150,16 @@ class DomainReasoner:
         if offline_res and offline_res.confidence >= 0.75:
             return offline_res
 
-        # 2. Dynamic Gemini 3.7 Flash Zero-Shot Reasoning (if configured)
-        gemini_res = self._reason_with_gemini(user_query, domain_hint)
-        if gemini_res:
-            return gemini_res
+        # 2. What the online model already taught us about this question.
+        learned = self._learned(company_id, clean, domain_hint)
+        if learned:
+            return learned
+
+        # 3. Learn it in the background. Waiting here held every question the taxonomy
+        #    does not know -- "כמה עולה מנוי" -- for up to 8 seconds: the whole MCP
+        #    answer took ~8.3 s, of which the search was 0.05-0.35 s, and the result was
+        #    thrown away so the next customer waited again.
+        self._learn_in_background(user_query, clean, domain_hint, company_id)
 
         return offline_res or DomainReasoningResult(
             domain="general",
@@ -259,6 +272,84 @@ class DomainReasoner:
             )
 
         return None
+
+    # ── Learned reasoning ─────────────────────────────────────────────────────
+
+    def _store_path(self, company_id: Optional[str]) -> Path:
+        cid = str(company_id or "").strip().lower()
+        name = hashlib.sha256(cid.encode()).hexdigest() if cid else "global"
+        return Path(settings.STATE_ROOT) / "domain_reasoning" / f"{name}.json"
+
+    @staticmethod
+    def _key(clean: str, domain_hint: Optional[str]) -> str:
+        return f"{domain_hint or ''}|{re.sub(r'\s+', ' ', clean)}"
+
+    def _load(self, company_id: Optional[str]) -> Dict[str, Any]:
+        try:
+            data = json.loads(self._store_path(company_id).read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _learned(self, company_id: Optional[str], clean: str, domain_hint: Optional[str]) -> Optional[DomainReasoningResult]:
+        entry = self._load(company_id).get(self._key(clean, domain_hint))
+        if not isinstance(entry, dict):
+            return None
+        return DomainReasoningResult(
+            domain=str(entry.get("domain") or "general"),
+            detected_entities=list(entry.get("detected_entities") or []),
+            expanded_keywords=list(entry.get("expanded_keywords") or []),
+            recommended_question=str(entry.get("recommended_question") or "כיצד אוכל לדייק עבורך?"),
+            reasoning=str(entry.get("reasoning") or "Learned from the online model"),
+            confidence=float(entry.get("confidence") or 0.95),
+        )
+
+    def _save(self, company_id: Optional[str], key: str, result: DomainReasoningResult) -> None:
+        with self._lock:
+            store = self._load(company_id)
+            store[key] = {**result.to_dict(), "learned_at": int(time.time())}
+            while len(store) > 2000:
+                del store[next(iter(store))]
+            path = self._store_path(company_id)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_name(f".{path.name}.tmp")
+            tmp.write_text(json.dumps(store, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, path)
+
+    def _learn_in_background(self, user_query: str, clean: str, domain_hint: Optional[str], company_id: Optional[str]) -> None:
+        if not gemini_service.get_api_key():
+            return
+        key = self._key(clean, domain_hint)
+        running_key = f"{str(company_id or '').strip().lower()}|{key}"
+
+        def learn() -> None:
+            from .query_learning import company_scope, learn_once
+            scope = company_scope.set(str(company_id or "").strip().lower())
+            try:
+                # Same per-company budget and failure backoff as search query learning.
+                result = learn_once(f"domain:{key}", lambda _query: self._reason_with_gemini(user_query, domain_hint))
+            finally:
+                company_scope.reset(scope)
+            if result is not None:
+                try:
+                    self._save(company_id, key, result)
+                except Exception as exc:
+                    logger.warning("Could not keep learned domain reasoning: %s", exc)
+
+        with self._lock:
+            current = self._learning.get(running_key)
+            if current is not None and current.is_alive():
+                return
+            if len(self._learning) > 200:
+                self._learning = {k: t for k, t in self._learning.items() if t.is_alive()}
+            thread = threading.Thread(target=learn, name="domain-reasoning-learn", daemon=True)
+            self._learning[running_key] = thread
+        thread.start()
+
+    def wait_for_learning(self, timeout: float = 10.0) -> None:
+        """Block until background learning finishes. For tests and scripts only."""
+        for thread in list(self._learning.values()):
+            thread.join(timeout)
 
     def _reason_with_gemini(self, user_query: str, domain_hint: Optional[str] = None) -> Optional[DomainReasoningResult]:
         key = gemini_service.get_api_key()

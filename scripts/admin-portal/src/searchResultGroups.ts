@@ -1,6 +1,16 @@
 import type { SearchResult } from './types';
 import type { PageTableRow } from './components/PageMatchesTable';
 
+/** Passages are stored as Markdown; show them as readable text. */
+export function plainText(markdown: string): string {
+    return markdown
+        .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replace(/[*_`#>|]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
 /** A result that is one passage of a content page, rather than a catalog product. */
 export function isPage(item: Pick<SearchResult, 'doc_type'>): boolean {
     return item.doc_type === 'page';

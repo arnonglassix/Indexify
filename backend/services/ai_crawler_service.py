@@ -245,6 +245,8 @@ class AiCrawlerService:
             "Accept-Language": "en-US,en;q=0.9,he;q=0.8",
         }
         resp = public_http_get(clean_url, headers=headers, cookies=cookies, timeout=20)
+        from pipeline.crawler.politeness import POLITE_DEFAULTS, detect_protection
+        protection = detect_protection(resp)
         html = resp.text
         soup = BeautifulSoup(html, "html.parser")
 
@@ -267,6 +269,23 @@ class AiCrawlerService:
             domain_hint=domain_hint,
             api_key=key,
         )
+        if protection:
+            # A protected catalog bans an address crawling at the default pace; start slow.
+            recipe.stealth_settings = {**(recipe.stealth_settings or {}), **POLITE_DEFAULTS, "protection": protection}
+            polite_line = (f"הופעל מצב נימוס: השהיה של {POLITE_DEFAULTS['request_delay_sec']:g} שניות, "
+                           f"עד {POLITE_DEFAULTS['max_requests_per_minute']} בקשות לדקה, כיבוד robots.txt")
+            if protection == "rate_limited":
+                # The page we read is the block page; a recipe learned from it would
+                # overwrite the index's real link patterns and selectors. Keep them.
+                recipe.product_link_patterns = []
+                recipe.extraction_selectors = {}
+                recipe.sample_extracted_record = None
+                recipe.stealth_settings["force_playwright"] = False
+                recipe.ai_recommendations = (f"האתר חוסם אותנו כרגע (הגבלת קצב); {polite_line} · "
+                                             "שאר ההגדרות נשארו כמו שהן. כדאי לכייל שוב אחרי שהחסימה משתחררת")
+            else:
+                note = f"האתר מוגן ב-Cloudflare; {polite_line}"
+                recipe.ai_recommendations = " · ".join(part for part in (recipe.ai_recommendations, note) if part)
 
         # Try extracting a sample item from the first plausible product link
         if recipe.product_link_patterns and sample_links:

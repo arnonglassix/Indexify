@@ -259,6 +259,7 @@ def apply_site_recipe(request: Request, payload: ApplyRecipePayload):
     recipe = payload.recipe
 
     from ..services.content_calibration import apply_content_plan
+    from pipeline.crawler.politeness import POLITE_FIELDS
 
     updated = False
     for position, v in enumerate(all_vendors):
@@ -275,6 +276,7 @@ def apply_site_recipe(request: Request, payload: ApplyRecipePayload):
                 break
             v["start_urls"] = [payload.target_url]
             v["use_playwright"] = recipe.stealth_settings.get("force_playwright", False)
+            v.update({field: recipe.stealth_settings[field] for field in POLITE_FIELDS if field in recipe.stealth_settings})
             if recipe.product_link_patterns:
                 v["product_keywords"] = recipe.product_link_patterns
             if recipe.extraction_selectors:
@@ -302,6 +304,7 @@ def apply_site_recipe(request: Request, payload: ApplyRecipePayload):
             "domain_type": recipe.domain_type,
             "recipe": recipe.model_dump() if hasattr(recipe, "model_dump") else recipe,
         }
+        new_entry.update({field: recipe.stealth_settings[field] for field in POLITE_FIELDS if field in recipe.stealth_settings})
         all_vendors.append(new_entry)
 
     try:

@@ -671,6 +671,12 @@ export interface ContentCalibrationPlan {
     robots_exclusions: string[];
     embedded_data: boolean;
     visible_words: number;
+    /** "cloudflare" or "rate_limited" when the site protects itself; polite settings come with it. */
+    protection?: string;
+    polite_mode?: boolean;
+    request_delay_sec?: number;
+    max_requests_per_minute?: number;
+    respect_robots?: boolean;
     summary: string;
 }
 

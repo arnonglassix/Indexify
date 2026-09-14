@@ -29,6 +29,14 @@ def _as_list(value: Any) -> List[str]:
     return []
 
 
+def _bounded(kind, value: Any, low, high):
+    try:
+        number = kind(value or 0)
+    except (TypeError, ValueError):
+        number = kind(0)
+    return max(low, min(high, number))
+
+
 def _recipe_signature(row: Dict[str, Any]) -> str:
     payload = {
         "start_urls": row.get("start_urls") or [],
@@ -76,6 +84,10 @@ class IndexService:
             "min_words": 25,
             "page_count": 0,
             "word_count": 0,
+            "polite_mode": False,
+            "request_delay_sec": 0.0,
+            "max_requests_per_minute": 0,
+            "respect_robots": False,
         }
 
     def normalize_index(self, raw: Dict[str, Any]) -> Dict[str, Any]:
@@ -122,6 +134,11 @@ class IndexService:
         item["needs_recrawl"] = bool(raw.get("needs_recrawl", False))
         item["page_count"] = max(0, int(raw.get("page_count") or 0))
         item["word_count"] = max(0, int(raw.get("word_count") or 0))
+        # Polite mode: how fast this site may be crawled (see pipeline/crawler/politeness.py).
+        item["polite_mode"] = bool(raw.get("polite_mode", False))
+        item["request_delay_sec"] = _bounded(float, raw.get("request_delay_sec"), 0.0, 120.0)
+        item["max_requests_per_minute"] = _bounded(int, raw.get("max_requests_per_minute"), 0, 600)
+        item["respect_robots"] = bool(raw.get("respect_robots", False))
         for extra in ("domain_type", "auth_config"):
             if raw.get(extra) is not None:
                 item[extra] = raw[extra]
@@ -211,6 +228,8 @@ class IndexService:
                 "custom_selectors": row.get("custom_selectors") or {},
                 "product_keywords": row.get("product_keywords") or [],
             }
+            if row.get("polite_mode") or row.get("respect_robots") or row.get("request_delay_sec") or row.get("max_requests_per_minute"):
+                vendor_row.update({key: row.get(key) for key in ("polite_mode", "request_delay_sec", "max_requests_per_minute", "respect_robots")})
             # This mirror is what the crawler process actually reads. Omitting the
             # content settings here made a content source crawl silently as a
             # catalog: no pages kept, no sitemap discovery, and every page rendered

@@ -26,6 +26,7 @@ import requests
 from bs4 import BeautifulSoup
 
 from pipeline.crawler.discovery import discover_urls
+from pipeline.crawler.politeness import POLITE_DEFAULTS, POLITE_FIELDS, detect_protection
 
 from ..core.http_safety import public_http_get
 
@@ -160,7 +161,14 @@ def calibrate_content_source(
         include = []
 
     discovered = discover_urls(session, [start_url], [host] if host else [], exclude_patterns=from_robots, limit=MAX_PAGES)
-    start_html = _fetch(session, start_url)
+    try:
+        start_response = session.get(start_url, timeout=20, allow_redirects=True)
+    except requests.RequestException:
+        start_response = None
+    start_html = _text(start_response)
+    # A site behind Cloudflare -- or one already refusing us -- bans an address that
+    # crawls at the default pace, as www.garmin.co.il did with error 1015.
+    protection = detect_protection(start_response)
     delivery = page_delivery(start_html)
 
     seen_paths = [urlparse(url).path.lower() for url in discovered] + _same_host_paths(start_html, start_url, host)
@@ -192,6 +200,26 @@ def calibrate_content_source(
     else:
         summary.append("התוכן זמין ישירות בדף, אין צורך בדפדפן")
     summary.append(f"תקרת דפים: {max_pages}")
+    politeness: Dict[str, Any] = {}
+    if protection:
+        politeness = dict(POLITE_DEFAULTS)
+        polite_line = (f"הופעל מצב נימוס: השהיה של {POLITE_DEFAULTS['request_delay_sec']:g} שניות, "
+                       f"עד {POLITE_DEFAULTS['max_requests_per_minute']} בקשות לדקה, כיבוד robots.txt")
+        if protection == "rate_limited":
+            # While the site refuses us, what we read is its block page: no sitemap and an
+            # "empty" page that looks like it needs a browser. Acting on that would switch
+            # the crawl to a browser -- far more requests -- and forget the site's real
+            # size. Keep the current settings and only slow down.
+            scope = str(current.get("scope") or scope)
+            include = list(current.get("include_url_patterns") or [])
+            exclude = list(current.get("exclude_url_patterns") or [])
+            max_pages = int(current.get("max_pages") or max_pages)
+            delivery = {**delivery, "needs_browser": bool(current.get("use_playwright"))}
+            in_scope, sections = [], []
+            summary = [f"האתר חוסם אותנו כרגע (הגבלת קצב); {polite_line}",
+                       "שאר ההגדרות נשארו כמו שהן. כדאי לכייל שוב אחרי שהחסימה משתחררת"]
+        else:
+            summary.append(f"האתר מוגן ב-Cloudflare; {polite_line}")
 
     return {
         "scope": scope,
@@ -204,11 +232,13 @@ def calibrate_content_source(
         "robots_exclusions": from_robots,
         "embedded_data": delivery["embedded_data"],
         "visible_words": delivery["visible_words"],
+        "protection": protection,
+        **politeness,
         "summary": " · ".join(summary),
     }
 
 
-PLAN_FIELDS = ("scope", "include_url_patterns", "exclude_url_patterns", "max_pages", "use_playwright")
+PLAN_FIELDS = ("scope", "include_url_patterns", "exclude_url_patterns", "max_pages", "use_playwright") + POLITE_FIELDS
 
 
 def apply_content_plan(index: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str, Any]:

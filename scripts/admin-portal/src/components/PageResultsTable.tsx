@@ -14,6 +14,7 @@ interface PageResultsTableProps {
 function sourceLabel(source: string, he: boolean): string {
     if (source === 'embedded') return he ? 'נתוני האתר' : 'Site data';
     if (source === 'dom') return he ? 'תוכן הדף' : 'Page markup';
+    if (source === 'pdf') return he ? 'מסמך PDF' : 'PDF document';
     return source || '—';
 }
 

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
+import { plainText } from '../searchResultGroups';
 
 export interface PagePassage {
     text: string;
@@ -22,16 +23,6 @@ interface PageMatchesTableProps {
 }
 
 const VISIBLE_PASSAGES = 2;
-
-/** Passages are stored as Markdown; show them as readable text. */
-function plainText(markdown: string): string {
-    return markdown
-        .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
-        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-        .replace(/[*_`#>|]+/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-}
 
 function escapeRegExp(value: string): string {
     return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

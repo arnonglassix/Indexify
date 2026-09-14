@@ -8,7 +8,7 @@ import time
 from collections import deque
 from contextlib import ExitStack
 from dataclasses import dataclass
-from typing import Any, Deque, Dict, List, Set, Tuple
+from typing import Any, Deque, Dict, List, Optional, Set, Tuple
 
 import requests
 from tqdm import tqdm
@@ -44,6 +44,8 @@ from .utils import (
     url_hash,
 )
 from .zendesk import discover_links_via_zendesk_api, is_cloudflare_challenge_html, is_cloudflare_challenge_response
+from .politeness import PoliteThrottle, is_rate_limited
+from .pdf_pages import pdf_document_pages
 from .page_cache import PageCache
 from .readable import extract_readable
 from .discovery import discover_urls
@@ -183,6 +185,13 @@ def _enqueue_discovered_links(
         if normalized in seen or normalized in enqueued:
             continue
         if not same_host(normalized, cfg.allowed_hosts):
+            # A content site often keeps its manuals on a document host of its own
+            # (garmin.co.il links to PDFs on www8.garmin.com). Fetch the document the
+            # site links to; never crawl that host.
+            if (str(getattr(cfg, "kind", "catalog")).lower() == "content"
+                    and normalized.lower().split("?", 1)[0].endswith(".pdf")):
+                enqueued.add(normalized)
+                download_links.add(normalized)
             continue
         enqueued.add(normalized)
         if is_download_link(normalized):
@@ -326,6 +335,25 @@ def crawl_site(
 
     session = requests.Session()
     robots = RobotsCache()
+    throttle = PoliteThrottle(cfg)
+    rate_limited = False
+    rate_limit_retried: Set[str] = set()
+    # Polite mode obeys robots.txt for this site even when the run as a whole ignores it.
+    respect_robots = bool(getattr(cfg, "respect_robots", False))
+
+    def pdf_rows(url: str, saved_path: Optional[str]) -> List[Dict[str, Any]]:
+        """A downloaded PDF's text as content pages; empty for anything else."""
+        if not is_content or not saved_path or not str(saved_path).lower().endswith(".pdf") or url in captured_page_urls:
+            return []
+        try:
+            documents = pdf_document_pages(url, saved_path, min_words=getattr(cfg, "min_words", 25))
+        except Exception as exc:
+            logging.warning("pdf text extraction failed %s: %s", url, exc)
+            return []
+        captured_page_urls.add(url)
+        if documents:
+            logging.info("vendor=%s kept %d sections from pdf %s", cfg.name, len(documents), url)
+        return [document.to_row() for document in documents]
 
     # A content source asks the site for its own index before following any links.
     # Link-following finds only what the navigation exposes and costs a request per
@@ -413,7 +441,7 @@ def crawl_site(
 
             if depth > cfg.max_depth or not same_host(url, cfg.allowed_hosts):
                 continue
-            if (not ignore_robots) and (not robots.allowed(session, url)):
+            if (respect_robots or not ignore_robots) and (not robots.allowed(session, url)):
                 continue
 
             if not zendesk_api_seed_done:
@@ -447,9 +475,14 @@ def crawl_site(
             if is_download_link(url):
                 download_links.add(url)
                 if url not in downloaded_urls:
+                    throttle.before_request()
                     saved = download_file(session, url, downloads_dir)
                     if saved:
                         downloaded_urls.add(url)
+                        rows = pdf_rows(url, saved)
+                        page_rows.extend(rows)
+                        pages_captured += len(rows)
+                        page_words += sum(int(row["word_count"]) for row in rows)
                 pages_crawled += 1
                 progress.update(1)
                 if checkpoint_every > 0 and pages_crawled % checkpoint_every == 0:
@@ -471,6 +504,7 @@ def crawl_site(
                 continue
 
             try:
+                throttle.before_request()
                 html = ""
                 fetched_by_playwright = False
                 cached = page_cache.get(url)
@@ -489,6 +523,17 @@ def crawl_site(
                     headers = page_cache.conditional_headers(cached)
                     response = fetch(session, url, headers=headers) if headers else fetch(session, url)
                     response_headers = response.headers
+                    error_body = response.text if response.status_code >= 400 else ""
+                    if throttle.after_response(response.status_code, error_body, response.headers):
+                        # The site keeps refusing us. Stop here rather than turn a rate
+                        # limit into a ban, and keep the page so a later run resumes at it.
+                        rate_limited = True
+                        seen.discard(url)
+                        queue.appendleft((url, depth))
+                        logging.warning("vendor=%s is rate limiting this crawl (HTTP %s at %s); stopping to respect the site",
+                                        cfg.name, response.status_code, url)
+                        _event(run_id, "crawl_rate_limited", vendor=cfg.name, url=url, status=response.status_code)
+                        break
                     requests_pages_seen += 1
                     content_type = (response.headers.get("Content-Type") or "").lower()
                     if response.status_code == 304:
@@ -498,6 +543,12 @@ def crawl_site(
                         http_not_modified += 1
                     if response.status_code >= 400:
                         fetch_failures += 1
+                        if is_rate_limited(response.status_code, error_body, response.headers) and url not in rate_limit_retried:
+                            # Told to slow down: back off (the throttle waits) and try the
+                            # page once more later instead of losing it.
+                            rate_limit_retried.add(url)
+                            seen.discard(url)
+                            queue.append((url, depth))
                         if is_cloudflare_challenge_response(response.status_code, response.text):
                             try:
                                 api_links = discover_links_via_zendesk_api(session, response.url or url, cfg.allowed_hosts)
@@ -531,6 +582,10 @@ def crawl_site(
                             saved = download_file(session, url, downloads_dir)
                             if saved:
                                 downloaded_urls.add(url)
+                                rows = pdf_rows(url, saved)
+                                page_rows.extend(rows)
+                                pages_captured += len(rows)
+                                page_words += sum(int(row["word_count"]) for row in rows)
                         pages_crawled += 1
                         progress.update(1)
                         sleep_polite(cfg)
@@ -746,7 +801,7 @@ def crawl_site(
         for link in sorted(download_links):
             file.write(link + "\n")
 
-    if not stopped:
+    if not stopped and not rate_limited:
         for link in tqdm(sorted(download_links), desc=f"Downloading binaries {cfg.name}", unit="file"):
             if _wait_if_paused(pause_flag_path, stop_flag_path, cfg.name):
                 stopped = True
@@ -756,9 +811,16 @@ def crawl_site(
                 saved = download_file(session, link, downloads_dir)
                 if saved:
                     downloaded_urls.add(link)
+                    # Linked documents are fetched after the page loop, whose rows are
+                    # already written; append the PDF's sections to the same file.
+                    rows = pdf_rows(link, saved)
+                    if rows:
+                        write_jsonl(pages_path, rows)
+                        pages_captured += len(rows)
+                        page_words += sum(int(row["word_count"]) for row in rows)
             sleep_polite(cfg)
 
-    if stopped:
+    if stopped or rate_limited:
         save_checkpoint(
             checkpoint_path,
             _checkpoint_payload(
@@ -808,7 +870,7 @@ def crawl_site(
         pages_changed=pages_changed,
         http_not_modified=http_not_modified,
         fetch_failures=fetch_failures,
-        finish_reason="stopped" if stopped else "page_budget" if queue else "queue_exhausted",
+        finish_reason="stopped" if stopped else "rate_limited" if rate_limited else "page_budget" if queue else "queue_exhausted",
         kind="content" if is_content else "catalog",
         pages_captured=pages_captured,
         pages_thin=pages_thin,
