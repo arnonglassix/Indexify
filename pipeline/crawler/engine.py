@@ -46,7 +46,7 @@ from .utils import (
 from .zendesk import discover_links_via_zendesk_api, is_cloudflare_challenge_html, is_cloudflare_challenge_response
 from .politeness import PoliteThrottle, is_rate_limited
 from .pdf_pages import pdf_document_pages
-from .page_cache import PageCache
+from .page_cache import PageCache, stamp_change
 from .readable import extract_readable
 from .discovery import discover_urls
 
@@ -376,7 +376,11 @@ def crawl_site(
             return []
         if documents:
             logging.info("vendor=%s kept %d sections from pdf %s", cfg.name, len(documents), url)
-        return [document.to_row() for document in documents]
+        previous = page_cache.previous_sections(url)
+        now = int(time.time())
+        rows = [stamp_change(document.to_row(), previous.get(document.url), now) for document in documents]
+        page_cache.remember_sections(url, rows)
+        return rows
 
     def needs_download(url: str) -> bool:
         """A file still to fetch. For a content source a PDF is done only once its
@@ -553,6 +557,10 @@ def crawl_site(
 
                 if not fetched_by_playwright:
                     headers = page_cache.conditional_headers(cached)
+                    if is_content and not isinstance(cached.get("row"), dict):
+                        # A 304 carries no body, so a content page may only be revalidated
+                        # when its previous row is cached to stand in for it.
+                        headers = {}
                     response = fetch(session, url, headers=headers) if headers else fetch(session, url)
                     response_headers = response.headers
                     error_body = response.text if response.status_code >= 400 else ""
@@ -715,19 +723,29 @@ def crawl_site(
                 with open(snapshot_path, "w", encoding="utf-8", errors="ignore") as file:
                     file.write(html)
 
+            content_row = None
             if is_content:
                 # A content source keeps the page itself. Product extraction, catalog
                 # detection and their keyword heuristics do not apply here.
                 if url not in captured_page_urls:
-                    page = extract_readable(url, html, min_words=getattr(cfg, "min_words", 25))
-                    if page is None:
+                    previous = cached.get("row") if isinstance(cached.get("row"), dict) else None
+                    if not_modified and previous and previous.get("markdown"):
+                        # The server says nothing changed and sends no body to read;
+                        # the page is what the previous crawl kept.
+                        content_row = dict(previous)
+                    else:
+                        page = extract_readable(url, html, min_words=getattr(cfg, "min_words", 25))
+                        content_row = page.to_row() if page is not None else None
+                    if content_row is None:
                         pages_thin += 1
                         logging.info("skip thin page vendor=%s url=%s", cfg.name, url)
                     else:
+                        digest_matches = (cached.get("digest") == page_cache.digest(html)) if cached and not previous else None
+                        stamp_change(content_row, previous, int(time.time()), previous_digest_matches=digest_matches)
                         captured_page_urls.add(url)
-                        page_rows.append(page.to_row())
+                        page_rows.append(content_row)
                         pages_captured += 1
-                        page_words += page.word_count
+                        page_words += int(content_row.get("word_count") or 0)
                         if len(page_rows) >= PRODUCT_ROWS_FLUSH_SIZE:
                             write_jsonl(pages_path, page_rows)
                             page_rows = []
@@ -783,7 +801,12 @@ def crawl_site(
                 discovered_links = extract_links(url, html)
                 discovered_links.extend(extract_links_from_embedded_data(url, html, cfg))
             if not not_modified:
-                page_cache.save(url, html, parsed_row, discovered_links, response_headers, rendered=fetched_by_playwright)
+                # A content page is cached as its row, which is what the next crawl
+                # compares against and what it serves when the site answers 304.
+                cache_row = parsed_row
+                if is_content:
+                    cache_row = content_row if content_row is not None else cached.get("row")
+                page_cache.save(url, html, cache_row, discovered_links, response_headers, rendered=fetched_by_playwright)
             _enqueue_discovered_links(
                 discovered_links,
                 cfg,

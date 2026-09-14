@@ -245,6 +245,12 @@ export interface CrawledPageRow {
         content_hash: string;
         /** Set by the server: a PDF document, whatever its source field says. */
         is_pdf?: boolean;
+        /** What the last crawl found compared with the one before it. Absent on
+         *  pages captured before this was recorded. */
+        crawl_status?: 'new' | 'updated' | 'unchanged';
+        /** Epoch seconds: when the page's text last changed, and when it was crawled. */
+        changed_at?: number | null;
+        crawled_at?: number;
         images?: { url: string; alt: string }[];
     };
 }

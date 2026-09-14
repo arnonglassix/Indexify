@@ -566,7 +566,8 @@ class AutomationService:
                 "last_ingest_at": now,
                 "last_run_status": "mcp_ready",
             })
-            self.append_job(cid, {"event": "ready", "reason": "ingest", "ingested": ingest.get("ingested")})
+            self.append_job(cid, {"event": "ready", "reason": "ingest", "ingested": ingest.get("ingested"),
+                                  "changes": ingest.get("changes")})
         elif ingest.get("error"):
             self.append_job(cid, {"event": "ingest_failed", "error": str(ingest.get("error"))})
         return ingest
@@ -835,6 +836,9 @@ class AutomationService:
                 self.append_job(cid, {
                     "event": "ready", "job_id": job_id,
                     "ingested": ingest.get("ingested"), "coverage": quality.get("catalog_coverage_pct"),
+                    # What the database actually did: rows kept as they were, replaced,
+                    # added and removed, and repeated page sections left out.
+                    "changes": ingest.get("changes"),
                 })
                 # Check the operator's calibration notes against what this crawl
                 # actually captured; only fixes that worked are learned.

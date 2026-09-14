@@ -28,6 +28,35 @@ function sourceLabel(row: CrawledPageRow, he: boolean): string {
     return source || '—';
 }
 
+function formatDate(epoch: number | null | undefined, he: boolean): string {
+    if (!epoch) return '';
+    try {
+        return new Date(epoch * 1000).toLocaleString(he ? 'he-IL' : undefined);
+    } catch {
+        return '';
+    }
+}
+
+/** Whether the last crawl changed the page, with the dates behind it on hover. */
+function ChangeCell({ row, he }: { row: CrawledPageRow; he: boolean }) {
+    const { crawl_status: status, changed_at: changedAt, crawled_at: crawledAt } = row.data;
+    if (!status) {
+        return <span className="meta" title={he ? 'נסחב לפני שנרשם מצב עדכון' : 'Captured before changes were recorded'}>—</span>;
+    }
+    const label = status === 'new'
+        ? (he ? 'חדש' : 'New')
+        : status === 'updated'
+            ? (he ? 'עודכן' : 'Updated')
+            : (he ? 'ללא שינוי' : 'Unchanged');
+    const changed = formatDate(changedAt, he);
+    const crawled = formatDate(crawledAt, he);
+    const title = [
+        changed ? `${he ? 'שינוי אחרון בתוכן' : 'Content last changed'}: ${changed}` : '',
+        crawled ? `${he ? 'נסחב' : 'Crawled'}: ${crawled}` : '',
+    ].filter(Boolean).join('\n');
+    return <span className={`pill ${status === 'unchanged' ? '' : 'ok'}`} title={title || undefined}>{label}</span>;
+}
+
 export function PageResultsTable({ rows, emptyLabel, loadText }: PageResultsTableProps) {
     const { lang } = useI18n();
     const he = lang === 'he';
@@ -100,6 +129,7 @@ export function PageResultsTable({ rows, emptyLabel, loadText }: PageResultsTabl
                             <tr>
                                 <th>{he ? 'כותרת' : 'Title'}</th>
                                 <th>{he ? 'מקור' : 'Source'}</th>
+                                <th>{he ? 'בסחיבה האחרונה' : 'Last crawl'}</th>
                                 <th style={{ textAlign: 'center' }}>{he ? 'מילים' : 'Words'}</th>
                                 <th style={{ textAlign: 'center' }}>{he ? 'טבלאות' : 'Tables'}</th>
                                 <th style={{ textAlign: 'center' }}>{he ? 'תמונות' : 'Images'}</th>
@@ -117,6 +147,7 @@ export function PageResultsTable({ rows, emptyLabel, loadText }: PageResultsTabl
                                             <div className="meta">{row.vendor}</div>
                                         </td>
                                         <td><span className="pill">{sourceLabel(row, he)}</span></td>
+                                        <td><ChangeCell row={row} he={he} /></td>
                                         <td style={{ textAlign: 'center' }}>{item.word_count}</td>
                                         <td style={{ textAlign: 'center' }}>{item.tables || 0}</td>
                                         <td style={{ textAlign: 'center' }}>{item.images?.length || 0}</td>

@@ -515,6 +515,24 @@ def _row_content_hash(row: Dict[str, Any]) -> str:
     return hashlib.sha256(f"{name}|{desc}".encode("utf-8")).hexdigest()
 
 
+# The vector is derived from the rest of the row, so it never decides whether the row changed.
+_FINGERPRINT_IGNORED = ("embedding", "embedding_model")
+
+
+def _row_fingerprint(row: Dict[str, Any]) -> str:
+    """Everything a row stores except its vector. Equal fingerprints mean writing the
+    row again would change nothing, so an ingest leaves it -- and its updated_at -- alone.
+    Unlike _row_content_hash this covers every field: a product whose price changed
+    keeps its text, and its embedding, but must still be written."""
+    payload = {key: value for key, value in row.items() if key not in _FINGERPRINT_IGNORED}
+    text = json.dumps(payload, sort_keys=True, default=str, ensure_ascii=False)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _ingest_doc_id(row: Dict[str, Any]) -> str:
+    return str(row.get("doc_id") or "") if row.get("doc_type") == "page" else _pg_doc_id(row)
+
+
 def _to_product_item(
     row: Dict[str, Any],
     score: float,
@@ -935,14 +953,15 @@ class SearchService:
         # Content pages are ingested in the same call as products, never separately:
         # a company ingest replaces every row for the tenant, so pages loaded on
         # their own would be deleted by the next catalog ingest.
-        from .content_documents import collect_page_rows
-        page_rows, page_errors = collect_page_rows(root_path, cid or None)
+        from .content_documents import collect_page_rows, drop_repeated_sections
+        page_rows, page_errors = collect_page_rows(root_path, cid or None, dedupe=False)
+        page_rows, repeated_sections = drop_repeated_sections(page_rows)
         errors.extend(page_errors)
         product_count = len(all_rows)
         all_rows = all_rows + page_rows
 
         result = {"ok": False, "ingested": 0, "candidate_products": product_count,
-                  "candidate_pages": len(page_rows),
+                  "candidate_pages": len(page_rows), "repeated_sections_dropped": repeated_sections,
                   "vendors": sorted({str(row.get("vendor") or "unknown") for row in all_rows}),
                   "in_memory_index_size": self.local_index.total_products, "pgvector_active": False}
         if errors:
@@ -960,7 +979,9 @@ class SearchService:
             return {**result, "pgvector_active": True, "error": str(exc)}
         if count != len(all_rows):
             return {**result, "pgvector_active": True, "ingested": count, "error": "Incomplete catalog ingestion"}
-        result.update(ok=True, ingested=count, pgvector_active=True)
+        result.update(ok=True, ingested=count, pgvector_active=True,
+                      changes={**(getattr(self, "last_ingest_changes", None) or {}),
+                               "repeated_sections_dropped": repeated_sections})
         if refresh_local:
             try:
                 replacement = InMemoryCatalogIndex()
@@ -1049,14 +1070,23 @@ class SearchService:
                 row["embedding_model"] = fingerprint
         if reused:
             logger.info("Reused %d/%d stored embeddings; only changed rows were embedded", reused, len(rows))
+        self.last_ingest_changes = None
+        changes = {"unchanged": 0, "updated": 0, "added": 0, "removed": 0}
         if is_pg_ready:
             try:
                 with db_manager.get_connection() as conn, conn.transaction():
                     with conn.cursor() as cur:
+                        stored: Dict[str, str] = {}
                         if replace_company:
                             if any(str(row.get("company_id") or "").lower() != replace_company for row in rows):
                                 raise ValueError("Cross-company rows cannot be ingested")
-                            cur.execute("DELETE FROM products WHERE company_id = %s", (replace_company,))
+                            stored = self._stored_fingerprints(cur, replace_company, fingerprint)
+                            wanted_ids = list(dict.fromkeys(_ingest_doc_id(row) for row in rows))
+                            # Only what the new crawl no longer has is deleted. Everything
+                            # else is compared below, and unchanged rows are not touched.
+                            cur.execute("DELETE FROM products WHERE company_id = %s AND NOT (doc_id = ANY(%s))",
+                                        (replace_company, wanted_ids))
+                            changes["removed"] = len(set(stored) - set(wanted_ids))
                         insert_sql = """
                         INSERT INTO products (
                             doc_id, company_id, vendor, product_name, sku, mpn, gtin,
@@ -1087,9 +1117,15 @@ class SearchService:
                         """
                         for row in rows:
                             try:
-                                doc_id = str(row.get("doc_id") or "") if row.get("doc_type") == "page" else _pg_doc_id(row)
+                                doc_id = _ingest_doc_id(row)
                                 if not doc_id:
                                     raise ValueError("Product has no persistent source identity")
+                                if replace_company:
+                                    previous = stored.get(doc_id)
+                                    if previous and previous == _row_fingerprint(row):
+                                        changes["unchanged"] += 1
+                                        continue
+                                    changes["updated" if doc_id in stored else "added"] += 1
 
                                 vendor = _clip(row.get("vendor") or "unknown", 100)
                                 row_company = _clip(str(row.get("company_id") or "").strip().lower(), 100)
@@ -1143,8 +1179,31 @@ class SearchService:
             except Exception as exc:
                 logger.error("PGVector batch insert error: %s", exc)
                 raise
+            if replace_company:
+                self.last_ingest_changes = changes
+                logger.info("Ingest %s: %d unchanged, %d updated, %d added, %d removed", replace_company,
+                            changes["unchanged"], changes["updated"], changes["added"], changes["removed"])
 
         return len(rows)
+
+    @staticmethod
+    def _stored_fingerprints(cur: Any, company_id: str, model: str) -> Dict[str, str]:
+        """doc_id -> fingerprint of every row the company has stored. A row embedded
+        with another model gets an empty fingerprint, so it is written again."""
+        # The vector is left out in SQL: it is most of a row's size and not compared.
+        cur.execute("""SELECT doc_id, embedding_model, raw_data - 'embedding' - 'embedding_model' AS raw_data
+                       FROM products WHERE company_id = %s""", (company_id,))
+        found: Dict[str, str] = {}
+        for record in cur.fetchall() or []:
+            payload = record.get("raw_data")
+            if isinstance(payload, str):
+                try:
+                    payload = json.loads(payload)
+                except ValueError:
+                    payload = None
+            same_model = record.get("embedding_model") == model and isinstance(payload, dict)
+            found[str(record.get("doc_id"))] = _row_fingerprint(payload) if same_model else ""
+        return found
 
     @staticmethod
     def _ensure_publication_table(cur: Any) -> None:

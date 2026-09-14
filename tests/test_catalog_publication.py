@@ -80,6 +80,10 @@ class TransactionDatabase:
                     def fetchone(self):
                         return self.result
 
+                    def fetchall(self):
+                        # Stored rows carry no fingerprint here, so every row is written.
+                        return []
+
                 return Cursor()
 
         return Connection()

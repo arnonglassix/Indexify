@@ -139,9 +139,39 @@ def rows_for_page(page: Dict[str, Any], *, company_id: str, vendor: str) -> List
     return rows
 
 
-def collect_page_rows(out_root: str | Path, company_id: Optional[str] = None) -> Tuple[List[Dict[str, Any]], List[str]]:
+def _section_key(row: Dict[str, Any]) -> Tuple[str, str]:
+    return str(row.get("company_id") or ""), " ".join(str(row.get("description") or "").split())
+
+
+def drop_repeated_sections(rows: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], int]:
+    """Keeps one copy of each section text per company.
+
+    A site's menu or footer lands in every page it crawls, and one page is often
+    reachable under several addresses (garmin.co.il serves its home page under six
+    menu URLs). Stored as they are, those copies fill the top results with the same
+    text. The copy on the shortest address is kept -- usually the canonical page --
+    and the rest are dropped, keeping the original order of what remains."""
+    keepers: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    for row in rows:
+        key = _section_key(row)
+        if not key[1]:
+            continue
+        current = keepers.get(key)
+        url = str(row.get("url") or "")
+        current_url = str((current or {}).get("url") or "")
+        if current is None or (len(url), url) < (len(current_url), current_url):
+            keepers[key] = row
+    kept = {id(row) for row in keepers.values()}
+    result = [row for row in rows if id(row) in kept or not _section_key(row)[1]]
+    return result, len(rows) - len(result)
+
+
+def collect_page_rows(out_root: str | Path, company_id: Optional[str] = None, *,
+                      dedupe: bool = True) -> Tuple[List[Dict[str, Any]], List[str]]:
     """Every content page under `out_root`, as search rows. Errors are returned
-    rather than raised so one damaged file cannot block a catalog ingest."""
+    rather than raised so one damaged file cannot block a catalog ingest.
+    Repeated section text is dropped unless `dedupe` is False, for a caller that
+    reports how much was dropped (see drop_repeated_sections)."""
     rows: List[Dict[str, Any]] = []
     errors: List[str] = []
     cid = str(company_id or "").strip().lower()
@@ -167,6 +197,10 @@ def collect_page_rows(out_root: str | Path, company_id: Optional[str] = None) ->
         except OSError as exc:
             logger.error("Failed reading %s: %s", path, exc)
             errors.append(f"{vendor}/pages.jsonl: {exc}")
+    if dedupe:
+        rows, dropped = drop_repeated_sections(rows)
+        if dropped:
+            logger.info("Dropped %d repeated page sections", dropped)
     return rows, errors
 
 
