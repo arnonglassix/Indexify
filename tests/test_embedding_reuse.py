@@ -5,7 +5,12 @@ usually finds almost every page unchanged, but each row arrives without a vector
 without this every one of them would be embedded from scratch.
 """
 
-from backend.services.search_service import _row_content_hash
+from contextlib import contextmanager
+
+import pytest
+
+import backend.services.search_service as search_module
+from backend.services.search_service import _row_content_hash, _vector_list
 
 
 def page_row(url: str, chunk: int, page_hash: str, text: str = "body"):
@@ -60,3 +65,41 @@ def test_a_product_name_and_description_cannot_be_confused():
 
 def test_an_empty_product_has_no_identity():
     assert _row_content_hash({"doc_type": "product", "product_name": "", "description": ""}) == ""
+
+
+def test_a_stored_vector_comes_back_as_a_plain_list():
+    """The pgvector driver returns its own Vector type, which has no len(). Handing it
+    on unconverted failed the whole ingest transaction on the first reused row."""
+    Vector = pytest.importorskip("pgvector").Vector
+    assert _vector_list(Vector([0.5, 1.5])) == [0.5, 1.5]
+    assert _vector_list([1, 2]) == [1.0, 2.0]
+    assert _vector_list(None) is None
+
+
+def test_reusable_embeddings_can_be_measured_and_written_back(monkeypatch):
+    Vector = pytest.importorskip("pgvector").Vector
+    row = page_row("https://x.test/a", 0, "abc")
+    stored = {"doc_id": row["doc_id"], "doc_type": "page", "product_name": row["product_name"],
+              "description": row["description"], "embedding": Vector([0.1] * 4), "raw_data": {"raw_data": row["raw_data"]}}
+
+    class Cursor:
+        def execute(self, *args):
+            pass
+
+        def fetchall(self):
+            return [stored]
+
+    @contextmanager
+    def connection():
+        class Connection:
+            @contextmanager
+            def cursor(self):
+                yield Cursor()
+        yield Connection()
+
+    monkeypatch.setattr(search_module.db_manager, "get_connection", connection)
+    found = search_module.search_service._reusable_embeddings([row], "acme", "model-v1")
+
+    content_hash, embedding = found[row["doc_id"]]
+    assert content_hash == _row_content_hash(row)
+    assert len(embedding) == 4

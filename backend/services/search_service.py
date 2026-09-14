@@ -431,6 +431,19 @@ def _balanced_selection(scored, limit: int):
     return kept[:limit]
 
 
+def _vector_list(value: Any) -> Optional[List[float]]:
+    """A stored embedding as a plain list of floats. The pgvector driver returns its
+    own Vector type, which has no len(), so every later check on the row failed on it
+    and took the whole ingest transaction down."""
+    if value is None:
+        return None
+    if hasattr(value, "to_list"):
+        value = value.to_list()
+    elif hasattr(value, "tolist"):
+        value = value.tolist()
+    return [float(item) for item in value]
+
+
 def _row_content_hash(row: Dict[str, Any]) -> str:
     """Identity of the text a row's embedding was built from. Pages carry the hash of
     the whole page plus their chunk index; anything else hashes its own text."""
@@ -935,7 +948,7 @@ class SearchService:
                         "description": record.get("description"),
                         "raw_data": inner if isinstance(inner, dict) else payload,
                     }
-                    found[str(record["doc_id"])] = (_row_content_hash(stored), embedding)
+                    found[str(record["doc_id"])] = (_row_content_hash(stored), _vector_list(embedding))
         except Exception as exc:
             # Never let this stop an ingest; the cost is only that everything is
             # embedded again, which is what happened before this existed.
