@@ -16,10 +16,15 @@ def clean_query(query):
     text = re.sub(r'(?i)(password|token|api[_-]?key)\s*[:=]\s*\S+', r'\1=[hidden]', text)
     return text
 
+def has_letters(query):
+    """A query that lost its text in transit ("??? ??????") carries no letters. It is
+    not a customer search, so it must not be counted or offered for investigation."""
+    return bool(re.search(r'[^\W\d_]', str(query or '')))
+
 def record(req, count, latency, failed):
     cid = str(getattr(req, 'company_id', '') or '').strip().lower()
     query = clean_query(getattr(req, 'query', None) or getattr(req, 'q', ''))
-    if not cid or not query or evaluating.get(): return
+    if not cid or not query or not has_letters(query) or evaluating.get(): return
     with connection() as db:
         db.execute('INSERT INTO search_events(company_id,at,query,count,latency,failed) VALUES (?,?,?,?,?,?)',
                    (cid, time.time(), query, count, latency, int(failed)))
@@ -30,6 +35,7 @@ def summary(cid, days=7):
     with connection() as db:
         rows = db.execute('SELECT query,count,latency,failed,at FROM search_events WHERE company_id=? AND at>=? ORDER BY at DESC',
                           (cid, time.time() - days * 86400)).fetchall()
+    rows = [row for row in rows if has_letters(row['query'])]
     empty, errors = {}, 0
     for row in rows:
         errors += row['failed']

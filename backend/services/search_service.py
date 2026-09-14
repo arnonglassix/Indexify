@@ -147,9 +147,66 @@ _ACCESSORY_RE = re.compile(
 )
 
 
+_HEBREW_STOPWORDS = frozenset("""
+של על את עם מה מי איך כמה למה מתי איפה יש אין לא כן זה זו זאת הוא היא הם הן אני אנחנו אתה את או גם רק כל אם כי לי לך לו לה
+שלי שלך אצל עד אבל גם אז כבר עוד מאוד יותר פחות האם אפשר צריך רוצה
+""".split())
+# One-letter prefixes Hebrew attaches to a word (the, and, in, to, from, that, as).
+# Stripped only when a real word is left: "התקנה" -> "תקנה", but "מנוי" stays whole.
+_HEBREW_PREFIX_MIN_REST = {"ה": 3, "ו": 3, "ב": 3, "ל": 3, "מ": 4, "ש": 4, "כ": 4}
+
+
+def _hebrew_word_groups(text: str) -> List[List[str]]:
+    """Each meaningful Hebrew word of a query, with the form it takes without a prefix."""
+    groups: List[List[str]] = []
+    for word in re.findall(r"[א-ת]+", str(text or "")):
+        if len(word) < 2 or word in _HEBREW_STOPWORDS:
+            continue
+        forms = [word]
+        rest = _HEBREW_PREFIX_MIN_REST.get(word[0])
+        if rest and len(word) - 1 >= rest and word[1:] not in _HEBREW_STOPWORDS:
+            forms.append(word[1:])
+        if forms not in groups:
+            groups.append(forms)
+    return groups
+
+
+def _hebrew_tsquery_tokens(text: str) -> List[str]:
+    """Hebrew words as prefix-matching tsquery terms. The index already holds Hebrew
+    words, but the query used to drop them, so a Hebrew question matched no text at all
+    and only a close vector could answer it."""
+    return [f"{form}:*" for forms in _hebrew_word_groups(text) for form in forms]
+
+
+def _hebrew_coverage(query: str, rows: List[Dict[str, Any]]):
+    """How much of a Hebrew question each candidate row answers, rare words counting
+    more than common ones. In "פרי טיוי עוב על אפל טיוי" the brand name is on every
+    page and "אפל" is the actual question, so it must decide the ranking."""
+    import math
+
+    groups = _hebrew_word_groups(query)
+    if not groups or not rows:
+        return lambda row: 0.0
+
+    def text_of(row: Dict[str, Any]) -> str:
+        return f"{row.get('product_name') or ''} {row.get('description') or ''}"
+
+    texts = [text_of(row) for row in rows]
+    frequency = [sum(1 for text in texts if any(form in text for form in forms)) for forms in groups]
+    weights = [math.log((len(rows) + 1) / (count + 1)) + 0.05 for count in frequency]
+    total = sum(weights) or 1.0
+
+    def coverage(row: Dict[str, Any]) -> float:
+        text = text_of(row)
+        return sum(weight for forms, weight in zip(groups, weights) if any(form in text for form in forms)) / total
+
+    return coverage
+
+
 def _build_or_tsquery(query: str, extra_terms: Optional[List[str]] = None) -> str:
-    """Build a sanitized OR tsquery from English tokens in the query + extra terms."""
+    """Build a sanitized OR tsquery from the query's English and Hebrew words + extra terms."""
     tokens = [t for t in re.findall(r"[A-Za-z0-9]+", str(query or "").lower()) if t not in STOPWORDS and len(t) > 1]
+    tokens.extend(_hebrew_tsquery_tokens(query))
     for t in (extra_terms or []):
         for w in re.findall(r"[A-Za-z0-9]+", str(t).lower()):
             if w not in STOPWORDS and len(w) > 1:
@@ -1339,21 +1396,55 @@ class SearchService:
                         )
                     )
                     rows = cur.fetchall()
+                    word_groups = _hebrew_word_groups(query)
+                    if word_groups and company_filter:
+                        # Hebrew glues prefixes onto words ("לסטרימר", "באפל"), and the
+                        # text index only matches from the start of a word, so it misses
+                        # pages that plainly contain the word. Add the tenant's rows that
+                        # do, most matched words first.
+                        patterns = [f"%{form}%" for forms in word_groups for form in forms]
+                        known = {r.get("id") for r in rows}
+                        cur.execute(
+                            """SELECT id, doc_id, product_name, vendor, sku, mpn, catalog_number, url, image_url, description,
+                                      specs, category, doc_type, 1 - (embedding <=> %s::vector) AS vector_similarity,
+                                      0.0 AS text_rank
+                               FROM products
+                               WHERE company_id = %s
+                                 AND (%s = '' OR doc_type = %s)
+                                 AND (%s::text[] IS NULL OR vendor = ANY(%s::text[]))
+                                 AND embedding_model = %s
+                                 AND (coalesce(product_name, '') || ' ' || coalesce(description, '')) LIKE ANY(%s::text[])
+                               ORDER BY (SELECT count(*) FROM unnest(%s::text[]) AS p(pattern)
+                                         WHERE (coalesce(product_name, '') || ' ' || coalesce(description, '')) LIKE p.pattern) DESC,
+                                        embedding <=> %s::vector
+                               LIMIT 120""",
+                            (query_embedding, company_filter, doc_type_filter, doc_type_filter, vendor_filter, vendor_filter,
+                             embedding_service.fingerprint, patterns, patterns, query_embedding),
+                        )
+                        rows = list(rows) + [r for r in cur.fetchall() if r.get("id") not in known]
                     # Terms that signal the intended product (query + English expansion).
                     boost_terms = {t for t in re.findall(r"[a-z0-9]+", (query + " " + " ".join(english_terms)).lower()) if t not in STOPWORDS and len(t) > 1}
                     wants_accessory = _query_wants_accessory(query, english_terms)
+                    coverage_of = _hebrew_coverage(query, rows)
                     scored = []
                     for r in rows:
                         sim = float(r.get("vector_similarity") or 0.0)
                         txt = float(r.get("text_rank") or 0.0)
-                        if txt <= 0 and sim < 0.34:
+                        coverage = coverage_of(r)
+                        if txt <= 0 and coverage < 0.3 and sim < 0.34:
                             continue
+                        if str(r.get("doc_type") or "") == "page":
+                            # A long legal page contains every word of any question; a
+                            # short answer that contains them says far more.
+                            shortness = min(1.0, (1200.0 / max(len(str(r.get("description") or "")), 1200)) ** 0.5)
+                            txt *= shortness
+                            coverage *= shortness
                         name = str(r.get("product_name") or "").lower()
                         # Reward the query's terms appearing in the product NAME (identity),
                         # and lightly demote accessories/consumables so the main product wins.
                         name_hits = sum(1 for t in boost_terms if t in name)
                         name_boost = min(0.22, 0.08 * name_hits)
-                        base = sim * 0.72 + min(txt, 1.0) * 0.28 + name_boost
+                        base = sim * 0.72 + min(txt, 1.0) * 0.28 + name_boost + 0.3 * coverage
                         # Demote accessories/consumables multiplicatively (scales with the
                         # score) so a main product outranks even a highly-similar spare part —
                         # unless the user (per learned intent) actually wants an accessory.
@@ -1362,6 +1453,18 @@ class SearchService:
                         scored.append((final, sim, txt, r))
 
                     scored.sort(key=lambda x: x[0], reverse=True)
+                    if not scored and rows:
+                        # Nothing cleared the bar. A question can share no indexed word
+                        # with the page that answers it, so offer the closest few
+                        # passages rather than an empty answer -- but only when they
+                        # are close to each other and not merely the least bad.
+                        best = max(float(r.get("vector_similarity") or 0.0) for r in rows)
+                        if best >= 0.2:
+                            scored = sorted(
+                                ((float(r.get("vector_similarity") or 0.0) * 0.72, float(r.get("vector_similarity") or 0.0), 0.0, r)
+                                 for r in rows if float(r.get("vector_similarity") or 0.0) >= best - 0.04),
+                                key=lambda x: x[0], reverse=True,
+                            )[:3]
                     # Retrieval is good at narrowing thousands to a shortlist and only
                     # fair at ordering it, because neither the vector nor the term
                     # overlap ever saw the query and the text together. Reorder the
