@@ -4,7 +4,8 @@ import * as api from '../api';
 import { useI18n } from '../i18n';
 import { VectorSearchSandbox } from './VectorSearchSandbox';
 import { ProductResultsTable, type ProductTableRow } from './ProductResultsTable';
-import { PageMatchesTable, type PageTableRow } from './PageMatchesTable';
+import { PageMatchesTable } from './PageMatchesTable';
+import { isPage, toPageRows } from '../searchResultGroups';
 import { CompanyLearning } from './CompanyLearning';
 
 interface CompanySearchProps {
@@ -28,10 +29,6 @@ function lookupResultField(item: SearchResult, key: string): string {
     const fromData = nestedField(item.data, key);
     if (fromData) return fromData;
     return nestedField(item.row, key);
-}
-
-function isPage(item: SearchResult): boolean {
-    return item.doc_type === 'page';
 }
 
 function dedupeKey(item: SearchResult): string {
@@ -89,24 +86,6 @@ function toTableRows(items: SearchResult[]): ProductTableRow[] {
             },
         };
     });
-}
-
-/** Group page passages by page, in the order the search ranked them. */
-function toPageRows(items: SearchResult[]): PageTableRow[] {
-    const byPage = new Map<string, PageTableRow>();
-    for (const item of items) {
-        const url = item.url || '';
-        const key = url.split('#')[0] || item.product_name || item.doc_id || String(byPage.size);
-        const text = item.description || item.snippet || item.description_snippet || '';
-        let row = byPage.get(key);
-        if (!row) {
-            row = { url, title: item.product_name || '', vendor: item.vendor || '', score: item.score, passages: [] };
-            byPage.set(key, row);
-        }
-        if (text && !row.passages.some((passage) => passage.text === text)) row.passages.push({ text, score: item.score });
-        row.score = Math.max(row.score ?? 0, item.score ?? 0);
-    }
-    return [...byPage.values()];
 }
 
 type KindFilter = 'all' | 'product' | 'page';

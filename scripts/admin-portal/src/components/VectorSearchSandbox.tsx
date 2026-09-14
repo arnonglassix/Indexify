@@ -1,6 +1,8 @@
 import { useState, useCallback } from 'react';
 import { Icon } from './icons';
 import type { Company, ApiKeys } from '../types';
+import { PageMatchesTable } from './PageMatchesTable';
+import { isPage, toPageRows } from '../searchResultGroups';
 
 interface VectorSearchSandboxProps {
     activeCompany: Company | null;
@@ -21,12 +23,16 @@ interface VectorProduct {
     specs?: Record<string, unknown>;
     score?: number;
     matched_fields?: string[];
+    doc_type?: 'product' | 'page';
 }
 
 export function VectorSearchSandbox({ activeCompany, apiKeys, showToast }: VectorSearchSandboxProps) {
     const [query, setQuery] = useState('');
     const [brandHint, setBrandHint] = useState('');
-    const [minSimilarity, setMinSimilarity] = useState(30);
+    // The score is a hybrid rank (vector + full text), not a similarity percentage. A
+    // default floor of 30 silently hid good answers: FreeTV's price passages score ~26.
+    const [minSimilarity, setMinSimilarity] = useState(0);
+    const [lastQuery, setLastQuery] = useState('');
     const [loading, setLoading] = useState(false);
     const [results, setResults] = useState<VectorProduct[]>([]);
     const [related, setRelated] = useState<VectorProduct[]>([]);
@@ -63,8 +69,11 @@ export function VectorSearchSandbox({ activeCompany, apiKeys, showToast }: Vecto
             const rawResults: VectorProduct[] = data.results || data.primary_products || [];
             const filtered = rawResults.filter(p => (p.score || 0) >= minSimilarity);
             setResults(filtered);
+            setLastQuery(query.trim());
             setRelated(data.related || data.related_products || []);
-            showToast(`Found ${filtered.length} products matching vector index`, 'success');
+            const pageCount = toPageRows(filtered.filter(isPage)).length;
+            const productCount = filtered.filter((p) => !isPage(p)).length;
+            showToast(`Found ${productCount} products and ${pageCount} pages`, 'success');
         } catch (err) {
             showToast(err instanceof Error ? err.message : 'Search failed', 'error');
         } finally {
@@ -101,7 +110,7 @@ export function VectorSearchSandbox({ activeCompany, apiKeys, showToast }: Vecto
                     onChange={(e) => setBrandHint(e.target.value)}
                 />
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 8px', background: 'rgba(255,255,255,0.05)', borderRadius: 6 }}>
-                    <span style={{ fontSize: 12, opacity: 0.8 }}>Min Sim:</span>
+                    <span style={{ fontSize: 12, opacity: 0.8 }}>Min score:</span>
                     <input
                         type="range"
                         min="0"
@@ -110,7 +119,7 @@ export function VectorSearchSandbox({ activeCompany, apiKeys, showToast }: Vecto
                         value={minSimilarity}
                         onChange={(e) => setMinSimilarity(Number(e.target.value))}
                     />
-                    <span style={{ fontSize: 12, fontWeight: 'bold' }}>{minSimilarity}%</span>
+                    <span style={{ fontSize: 12, fontWeight: 'bold' }}>{minSimilarity}</span>
                 </div>
                 <button type="submit" className="btn btn-primary" disabled={loading || !query.trim()}>
                     {loading ? 'Searching...' : 'Vector Search'}
@@ -128,8 +137,15 @@ export function VectorSearchSandbox({ activeCompany, apiKeys, showToast }: Vecto
                         </div>
                     )}
 
+                    {results.some(isPage) && (
+                        <div style={{ marginBottom: 16 }}>
+                            <h3 style={{ fontSize: 15, margin: '0 0 8px' }}>Pages ({toPageRows(results.filter(isPage)).length})</h3>
+                            <PageMatchesTable rows={toPageRows(results.filter(isPage))} query={lastQuery} showScore />
+                        </div>
+                    )}
+
                     <div style={{ display: 'grid', gap: 12 }}>
-                        {results.map((p) => {
+                        {results.filter((p) => !isPage(p)).map((p) => {
                             const isSelected = selectedProduct?.doc_id === p.doc_id;
                             const score = p.score || 0;
                             const scoreColor = score >= 75 ? '#10b981' : score >= 50 ? '#3b82f6' : '#f59e0b';
@@ -172,7 +188,7 @@ export function VectorSearchSandbox({ activeCompany, apiKeys, showToast }: Vecto
                                             </div>
                                             <div style={{ textAlign: 'right' }}>
                                                 <span style={{ display: 'inline-block', padding: '3px 8px', borderRadius: 12, background: scoreColor, color: '#fff', fontSize: 12, fontWeight: 'bold' }}>
-                                                    {score}% Sim
+                                                    {score} score
                                                 </span>
                                             </div>
                                         </div>
