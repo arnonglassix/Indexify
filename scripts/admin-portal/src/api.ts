@@ -656,11 +656,28 @@ export interface SiteRecipeData {
     stealth_settings: Record<string, unknown>;
     sample_extracted_record?: Record<string, unknown>;
     ai_recommendations: string;
+    /** Present for a content source: crawl settings read from the site itself. */
+    content_plan?: ContentCalibrationPlan;
+}
+
+export interface ContentCalibrationPlan {
+    scope: string;
+    include_url_patterns: string[];
+    exclude_url_patterns: string[];
+    max_pages: number;
+    use_playwright: boolean;
+    sitemap_pages: number;
+    sections: { path: string; pages: number }[];
+    robots_exclusions: string[];
+    embedded_data: boolean;
+    visible_words: number;
+    summary: string;
 }
 
 export async function preCrawlProbeSite(keys: ApiKeys, data: {
     url: string;
     vendor_name: string;
+    kind?: 'catalog' | 'content';
     domain_type?: string;
     auth_config?: AuthConfigPayload;
     gemini_api_key?: string;
@@ -698,6 +715,22 @@ export async function applySiteRecipe(keys: ApiKeys, data: {
         body: JSON.stringify(data),
     });
     return handleResponse<{ ok: boolean; message: string; vendor_name: string }>(resp);
+}
+
+export async function calibrateIndex(keys: ApiKeys, data: {
+    vendor_name: string;
+    url?: string;
+    kind?: 'catalog' | 'content';
+    note?: string;
+    domain_type?: string;
+    company_id: string;
+}): Promise<{ ok: boolean; vendor_name: string; recipe: SiteRecipeData; summary: string; note?: import('./types').CalibrationNote | null }> {
+    const resp = await fetch('/v1/admin/ai/calibrate', {
+        method: 'POST',
+        headers: buildHeaders(keys, data.company_id),
+        body: JSON.stringify(data),
+    });
+    return handleResponse<{ ok: boolean; vendor_name: string; recipe: SiteRecipeData; summary: string; note?: import('./types').CalibrationNote | null }>(resp);
 }
 
 export async function loadCompanyUsers(keys: ApiKeys, companyId: string): Promise<{ ok: boolean; company_id: string; users: CompanyUser[]; total: number }> {

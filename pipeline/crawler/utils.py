@@ -175,7 +175,10 @@ def canonicalize_url(url: str) -> str:
     query_pairs = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
     filtered = [(k, v) for (k, v) in query_pairs if k.lower() not in TRACKING_QUERY_KEYS and str(v) != ""]
     canonical_query = urllib.parse.urlencode(filtered, doseq=True)
-    canonical = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, canonical_query, ""))
+    # "https://site" and "https://site/" are the same page; without this the home page
+    # was crawled, stored and searched twice.
+    path = parsed.path or ("/" if parsed.netloc else "")
+    canonical = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, path, canonical_query, ""))
     return canonical
 
 

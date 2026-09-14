@@ -240,6 +240,26 @@ export interface CompanyIndex {
     min_words?: number;
     page_count?: number;
     word_count?: number;
+    /** What the operator said a crawl missed, and what calibration did about it. */
+    calibration_notes?: CalibrationNote[];
+}
+
+export interface CalibrationNote {
+    id: string;
+    text: string;
+    created_at: number;
+    author?: string;
+    kind?: 'catalog' | 'content';
+    intent: string;
+    /** local-model, rules, gemini or default: how the note was understood. */
+    source: string;
+    /** applied: changed and waiting for a crawl; resolved / unresolved after one. */
+    status: 'applied' | 'resolved' | 'unresolved' | 'open';
+    explanation: string;
+    changes?: Record<string, unknown>;
+    evidence?: string[];
+    checked_at?: number;
+    result?: string;
 }
 
 export interface ContentPagePreview {

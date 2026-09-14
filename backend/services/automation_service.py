@@ -836,6 +836,15 @@ class AutomationService:
                     "event": "ready", "job_id": job_id,
                     "ingested": ingest.get("ingested"), "coverage": quality.get("catalog_coverage_pct"),
                 })
+                # Check the operator's calibration notes against what this crawl
+                # actually captured; only fixes that worked are learned.
+                try:
+                    from .calibration_notes import verify_after_crawl
+                    checked = verify_after_crawl(cid)
+                    if checked:
+                        self.append_job(cid, {"event": "calibration_notes_checked", "job_id": job_id, **checked})
+                except Exception as exc:
+                    logging.getLogger("holycow.automation_service").warning("Calibration note check failed for %s: %s", cid, exc)
             elif ingest.get("error"):
                 schedule_update["last_run_status"] = "publication_pending" if ingest.get("publication_pending") else "ingest_failed"
                 self.append_job(cid, {

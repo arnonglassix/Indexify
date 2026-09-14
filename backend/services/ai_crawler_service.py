@@ -51,6 +51,8 @@ class SiteCalibrationRecipe(BaseModel):
     stealth_settings: Dict[str, Any] = Field(default_factory=dict)
     sample_extracted_record: Optional[Dict[str, Any]] = None
     ai_recommendations: str = ""
+    # Set for a content source: crawl settings read from the site itself.
+    content_plan: Optional[Dict[str, Any]] = None
 
 
 class AuthSessionManager:
@@ -200,11 +202,29 @@ class AiCrawlerService:
         auth_config: Optional[AuthConfig] = None,
         gemini_api_key: Optional[str] = None,
         company_id: Optional[str] = None,
+        kind: Optional[str] = None,
+        index: Optional[Dict[str, Any]] = None,
     ) -> SiteCalibrationRecipe:
         """Inspects target site DOM and uses Gemini 3.7 Flash to generate an optimized extraction recipe."""
         clean_url = url.strip()
         public_address(clean_url)
         logger.info("Starting AI Pre-Crawl Probe for %s (%s)", vendor_name, clean_url)
+
+        if str(kind or (index or {}).get("kind") or "").strip().lower() == "content":
+            # A content source is calibrated from what the site publishes about itself.
+            # A catalog recipe -- product link patterns, SKU selectors -- means nothing
+            # for help articles or pricing pages.
+            from .content_calibration import calibrate_content_source
+            plan = calibrate_content_source(clean_url, scope=str((index or {}).get("scope") or "site"), current=index)
+            return SiteCalibrationRecipe(
+                vendor_name=vendor_name,
+                target_url=clean_url,
+                domain_type="content",
+                pagination_type="none",
+                stealth_settings={"force_playwright": plan["use_playwright"]},
+                content_plan=plan,
+                ai_recommendations=plan["summary"],
+            )
 
         # 1. Handle authentication if configured
         cookies = {}

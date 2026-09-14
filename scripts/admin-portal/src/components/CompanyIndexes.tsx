@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ApiKeys, Company, CompanyIndex } from '../types';
 import * as api from '../api';
 import { useI18n } from '../i18n';
+import { Icon } from './icons';
 
 interface CompanyIndexesProps {
     company: Company;
@@ -73,6 +74,9 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
     const [templateName, setTemplateName] = useState('');
     const [probing, setProbing] = useState(false);
     const [recalibrating, setRecalibrating] = useState<number | null>(null);
+    // The calibration dialog: which index, and what the operator says the crawl missed.
+    const [calibrateTarget, setCalibrateTarget] = useState<{ name: string; url: string } | null>(null);
+    const [noteText, setNoteText] = useState('');
     const [jsonInput, setJsonInput] = useState('');
     const [ingesting, setIngesting] = useState(false);
     const [triggering, setTriggering] = useState(false);
@@ -178,9 +182,19 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
         await persist(next);
     };
 
+    // What a content calibration decided, so saving it is not a silent change of scope.
+    const calibrationNote = (recipe: api.SiteRecipeData): string => {
+        const plan = recipe.content_plan;
+        if (!plan) return '';
+        const blocked = plan.exclude_url_patterns.join(', ');
+        return lang === 'he'
+            ? ` · ${plan.sitemap_pages ? `${plan.sitemap_pages} דפים ב-sitemap` : 'אין sitemap'} · ${plan.include_url_patterns.length ? `רק ${plan.include_url_patterns.join(', ')}` : 'כל האתר'}${blocked ? ` · נחסמו ${blocked}` : ''} · ${plan.use_playwright ? 'עם דפדפן' : 'בלי דפדפן'} · תקרה ${plan.max_pages}`
+            : ` · ${plan.sitemap_pages ? `${plan.sitemap_pages} sitemap pages` : 'no sitemap'} · ${plan.include_url_patterns.length ? `only ${plan.include_url_patterns.join(', ')}` : 'whole site'}${blocked ? ` · excluded ${blocked}` : ''} · ${plan.use_playwright ? 'browser' : 'no browser'} · ceiling ${plan.max_pages}`;
+    };
+
     // Per-row AI (re-)calibration: probe the index's start URL, generate a fresh
     // recipe, and save it to this index — without opening the editor.
-    const recalibrateIndex = async (idx: number) => {
+    const recalibrateIndex = (idx: number) => {
         const item = indexes[idx];
         const url = ((item.start_urls || [])[0] || '').trim();
         if (!url) {
@@ -188,15 +202,47 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
             return;
         }
         setRecalibrating(idx);
+        setNoteText('');
+        setCalibrateTarget({ name: item.name, url });
+    };
+
+    const noteStatusLabel = (status: string): string => {
+        const he = lang === 'he';
+        if (status === 'resolved') return he ? 'נפתרה' : 'Resolved';
+        if (status === 'unresolved') return he ? 'לא נפתרה' : 'Not resolved';
+        if (status === 'applied') return he ? 'הוחלה, תיבדק בסחיבה הבאה' : 'Applied, checked on the next crawl';
+        return he ? 'פתוחה' : 'Open';
+    };
+
+    const closeCalibration = () => {
+        if (probing) return;
+        setCalibrateTarget(null);
+        setRecalibrating(null);
+    };
+
+    // Calibrate from the site and, when given, from the operator's note; saved at once.
+    const submitCalibration = async () => {
+        if (!calibrateTarget) return;
+        setProbing(true);
         try {
-            const res = await api.preCrawlProbeSite(keys, { url, vendor_name: item.name, domain_type: company.domain_type, company_id: companyId });
-            await api.applySiteRecipe(keys, { vendor_name: item.name, target_url: url, recipe: res.recipe, company_id: companyId });
-            onToast(lang === 'he' ? `האינדקס "${item.name}" כויל מחדש ונשמר` : `Index "${item.name}" re-calibrated`, 'success');
+            const res = await api.calibrateIndex(keys, {
+                vendor_name: calibrateTarget.name,
+                url: calibrateTarget.url,
+                kind,
+                note: noteText.trim() || undefined,
+                domain_type: company.domain_type,
+                company_id: companyId,
+            });
+            const noteLine = res.note?.explanation ? ` · ${res.note.explanation}` : '';
+            onToast((lang === 'he' ? `"${calibrateTarget.name}" כויל ונשמר` : `"${calibrateTarget.name}" calibrated and saved`) + calibrationNote(res.recipe) + noteLine, 'success');
+            setCalibrateTarget(null);
+            setRecalibrating(null);
+            setNoteText('');
             await loadIndexes(false);
         } catch (err) {
             onToast(`${lang === 'he' ? 'כיול נכשל' : 'Calibration failed'}: ${err instanceof Error ? err.message : String(err)}`, 'error');
         } finally {
-            setRecalibrating(null);
+            setProbing(false);
         }
     };
 
@@ -209,36 +255,16 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
         if (tpl.start_urls?.[0]) setWizardUrl(tpl.start_urls[0]);
     };
 
-    const runProbe = async () => {
+    const runProbe = () => {
         const url = wizardUrl.trim();
         if (!url) {
             onToast(lang === 'he' ? 'הדבק כתובת אתר' : 'Paste a catalog URL', 'error');
             return;
         }
         const name = (wizardName || slugFromUrl(url)).trim();
-        setProbing(true);
-        try {
-            const res = await api.preCrawlProbeSite(keys, {
-                url,
-                vendor_name: name,
-                domain_type: company.domain_type,
-                company_id: companyId,
-            });
-            const recipe = res.recipe;
-            await api.applySiteRecipe(keys, {
-                vendor_name: name,
-                target_url: url,
-                recipe,
-                company_id: companyId,
-            });
-            onToast(lang === 'he' ? `האינדקס "${name}" כויל ונשמר` : `Index "${name}" calibrated and saved`, 'success');
-            setWizardName(name);
-            await loadIndexes(false);
-        } catch (err) {
-            onToast(`Probe failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
-        } finally {
-            setProbing(false);
-        }
+        setWizardName(name);
+        setNoteText('');
+        setCalibrateTarget({ name, url });
     };
 
     const crawlNow = async () => {
@@ -274,6 +300,73 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
             <div className="section-title">{t.indexesTitle}</div>
             <p style={{ color: 'var(--muted)', marginBottom: 16 }}>{t.indexesSub}</p>
             {loadError && <div className="status-error" role="alert">{loadError} <button className="btn ghost btn-xs" onClick={() => { void loadIndexes(); }}>{lang === 'he' ? 'נסה שוב' : 'Retry'}</button></div>}
+
+            {calibrateTarget && (() => {
+                const target = indexes.find((item) => item.name.toLowerCase() === calibrateTarget.name.toLowerCase());
+                const previous = [...(target?.calibration_notes || [])].reverse().slice(0, 8);
+                return (
+                    <div className="modal-overlay" onClick={closeCalibration}>
+                        <div
+                            className="modal"
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby="calibrate-title"
+                            style={{ maxWidth: 640, width: '100%' }}
+                            onClick={(e) => e.stopPropagation()}
+                            onKeyDown={(e) => { if (e.key === 'Escape') closeCalibration(); }}
+                        >
+                            <div className="modal-header">
+                                <h2 id="calibrate-title">{lang === 'he' ? `כיול: ${calibrateTarget.name}` : `Calibrate: ${calibrateTarget.name}`}</h2>
+                                <button className="modal-close" onClick={closeCalibration} disabled={probing} aria-label={lang === 'he' ? 'סגור' : 'Close'}>
+                                    <Icon name="close" size={15} />
+                                </button>
+                            </div>
+                            <div className="meta" style={{ direction: 'ltr', marginBottom: 10 }}>{calibrateTarget.url}</div>
+                            <label className="label" htmlFor="calibration-note">
+                                {lang === 'he' ? 'מה לא נסחב כמו שצריך? (לא חובה)' : 'What did the crawl miss? (optional)'}
+                            </label>
+                            <textarea
+                                id="calibration-note"
+                                className="input"
+                                rows={5}
+                                maxLength={2000}
+                                autoFocus
+                                value={noteText}
+                                onChange={(e) => setNoteText(e.target.value)}
+                                placeholder={isContent
+                                    ? (lang === 'he' ? 'לדוגמה: שאלתי כמה עולה מנוי ולא קיבלתי תשובה. דפי הערוצים לא נסחבו.' : 'e.g. I asked what a subscription costs and got no answer. The channel pages are missing.')
+                                    : (lang === 'he' ? 'לדוגמה: חסרים מוצרים מ-/gloves. אין מק"ט בתוצאות.' : 'e.g. Products under /gloves are missing. Results have no SKU.')}
+                            />
+                            <p className="meta" style={{ marginTop: 6 }}>
+                                {lang === 'he'
+                                    ? 'הכיול קורא את האתר ואת ההערה ושומר את ההגדרות מיד. אחרי הסחיבה הבאה ההערה נבדקת ומסומנת נפתרה או לא נפתרה, והמודל לומד ממה שעבד.'
+                                    : 'Calibration reads the site and the note and saves at once. After the next crawl the note is checked and marked resolved or not, and the model learns from what worked.'}
+                            </p>
+                            {previous.length > 0 && (
+                                <div className="section">
+                                    <div className="label">{lang === 'he' ? 'הערות קודמות' : 'Previous notes'}</div>
+                                    <ul style={{ listStyle: 'none', padding: 0, margin: 0, maxHeight: 220, overflowY: 'auto' }}>
+                                        {previous.map((note) => (
+                                            <li key={note.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--line)' }}>
+                                                <span className={`chip ${note.status === 'resolved' ? 'ok' : ''}`}>{noteStatusLabel(note.status)}</span>{' '}
+                                                <span>{note.text}</span>
+                                                {note.explanation ? <div className="meta">{note.explanation}</div> : null}
+                                                {note.result ? <div className="meta">{note.result}</div> : null}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            )}
+                            <div className="inline" style={{ justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
+                                <button className="btn ghost" onClick={closeCalibration} disabled={probing}>{lang === 'he' ? 'ביטול' : 'Cancel'}</button>
+                                <button className="btn" onClick={() => { void submitCalibration(); }} disabled={probing}>
+                                    {probing ? (lang === 'he' ? 'מכייל...' : 'Calibrating...') : (lang === 'he' ? 'כייל ושמור' : 'Calibrate & save')}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            })()}
 
             <div className="card">
                 <div className="label">{t.addIndexWizard}</div>
@@ -339,8 +432,8 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                                                 className="btn ghost btn-xs"
                                                 style={{ whiteSpace: 'nowrap' }}
                                                 disabled={recalibrating !== null}
-                                                title={lang === 'he' ? 'כיול AI מחדש של האינדקס לפי כתובת ההתחלה' : 'Re-run AI calibration for this index'}
-                                                onClick={(e) => { e.stopPropagation(); void recalibrateIndex(index); }}
+                                                title={lang === 'he' ? 'כיול מחדש, עם הערה חופשית על מה שלא נסחב' : 'Re-calibrate, with a free-text note on what the crawl missed'}
+                                                onClick={(e) => { e.stopPropagation(); recalibrateIndex(index); }}
                                             >{recalibrating === index ? '...' : (lang === 'he' ? 'כייל מחדש' : 'Re-calibrate')}</button>
                                         </td>
                                     </tr>

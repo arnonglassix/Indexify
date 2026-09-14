@@ -125,6 +125,13 @@ class IndexService:
         for extra in ("domain_type", "auth_config"):
             if raw.get(extra) is not None:
                 item[extra] = raw[extra]
+        # What the operator said a crawl missed, and what calibration did about it.
+        # Kept on the index so history, backups and every later calibration see it.
+        notes = raw.get("calibration_notes")
+        if isinstance(notes, list):
+            kept = [dict(note) for note in notes if isinstance(note, dict) and str(note.get("text") or "").strip()]
+            if kept:
+                item["calibration_notes"] = kept[-50:]
         return item
 
     def get_indexes(self, company_id: str) -> List[Dict[str, Any]]:

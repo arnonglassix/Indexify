@@ -42,6 +42,9 @@ class PreCrawlProbePayload(BaseModel):
     domain_type: Optional[str] = None
     auth_config: Optional[AuthConfig] = None
     gemini_api_key: Optional[str] = None
+    # "content" or "catalog" for an index that is not saved yet; an existing index's
+    # own kind is used otherwise.
+    kind: Optional[str] = None
 
 
 class TestLoginPayload(BaseModel):
@@ -196,6 +199,14 @@ def apply_healed_vendor_rules(request: Request, payload: ApplyHealPayload):
         raise HTTPException(status_code=500, detail=f"Failed saving healed config: {exc}")
 
 
+def _company_index(company_id: Optional[str], name: str) -> Optional[Dict[str, Any]]:
+    if not company_id:
+        return None
+    from ..services.index_service import index_service
+    wanted = str(name or "").strip().lower()
+    return next((row for row in index_service.get_indexes(company_id) if row["name"].lower() == wanted), None)
+
+
 @router.post("/v1/admin/ai/pre-crawl-probe")
 def pre_crawl_probe_site(request: Request, payload: PreCrawlProbePayload):
     """Probes the target site, detects login/pagination/links, and generates an optimized AI recipe with Gemini 3.7 Flash."""
@@ -203,13 +214,17 @@ def pre_crawl_probe_site(request: Request, payload: PreCrawlProbePayload):
         public_address(payload.url)
         if payload.auth_config and payload.auth_config.login_url:
             public_address(payload.auth_config.login_url)
+        company_id = request.state.company_id or None
+        index = _company_index(company_id, payload.vendor_name)
         recipe = ai_crawler_service.probe_and_calibrate_site(
             url=payload.url,
             vendor_name=payload.vendor_name,
             domain_hint=payload.domain_type,
             auth_config=payload.auth_config,
             gemini_api_key=payload.gemini_api_key,
-            company_id=request.state.company_id or None,
+            company_id=company_id,
+            kind=payload.kind,
+            index=index,
         )
         return {"ok": True, "recipe": recipe.model_dump()}
     except UnsafeURL as exc:
@@ -243,9 +258,21 @@ def apply_site_recipe(request: Request, payload: ApplyRecipePayload):
     target_name = payload.vendor_name.strip()
     recipe = payload.recipe
 
+    from ..services.content_calibration import apply_content_plan
+
     updated = False
-    for v in all_vendors:
+    for position, v in enumerate(all_vendors):
         if v.get("name", "").lower() == target_name.lower():
+            if recipe.content_plan is not None or v.get("kind") == "content":
+                # A content source takes the crawl plan and keeps its catalog fields
+                # untouched: writing product patterns into it was the old behaviour.
+                v["start_urls"] = [payload.target_url]
+                if recipe.content_plan is not None:
+                    v = apply_content_plan(v, recipe.content_plan)
+                v["recipe"] = recipe.model_dump()
+                all_vendors[position] = v
+                updated = True
+                break
             v["start_urls"] = [payload.target_url]
             v["use_playwright"] = recipe.stealth_settings.get("force_playwright", False)
             if recipe.product_link_patterns:
@@ -257,7 +284,14 @@ def apply_site_recipe(request: Request, payload: ApplyRecipePayload):
             updated = True
             break
 
-    if not updated:
+    if not updated and recipe.content_plan is not None:
+        all_vendors.append(apply_content_plan({
+            "name": target_name,
+            "start_urls": [payload.target_url],
+            "allowed_hosts": [],
+            "recipe": recipe.model_dump(),
+        }, recipe.content_plan))
+    elif not updated:
         new_entry = {
             "name": target_name,
             "start_urls": [payload.target_url],
@@ -282,6 +316,64 @@ def apply_site_recipe(request: Request, payload: ApplyRecipePayload):
         }
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Failed saving recipe: {exc}")
+
+
+class CalibratePayload(BaseModel):
+    vendor_name: str
+    url: Optional[str] = None
+    kind: Optional[str] = None
+    # What the operator says the last crawl missed, in their own words.
+    note: Optional[str] = Field(default=None, max_length=2000)
+    domain_type: Optional[str] = None
+    gemini_api_key: Optional[str] = None
+
+
+@router.post("/v1/admin/ai/calibrate")
+def calibrate_index(request: Request, payload: CalibratePayload):
+    """Calibrate an index or content source -- optionally from a note on what the last
+    crawl missed -- and save the result immediately."""
+    company_id = request.state.company_id or None
+    if not company_id:
+        raise HTTPException(status_code=400, detail="Open a company to calibrate its indexes")
+    name = payload.vendor_name.strip()
+    index = _company_index(company_id, name)
+    url = (payload.url or ((index or {}).get("start_urls") or [""])[0] or "").strip()
+    if not name or not url:
+        raise HTTPException(status_code=400, detail="An index name and a start URL are required")
+    try:
+        public_address(url)
+        recipe = ai_crawler_service.probe_and_calibrate_site(
+            url=url, vendor_name=name, domain_hint=payload.domain_type, gemini_api_key=payload.gemini_api_key,
+            company_id=company_id, kind=payload.kind, index=index,
+        )
+    except UnsafeURL as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        logger.error("Calibration failed for %s/%s: %s", company_id, name, exc, exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Calibration failed: {exc}")
+    apply_site_recipe(request, ApplyRecipePayload(vendor_name=name, target_url=url, recipe=recipe, company_id=company_id))
+
+    note_record = None
+    if (payload.note or "").strip():
+        from ..services.calibration_notes import calibrate_with_note
+        rows = vendor_service.get_company_vendors(company_id)
+        position = next((i for i, row in enumerate(rows) if str(row.get("name") or "").lower() == name.lower()), None)
+        if position is None:
+            raise HTTPException(status_code=500, detail="The calibrated index could not be found to attach the note")
+        principal = getattr(request.state, "principal", None)
+        author = str(getattr(principal, "email", "") or getattr(principal, "user_id", "") or getattr(principal, "role", "") or "")
+        try:
+            rows[position], note_record = calibrate_with_note(company_id, rows[position], payload.note or "", author=author)
+            vendor_service.save_company_vendors(company_id, rows)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        except Exception as exc:
+            logger.error("Calibration note failed for %s/%s: %s", company_id, name, exc, exc_info=True)
+            raise HTTPException(status_code=500, detail=f"Could not apply the note: {exc}")
+
+    summary = " · ".join(part for part in (recipe.ai_recommendations, (note_record or {}).get("explanation")) if part)
+    return {"ok": True, "vendor_name": name, "recipe": recipe.model_dump(), "summary": summary,
+            "note": note_record, "index": _company_index(company_id, name)}
 
 
 # ===== MULTI-PROVIDER AI GATEWAY & COMPANY MODEL SELECTION =====
