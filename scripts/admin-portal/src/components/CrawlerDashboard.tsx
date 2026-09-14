@@ -20,6 +20,48 @@ function text(v: unknown): string {
     return String(v ?? '').trim();
 }
 
+// The crawler's progress bar counts against --max-pages, a ceiling rather than an
+// estimate: a site with 42 pages finishes at "4%" of 1200. Show the pages done instead.
+const PROGRESS_LINE = /^(.*?):\s+\d+%\|[^|]*\|\s*(\d+)\/\d+\s*\[([^<\]]*)(?:<[^,\]]*)?,?\s*([^\]]*)\]\s*$/;
+
+function readableProgress(line: string, he: boolean): string | null {
+    const match = PROGRESS_LINE.exec(line.trimEnd());
+    if (!match) return null;
+    const [, label, done, elapsed, rate] = match;
+    const files = /binaries|download/i.test(label);
+    const unit = files ? (he ? 'קבצים' : 'files') : (he ? 'דפים' : 'pages');
+    return `${label}: ${done} ${unit} [${elapsed.trim()}${rate.trim() ? `, ${rate.trim()}` : ''}]`;
+}
+
+/** Rewrites progress bars as counts and keeps only the latest line of each bar. */
+function readableLog(raw: string, he: boolean): string {
+    const out: string[] = [];
+    let previousBar = '';
+    for (const line of raw.split(/\r?\n/)) {
+        const progress = readableProgress(line, he);
+        if (progress === null) {
+            out.push(line);
+            previousBar = '';
+            continue;
+        }
+        const bar = progress.slice(0, progress.indexOf(':'));
+        if (bar === previousBar) out[out.length - 1] = progress;
+        else out.push(progress);
+        previousBar = bar;
+    }
+    return out.join('\n');
+}
+
+/** Pages handled so far, from the latest progress line in the log. */
+function pagesDoneFromLog(raw: string): number | null {
+    let done: number | null = null;
+    for (const line of raw.split(/\r?\n/)) {
+        const match = PROGRESS_LINE.exec(line.trimEnd());
+        if (match && !/binaries|download/i.test(match[1])) done = Number(match[2]);
+    }
+    return done;
+}
+
 function toLocalDate(epoch?: number): string {
     if (!epoch) return '-';
     try {
@@ -229,6 +271,22 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
     };
 
     const { t, lang, dir } = useI18n();
+    const he = lang === 'he';
+    const pagesDone = useMemo(() => pagesDoneFromLog(logText), [logText]);
+    const shownLog = useMemo(() => readableLog(logText, he), [logText, he]);
+    const finished = !running && !!startedAt && exitCode === 0;
+    const failedRun = !running && exitCode != null && exitCode !== 0;
+    const savedSummary = [
+        sourceKinds.content || totalPages > 0 ? `${totalPages} ${he ? 'דפים נשמרו' : 'pages saved'}` : '',
+        sourceKinds.catalog || totalProducts > 0 ? `${totalProducts} ${he ? 'מוצרים' : 'products'}` : '',
+    ].filter(Boolean).join(' · ');
+    const runStatus = running
+        ? `${he ? 'סוחב' : 'Crawling'}${pagesDone != null ? ` · ${pagesDone} ${he ? 'דפים עד כה' : 'pages so far'}` : ''}`
+        : finished
+            ? `${he ? 'הסתיים' : 'Finished'}${savedSummary ? ` · ${savedSummary}` : ''}`
+            : failedRun
+                ? `${he ? 'נכשל' : 'Failed'} (${he ? 'קוד' : 'exit'} ${exitCode})`
+                : (he ? 'לא פעיל' : 'Idle');
 
     return (
 
@@ -260,7 +318,7 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
                     <span className="chip">{lang === 'he' ? 'חברה' : 'Company'}: {companyId}</span>
                     <span className="chip">{lang === 'he' ? 'אינדקסים שנבחרו' : 'Selected'}: {selectedVendors.length}</span>
                     <span className="chip">{lang === 'he' ? 'מוצרים' : 'Products'}: {totalProducts}</span>
-                    <span className={`chip ${running ? 'ok' : ''}`}>{running ? (lang === 'he' ? 'רץ' : 'Running') : (lang === 'he' ? 'מושהה' : 'Idle')}</span>
+                    <span className={`chip ${running || finished ? 'ok' : ''}`} role="status" data-testid="crawl-run-status">{runStatus}</span>
                 </div>
             </div>
 
@@ -362,7 +420,7 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
 
             <div className="card section">
                 <div className="label">{lang === 'he' ? 'יומן ריצה (Run Logs)' : 'Run Logs'}</div>
-                <pre className="crawler-logs">{logText || (lang === 'he' ? 'אין יומני ריצה כרגע.' : 'No logs yet.')}</pre>
+                <pre className="crawler-logs">{shownLog || (lang === 'he' ? 'אין יומני ריצה כרגע.' : 'No logs yet.')}</pre>
             </div>
 
             {(sourceKinds.content || pages.length > 0) && (
