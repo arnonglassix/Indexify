@@ -50,10 +50,18 @@ function Clear-StaleDockerSocket {
 }
 
 function Test-DockerReady {
+    # `docker info` can succeed while the engine is still coming up and cannot yet
+    # serve the API the CLI asks for -- which is what happens right after a Docker
+    # Desktop update, where the next command fails with
+    # "500 Internal Server Error ... check if the server supports the requested API
+    # version". Asking compose to answer as well means readiness is judged by the
+    # thing that is about to be used.
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
         & $script:dockerExecutable info --format '{{.ServerVersion}}' 2>$null | Out-Null
+        if ($LASTEXITCODE -ne 0) { return $false }
+        & $script:dockerExecutable compose version 2>$null | Out-Null
         return $LASTEXITCODE -eq 0
     } finally { $ErrorActionPreference = $previousPreference }
 }
@@ -88,8 +96,18 @@ try {
     $ErrorActionPreference = 'Continue'
     try {
         # Write directly to the log: per-line processing can stall verbose builds.
-        & $script:dockerExecutable @composeArguments >> $logPath 2>&1
-        $composeExitCode = $LASTEXITCODE
+        # Retried because an engine that has just finished updating can accept the
+        # connection and still fail the first call; the second attempt then works.
+        # Anything genuinely wrong fails both times and still surfaces to the user.
+        foreach ($attempt in 1..2) {
+            & $script:dockerExecutable @composeArguments >> $logPath 2>&1
+            $composeExitCode = $LASTEXITCODE
+            if ($composeExitCode -eq 0) { break }
+            if ($attempt -lt 2) {
+                Write-ProgressLog 'Docker was not ready yet; retrying once...'
+                Start-Sleep -Seconds 20
+            }
+        }
     } finally { $ErrorActionPreference = $previousPreference }
     if ($composeExitCode -ne 0) { throw 'Docker could not start Indexify. See the startup log for details.' }
 
