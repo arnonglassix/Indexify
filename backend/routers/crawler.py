@@ -188,26 +188,11 @@ def get_raw_crawler_logs(request: Request):
     return "\n".join(crawler_service.get_logs(limit=1000, company_id=request.state.company_id or None))
 
 
-@router.get("/api/pages/live")
-def get_live_pages(
-    request: Request,
-    company_id: Optional[str] = Query(default=None),
-    vendor: Optional[str] = Query(default=None),
-    limit: int = Query(default=200, ge=1, le=2000),
-):
-    """Pages captured by a content source, for the crawl screen.
-
-    The catalog equivalent reads every file in full before slicing; this stops once
-    it has what was asked for, because a content crawl can hold far more text per
-    row than a product does.
-    """
+def _page_files(request: Request) -> List[Path]:
+    """The caller's pages.jsonl files: the running crawl's, else the published ones."""
     from ..services.catalog_storage import active_company_dir
 
     company_id = request.state.company_id or None
-    pages: List[Dict[str, Any]] = []
-    sources_found: List[str] = []
-    total = 0
-
     if company_id:
         run_root = crawler_service.get_output_root(company_id)
         run_dir = Path(run_root) / "companies" / company_id if run_root else None
@@ -215,42 +200,91 @@ def get_live_pages(
         # stops existing the moment a crawl finishes. Read the published copy then,
         # instead of reporting that nothing was captured.
         base = run_dir if run_dir is not None and run_dir.exists() else active_company_dir(settings.OUT_ROOT, company_id)
-        search_dirs = [base]
     else:
-        search_dirs = [settings.OUT_ROOT]
+        base = settings.OUT_ROOT
+    if not base.exists():
+        return []
+    return [path for path in sorted(base.glob("**/pages.jsonl")) if not path.parent.name.startswith("_")]
 
-    for base_dir in search_dirs:
-        if not base_dir.exists():
+
+def _page_rows(page_file: Path):
+    try:
+        with open(page_file, "r", encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    yield json.loads(line)
+                except ValueError:
+                    continue
+    except OSError:
+        return
+
+
+def _is_pdf_page(row: Dict[str, Any]) -> bool:
+    url = str(row.get("url") or "").split("#", 1)[0].split("?", 1)[0]
+    return row.get("source") == "pdf" or url.lower().endswith(".pdf")
+
+
+@router.get("/api/pages/live")
+def get_live_pages(
+    request: Request,
+    company_id: Optional[str] = Query(default=None),
+    vendor: Optional[str] = Query(default=None),
+    limit: int = Query(default=200, ge=1, le=100000),
+    include_text: bool = Query(default=True),
+):
+    """Pages captured by a content source, for the crawl screen.
+
+    The catalog equivalent reads every file in full before slicing; this stops once
+    it has what was asked for, because a content crawl can hold far more text per
+    row than a product does. ``include_text=false`` leaves the Markdown out, so the
+    screen can list every page and fetch one page's text when it is opened.
+    """
+    company_id = request.state.company_id or None
+    pages: List[Dict[str, Any]] = []
+    sources_found: List[str] = []
+    source_counts: Dict[str, int] = {}
+    total = 0
+    pdf_pages = 0
+
+    for page_file in _page_files(request):
+        source_name = page_file.parent.name
+        if source_name not in sources_found:
+            sources_found.append(source_name)
+        if vendor and source_name.lower() != vendor.lower():
             continue
-        for page_file in sorted(base_dir.glob("**/pages.jsonl")):
-            source_name = page_file.parent.name
-            if source_name.startswith("_"):
-                continue
-            if source_name not in sources_found:
-                sources_found.append(source_name)
-            if vendor and source_name.lower() != vendor.lower():
-                continue
-            try:
-                with open(page_file, "r", encoding="utf-8", errors="replace") as handle:
-                    for line in handle:
-                        line = line.strip()
-                        if not line:
-                            continue
-                        try:
-                            row = json.loads(line)
-                        except ValueError:
-                            continue
-                        total += 1
-                        if len(pages) < limit:
-                            pages.append({"vendor": source_name, "data": row})
-            except OSError:
-                continue
+        for row in _page_rows(page_file):
+            total += 1
+            is_pdf = _is_pdf_page(row)
+            pdf_pages += is_pdf
+            kind = "pdf" if is_pdf else str(row.get("source") or "")
+            source_counts[kind] = source_counts.get(kind, 0) + 1
+            if len(pages) < limit:
+                data = row if include_text else {key: value for key, value in row.items() if key != "markdown"}
+                pages.append({"vendor": source_name, "data": {**data, "is_pdf": is_pdf}})
 
     status = crawler_service.get_status(tail_lines=0, company_id=company_id)
     return {
         "ok": True,
         "pages": pages,
         "total_pages": total,
+        "pdf_pages": pdf_pages,
+        "source_counts": source_counts,
         "selected_vendors": sources_found,
         "running": status.running,
     }
+
+
+@router.get("/api/pages/text")
+def get_page_text(request: Request, url: str = Query(..., min_length=1), vendor: Optional[str] = Query(default=None)):
+    """One captured page with its Markdown, for the page preview."""
+    for page_file in _page_files(request):
+        source_name = page_file.parent.name
+        if vendor and source_name.lower() != vendor.lower():
+            continue
+        for row in _page_rows(page_file):
+            if row.get("url") == url:
+                return {"ok": True, "vendor": source_name, "data": {**row, "is_pdf": _is_pdf_page(row)}}
+    raise HTTPException(status_code=404, detail="Page not found")

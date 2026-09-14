@@ -7,6 +7,7 @@ import { PageHeader } from './PageHeader';
 import { ProductResultsTable } from './ProductResultsTable';
 import { PageResultsTable } from './PageResultsTable';
 import { CrawlStatus } from './CrawlStatus';
+import { latestProgress, pagesDoneFromLog, progressUnit, readableLog, type CrawlProgress } from '../crawlProgress';
 
 interface CrawlerDashboardProps {
     company: Company;
@@ -20,46 +21,34 @@ function text(v: unknown): string {
     return String(v ?? '').trim();
 }
 
-// The crawler's progress bar counts against --max-pages, a ceiling rather than an
-// estimate: a site with 42 pages finishes at "4%" of 1200. Show the pages done instead.
-const PROGRESS_LINE = /^(.*?):\s+\d+%\|[^|]*\|\s*(\d+)\/\d+\s*\[([^<\]]*)(?:<[^,\]]*)?,?\s*([^\]]*)\]\s*$/;
-
-function readableProgress(line: string, he: boolean): string | null {
-    const match = PROGRESS_LINE.exec(line.trimEnd());
-    if (!match) return null;
-    const [, label, done, elapsed, rate] = match;
-    const files = /binaries|download/i.test(label);
-    const unit = files ? (he ? 'קבצים' : 'files') : (he ? 'דפים' : 'pages');
-    return `${label}: ${done} ${unit} [${elapsed.trim()}${rate.trim() ? `, ${rate.trim()}` : ''}]`;
-}
-
-/** Rewrites progress bars as counts and keeps only the latest line of each bar. */
-function readableLog(raw: string, he: boolean): string {
-    const out: string[] = [];
-    let previousBar = '';
-    for (const line of raw.split(/\r?\n/)) {
-        const progress = readableProgress(line, he);
-        if (progress === null) {
-            out.push(line);
-            previousBar = '';
-            continue;
-        }
-        const bar = progress.slice(0, progress.indexOf(':'));
-        if (bar === previousBar) out[out.length - 1] = progress;
-        else out.push(progress);
-        previousBar = bar;
-    }
-    return out.join('\n');
-}
-
-/** Pages handled so far, from the latest progress line in the log. */
-function pagesDoneFromLog(raw: string): number | null {
-    let done: number | null = null;
-    for (const line of raw.split(/\r?\n/)) {
-        const match = PROGRESS_LINE.exec(line.trimEnd());
-        if (match && !/binaries|download/i.test(match[1])) done = Number(match[2]);
-    }
-    return done;
+/** The bar that is moving now: percentage of pages done out of done plus queued. */
+function CrawlProgressBar({ progress, running, he }: { progress: CrawlProgress; running: boolean; he: boolean }) {
+    const unit = progressUnit(progress, he);
+    return (
+        <div className="crawl-progress" data-testid="crawl-progress">
+            <div className="crawl-progress-head">
+                <strong><bdi>{progress.label}</bdi></strong>
+                <strong><bdi>{progress.percent}%</bdi></strong>
+            </div>
+            <div
+                className="crawl-progress-track"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progress.percent}
+                aria-label={progress.label}
+            >
+                <div className="crawl-progress-fill" style={{ width: `${progress.percent}%` }} />
+            </div>
+            <div className="meta" style={{ marginTop: 0 }}>
+                <bdi>{progress.done} / {progress.total}</bdi> {unit}
+                {' · '}{he ? 'זמן' : 'elapsed'} <bdi>{progress.elapsed}</bdi>
+                {running && progress.remaining ? <>{' · '}{he ? 'נותר כ-' : 'about '}<bdi>{progress.remaining}</bdi>{he ? '' : ' left'}</> : null}
+                {progress.rate ? <>{' · '}<bdi>{progress.rate}</bdi></> : null}
+                {running ? <>{' · '}{he ? 'הסך מתעדכן לפי הקישורים שנמצאו' : 'total updates as links are found'}</> : null}
+            </div>
+        </div>
+    );
 }
 
 function toLocalDate(epoch?: number): string {
@@ -136,7 +125,11 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
             api.loadCrawlerRunState(keys, companyId),
             api.loadCrawlerLogs(keys, companyId, 220),
             api.loadCrawlerProducts(keys, companyId, 300),
-            hasContentSourceRef.current ? api.loadCrawlerPages(keys, companyId, 200).catch(() => null) : null,
+            // Every page, without its text: a manual crawl easily passes a few hundred
+            // pages, and the text is fetched only for the page that is opened.
+            hasContentSourceRef.current
+                ? api.loadCrawlerPages(keys, companyId, api.ALL_PAGES, { includeText: false }).catch(() => null)
+                : null,
         ]);
         setRunning(Boolean(state.running));
         setPauseRequested(Boolean(state.pause_requested));
@@ -274,6 +267,7 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
     const he = lang === 'he';
     const pagesDone = useMemo(() => pagesDoneFromLog(logText), [logText]);
     const shownLog = useMemo(() => readableLog(logText, he), [logText, he]);
+    const progress = useMemo(() => latestProgress(logText), [logText]);
     const finished = !running && !!startedAt && exitCode === 0;
     const failedRun = !running && exitCode != null && exitCode !== 0;
     const savedSummary = [
@@ -420,6 +414,7 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
 
             <div className="card section">
                 <div className="label">{lang === 'he' ? 'יומן ריצה (Run Logs)' : 'Run Logs'}</div>
+                {progress ? <CrawlProgressBar progress={progress} running={running} he={he} /> : null}
                 <pre className="crawler-logs">{shownLog || (lang === 'he' ? 'אין יומני ריצה כרגע.' : 'No logs yet.')}</pre>
             </div>
 
@@ -431,6 +426,7 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
                         : `${pages.length} pages · ${pages.reduce((sum, row) => sum + (row.data.word_count || 0), 0).toLocaleString()} words${totalPages > pages.length ? ` of ${totalPages}` : ''}`}</div>
                     <PageResultsTable
                         rows={pages}
+                        loadText={(row) => api.loadCrawlerPageText(keys, companyId, row.data.url, row.vendor)}
                         emptyLabel={lang === 'he' ? 'אין עמודים עדיין. הפעילו סחיבה על מקור מידע.' : 'No pages yet. Run a crawl on a content source.'}
                     />
                 </div>

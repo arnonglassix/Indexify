@@ -210,6 +210,24 @@ def _enqueue_discovered_links(
             queue.append((normalized, depth + 1))
 
 
+def _is_pdf_url(url: str) -> bool:
+    return urllib.parse.urlparse(url).path.lower().endswith(".pdf")
+
+
+def _estimated_total(done: int, queued: int, ceiling: int) -> int:
+    """What the progress bar counts against: pages done plus pages still queued,
+    capped at the --max-pages ceiling. Against the ceiling alone a 42-page site
+    finished at "4%" of 1200; the queue makes the percentage mean something."""
+    return max(1, min(max(ceiling, 1), done + queued))
+
+
+def _advance(progress: Any, done: int, queued: int, ceiling: int) -> None:
+    """Counts one page, re-estimating the total first so the bar's percentage and
+    remaining time follow the links discovered so far."""
+    progress.total = max(_estimated_total(done, queued, ceiling), done)
+    progress.update(1)
+
+
 def _stop_requested(stop_flag_path: str) -> bool:
     return bool(stop_flag_path) and os.path.exists(stop_flag_path)
 
@@ -297,6 +315,9 @@ def crawl_site(
             existing_url = canonicalize_url(str(row.get("url", "")).strip())
             if existing_url:
                 captured_page_urls.add(existing_url)
+                # A PDF is stored as sections at "<file>#page=N"; the file itself is done.
+                if row.get("source") == "pdf":
+                    captured_page_urls.add(canonicalize_url(existing_url.split("#", 1)[0]))
     if not resume and os.path.exists(pages_path):
         write_jsonl_fresh(pages_path, [])
 
@@ -345,15 +366,25 @@ def crawl_site(
         """A downloaded PDF's text as content pages; empty for anything else."""
         if not is_content or not saved_path or not str(saved_path).lower().endswith(".pdf") or url in captured_page_urls:
             return []
+        # Marked before reading, so a PDF that fails is not fetched again in this run;
+        # a later resume rebuilds this set from the stored pages and tries it again.
+        captured_page_urls.add(url)
         try:
             documents = pdf_document_pages(url, saved_path, min_words=getattr(cfg, "min_words", 25))
         except Exception as exc:
             logging.warning("pdf text extraction failed %s: %s", url, exc)
             return []
-        captured_page_urls.add(url)
         if documents:
             logging.info("vendor=%s kept %d sections from pdf %s", cfg.name, len(documents), url)
         return [document.to_row() for document in documents]
+
+    def needs_download(url: str) -> bool:
+        """A file still to fetch. For a content source a PDF is done only once its
+        sections are stored, not when the file is: a crawl resumed from a run that
+        downloaded the PDF without reading it would otherwise never read it."""
+        if url not in downloaded_urls:
+            return True
+        return is_content and _is_pdf_url(url) and url not in captured_page_urls
 
     # A content source asks the site for its own index before following any links.
     # Link-following finds only what the navigation exposes and costs a request per
@@ -399,7 +430,8 @@ def crawl_site(
         logging.warning("Playwright requested for %s but not installed. Falling back to requests.", cfg.name)
         playwright_enabled = False
 
-    progress = tqdm(total=max(cfg.max_pages, 1), desc=f"Crawling {cfg.name}", unit="page", initial=min(pages_crawled, cfg.max_pages))
+    progress = tqdm(total=_estimated_total(pages_crawled, len(queue), cfg.max_pages), desc=f"Crawling {cfg.name}",
+                    unit="page", initial=min(pages_crawled, cfg.max_pages))
 
     with ExitStack() as stack:
         playwright_session = None
@@ -469,12 +501,12 @@ def crawl_site(
                         download_links=download_links,
                     )
                     pages_crawled += 1
-                    progress.update(1)
+                    _advance(progress, pages_crawled, len(queue), cfg.max_pages)
                     continue
 
             if is_download_link(url):
                 download_links.add(url)
-                if url not in downloaded_urls:
+                if needs_download(url):
                     throttle.before_request()
                     saved = download_file(session, url, downloads_dir)
                     if saved:
@@ -484,7 +516,7 @@ def crawl_site(
                         pages_captured += len(rows)
                         page_words += sum(int(row["word_count"]) for row in rows)
                 pages_crawled += 1
-                progress.update(1)
+                _advance(progress, pages_crawled, len(queue), cfg.max_pages)
                 if checkpoint_every > 0 and pages_crawled % checkpoint_every == 0:
                     save_checkpoint(
                         checkpoint_path,
@@ -574,11 +606,11 @@ def crawl_site(
                                     download_links=download_links,
                                 )
                         pages_crawled += 1
-                        progress.update(1)
+                        _advance(progress, pages_crawled, len(queue), cfg.max_pages)
                         continue
                     if any(mime in content_type for mime in BINARY_MIME_HINTS):
                         download_links.add(url)
-                        if url not in downloaded_urls:
+                        if needs_download(url):
                             saved = download_file(session, url, downloads_dir)
                             if saved:
                                 downloaded_urls.add(url)
@@ -587,7 +619,7 @@ def crawl_site(
                                 pages_captured += len(rows)
                                 page_words += sum(int(row["word_count"]) for row in rows)
                         pages_crawled += 1
-                        progress.update(1)
+                        _advance(progress, pages_crawled, len(queue), cfg.max_pages)
                         sleep_polite(cfg)
                         continue
                     html = "" if not_modified else response.text
@@ -638,7 +670,7 @@ def crawl_site(
                 logging.warning("fetch failed %s: %s", url, exc)
                 fetch_failures += 1
                 pages_crawled += 1
-                progress.update(1)
+                _advance(progress, pages_crawled, len(queue), cfg.max_pages)
                 sleep_polite(cfg)
                 continue
 
@@ -667,7 +699,7 @@ def crawl_site(
                         download_links=download_links,
                     )
                     pages_crawled += 1
-                    progress.update(1)
+                    _advance(progress, pages_crawled, len(queue), cfg.max_pages)
                     continue
 
             cache_matches = bool(cached) and (
@@ -764,7 +796,7 @@ def crawl_site(
             )
 
             pages_crawled += 1
-            progress.update(1)
+            _advance(progress, pages_crawled, len(queue), cfg.max_pages)
 
             if checkpoint_every > 0 and pages_crawled % checkpoint_every == 0:
                 save_checkpoint(
@@ -807,7 +839,7 @@ def crawl_site(
                 stopped = True
                 _event(run_id, "crawl_stop_requested", vendor=cfg.name, pages_crawled=pages_crawled)
                 break
-            if link not in downloaded_urls:
+            if needs_download(link):
                 saved = download_file(session, link, downloads_dir)
                 if saved:
                     downloaded_urls.add(link)

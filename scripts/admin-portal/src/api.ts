@@ -236,12 +236,15 @@ export interface CrawledPageRow {
     data: {
         url: string;
         title: string;
-        markdown: string;
+        /** Left out when the list is loaded without text; see loadCrawlerPageText. */
+        markdown?: string;
         word_count: number;
         tables: number;
         lang: string;
         source: string;
         content_hash: string;
+        /** Set by the server: a PDF document, whatever its source field says. */
+        is_pdf?: boolean;
         images?: { url: string; alt: string }[];
     };
 }
@@ -250,14 +253,32 @@ export interface CrawlerPagesResponse {
     ok: boolean;
     pages: CrawledPageRow[];
     total_pages: number;
+    pdf_pages?: number;
+    source_counts?: Record<string, number>;
     selected_vendors: string[];
     running?: boolean;
 }
 
-export async function loadCrawlerPages(keys: ApiKeys, companyId: string, limit = 200): Promise<CrawlerPagesResponse> {
+/** Enough to list every page a crawl captured; the server caps a request at 100000. */
+export const ALL_PAGES = 100000;
+
+export async function loadCrawlerPages(
+    keys: ApiKeys,
+    companyId: string,
+    limit = 200,
+    options: { includeText?: boolean } = {},
+): Promise<CrawlerPagesResponse> {
     const q = new URLSearchParams({ company_id: companyId, limit: String(limit) });
+    if (options.includeText === false) q.set('include_text', 'false');
     const resp = await fetch(`/api/pages/live?${q.toString()}`, { method: 'GET', headers: buildCrawlerHeaders(keys, companyId) });
     return handleCrawlerResponse<CrawlerPagesResponse>(resp);
+}
+
+export async function loadCrawlerPageText(keys: ApiKeys, companyId: string, url: string, vendor?: string): Promise<CrawledPageRow> {
+    const q = new URLSearchParams({ company_id: companyId, url });
+    if (vendor) q.set('vendor', vendor);
+    const resp = await fetch(`/api/pages/text?${q.toString()}`, { method: 'GET', headers: buildCrawlerHeaders(keys, companyId) });
+    return handleCrawlerResponse<CrawledPageRow>(resp);
 }
 
 export async function startCrawlerRun(

@@ -869,6 +869,33 @@ code {
   direction: ltr;
 }
 
+.crawl-progress {
+  margin-bottom: 10px;
+}
+
+.crawl-progress-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-size: 13px;
+}
+
+.crawl-progress-track {
+  height: 10px;
+  margin: 6px 0 4px;
+  border-radius: 999px;
+  background: var(--line, #e2e8f0);
+  overflow: hidden;
+}
+
+.crawl-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.6s ease;
+}
+
 .crawler-vendors-list {
   display: flex;
   flex-direction: column;

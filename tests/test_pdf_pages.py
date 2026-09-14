@@ -265,3 +265,55 @@ def test_a_crawl_of_a_pdf_keeps_its_chapters_as_pages(tmp_path, monkeypatch):
     rows = [json.loads(line) for line in (tmp_path / "companies/ronlight/garmin/pages.jsonl").read_text(encoding="utf-8").splitlines()]
     assert [row["url"] for row in rows] == [f"{MANUAL}#page=5"]
     assert rows[0]["source"] == "pdf" and result.pages_captured == 1 and result.page_words == 40
+
+
+def _resumable_pdf_crawl(tmp_path, monkeypatch, stored_rows):
+    """A garmin run resumed from a checkpoint that already downloaded the manual."""
+    import json
+
+    monkeypatch.setattr("pipeline.crawler.engine.PLAYWRIGHT_AVAILABLE", False)
+    monkeypatch.setattr("pipeline.crawler.engine.sleep_polite", lambda cfg: None)
+    monkeypatch.setattr("pipeline.crawler.engine.discover_links_via_zendesk_api", lambda *args: [])
+    monkeypatch.setattr("pipeline.crawler.engine.RobotsCache.allowed", lambda *args: True)
+    monkeypatch.setattr("pipeline.crawler.engine.discover_urls", lambda *args, **kwargs: [])
+    monkeypatch.setattr("pipeline.crawler.engine._auto_heal_vendor_if_needed", lambda *args: None)
+    downloads = []
+
+    def download(session, url, out_dir):
+        downloads.append(url)
+        path = tmp_path / "manual.pdf"
+        path.write_bytes(b"%PDF-1.7")
+        return str(path)
+
+    monkeypatch.setattr("pipeline.crawler.engine.download_file", download)
+    monkeypatch.setattr("pipeline.crawler.engine.pdf_document_pages",
+                        lambda url, source, min_words=25: [pdf_pages.ReadablePage(url=f"{url}#page=5", title="מדריך - מבוא",
+                                                                                  markdown=BODY, word_count=40, lang="he", source="pdf")])
+    site = tmp_path / "companies/ronlight/garmin"
+    site.mkdir(parents=True)
+    (site / "checkpoint.json").write_text(json.dumps({
+        "queue": [], "seen": [MANUAL], "enqueued": [MANUAL], "download_links": [MANUAL],
+        "downloaded_urls": [MANUAL], "pages_crawled": 1,
+    }), encoding="utf-8")
+    (site / "pages.jsonl").write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in stored_rows), encoding="utf-8")
+    cfg = SiteConfig(name="garmin", start_urls=[MANUAL], allowed_hosts=["www8.garmin.com"], kind="content", scope="single", js_fallback=False)
+    crawl_site(cfg, str(tmp_path / "companies/ronlight"), "run", resume=True)
+    rows = [json.loads(line) for line in (site / "pages.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+    return rows, downloads
+
+
+def test_a_resumed_crawl_reads_a_pdf_that_was_downloaded_but_never_read(tmp_path, monkeypatch):
+    # The run that downloaded it predates PDF reading, or stopped before reading it.
+    rows, downloads = _resumable_pdf_crawl(tmp_path, monkeypatch, stored_rows=[])
+
+    assert downloads == [MANUAL]
+    assert [(row["url"], row["source"]) for row in rows] == [(f"{MANUAL}#page=5", "pdf")]
+
+
+def test_a_resumed_crawl_does_not_fetch_a_pdf_whose_sections_are_stored(tmp_path, monkeypatch):
+    stored = [{"url": f"{MANUAL}#page=5", "title": "מדריך - מבוא", "markdown": BODY, "word_count": 40, "source": "pdf"}]
+
+    rows, downloads = _resumable_pdf_crawl(tmp_path, monkeypatch, stored_rows=stored)
+
+    assert downloads == []
+    assert [row["url"] for row in rows] == [f"{MANUAL}#page=5"]
