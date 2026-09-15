@@ -262,6 +262,38 @@ def test_catalog_and_content_sources_coexist(tmp_path) -> None:
     assert "parts" in report["weak_vendors"] and "docs" not in report["weak_vendors"]
 
 
+def test_an_enabled_source_that_was_never_crawled_does_not_block_the_others(tmp_path, monkeypatch) -> None:
+    """Crawling one new source (a single PDF) must publish even while another enabled
+    source has never been crawled: that source has lost nothing."""
+    from backend.core.config import settings
+
+    run = tmp_path / "_runs" / "r1"
+    _write(run / "companies" / "acme" / "pdf" / "pages.jsonl", PAGE)
+    monkeypatch.setattr(settings, "OUT_ROOT", tmp_path)
+
+    report = measure_company("acme", out_root=str(run), vendor_names=["pdf", "manuals"])
+    by_name = {item["vendor"]: item for item in report["indexes"]}
+
+    assert by_name["manuals"]["kind"] == "not_crawled" and by_name["manuals"]["needs_heal"] is False
+    assert report["weak_vendors"] == []
+    assert report["needs_heal"] is False
+    assert report["pages_total"] == 1
+
+
+def test_a_source_that_had_data_and_came_back_empty_still_blocks(tmp_path, monkeypatch) -> None:
+    from backend.core.config import settings
+
+    _write(tmp_path / "companies" / "acme" / "manuals" / "pages.jsonl", PAGE)  # published before
+    run = tmp_path / "_runs" / "r2"
+    _write(run / "companies" / "acme" / "pdf" / "pages.jsonl", PAGE)
+    monkeypatch.setattr(settings, "OUT_ROOT", tmp_path)
+
+    report = measure_company("acme", out_root=str(run), vendor_names=["pdf", "manuals"])
+
+    assert "manuals" in report["weak_vendors"]
+    assert report["needs_heal"] is True
+
+
 def test_content_metrics_refresh_when_pages_are_rewritten(tmp_path) -> None:
     """measure_company is cached on file identity; pages.jsonl must be part of it."""
     pages = tmp_path / "companies" / "acme" / "docs" / "pages.jsonl"

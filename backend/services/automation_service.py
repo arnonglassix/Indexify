@@ -487,7 +487,9 @@ class AutomationService:
         stats_by_name: Dict[str, Dict[str, Any]] = {}
         for item in quality.get("indexes") or []:
             name = str(item.get("vendor") or "").strip()
-            if not name:
+            # A source that was never crawled keeps its own status rather than a
+            # zero count that would read as a failed crawl.
+            if not name or item.get("never_crawled"):
                 continue
             stats_by_name[name] = {
                 "status": "needs_heal" if item.get("needs_heal") else status,

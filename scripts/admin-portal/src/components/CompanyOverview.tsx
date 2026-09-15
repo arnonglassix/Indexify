@@ -27,6 +27,35 @@ function formatEpoch(epoch?: number | null, lang: string = 'he') {
     });
 }
 
+// [key in the ingest's `changes`, Hebrew, English]
+const CHANGE_LABELS: [string, string, string][] = [
+    ['added', 'נוספו', 'Added'],
+    ['updated', 'עודכנו', 'Updated'],
+    ['removed', 'הוסרו', 'Removed'],
+    ['unchanged', 'ללא שינוי', 'Unchanged'],
+    ['repeated_sections_dropped', 'כפילויות שסוננו', 'Duplicates filtered'],
+];
+
+// Automation job events in words; an event not listed here is shown as it is.
+const EVENT_LABELS: Record<string, [string, string]> = {
+    queued: ['נכנס לתור', 'Queued'],
+    crawling: ['סחיבה התחילה', 'Crawl started'],
+    finished: ['הסחיבה הסתיימה', 'Crawl finished'],
+    ingesting: ['טוען לחיפוש', 'Loading into search'],
+    ready: ['נכנס לחיפוש', 'In search'],
+    ingest_failed: ['הטעינה לחיפוש נכשלה', 'Loading into search failed'],
+    quality_failed: ['איכות הקטלוג נמוכה מדי', 'Catalog quality too low'],
+    blocked: ['נחסם', 'Blocked'],
+    interrupted: ['נקטע', 'Interrupted'],
+    healing: ['תיקון אוטומטי', 'Self-healing'],
+    heal_recrawl: ['סחיבה חוזרת אחרי תיקון', 'Re-crawl after healing'],
+    watchdog_kill: ['סחיבה תקועה נעצרה', 'Stuck crawl stopped'],
+    watchdog_retry_scheduled: ['נקבע ניסיון חוזר', 'Retry scheduled'],
+    calibration_notes_checked: ['הערות הכיול נבדקו', 'Calibration notes checked'],
+    search_quality_checked: ['איכות החיפוש נבדקה', 'Search quality checked'],
+    search_quality_dropped: ['איכות החיפוש ירדה', 'Search quality dropped'],
+};
+
 function indexChipLabel(item: string | CompanyIndex): string {
     if (typeof item === 'string') return item;
     // Catalog coverage counts real part numbers, which a content source has none of.
@@ -66,6 +95,13 @@ export function CompanyOverview({ company, role, keys, onToast, onOpenIndexes, o
     const searchable = automation?.searchable_products ?? 0;
     const catalogVersion = automation?.active_catalog_version;
     const statusError = loadError || automation?.error;
+    const jobs = useMemo(() => [...(automation?.recent_jobs || [])]
+        .sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0)), [automation]);
+    // The latest ingest that recorded what it did to the searchable data.
+    const lastChange = useMemo(() => {
+        const job = jobs.find((row) => row.event === 'ready' && row.changes && typeof row.changes === 'object');
+        return job ? { at: typeof job.ts === 'number' ? job.ts : null, changes: job.changes as Record<string, number> } : null;
+    }, [jobs]);
 
     async function handleCrawlNow() {
         setCrawling(true);
@@ -202,17 +238,33 @@ export function CompanyOverview({ company, role, keys, onToast, onOpenIndexes, o
                 ) : null}
             </div>
 
-            {(automation?.recent_jobs || []).length > 0 && (
+            {lastChange && (
+                <div className="card" data-testid="last-update-changes">
+                    <div className="label">{lang === 'he' ? 'מה השתנה בעדכון האחרון לחיפוש' : 'What the last search update changed'}</div>
+                    {lastChange.at ? <div className="meta">{formatEpoch(lastChange.at, lang)}</div> : null}
+                    <div className="chip-row" style={{ marginTop: 8 }}>
+                        {CHANGE_LABELS.map(([key, he, en]) => (
+                            <span key={key} className={`chip ${key !== 'unchanged' && Number(lastChange.changes[key] || 0) > 0 ? 'ok' : ''}`}>
+                                {lang === 'he' ? he : en}: <bdi>{Number(lastChange.changes[key] || 0).toLocaleString()}</bdi>
+                            </span>
+                        ))}
+                    </div>
+                </div>
+            )}
+
+            {jobs.length > 0 && (
                 <div className="card">
                     <div className="label">{lang === 'he' ? 'יומן אוטומציה' : 'Automation log'}</div>
                     <ul style={{ margin: '8px 0 0', paddingInlineStart: 18, color: 'var(--ink)', fontSize: 13 }}>
-                        {(automation?.recent_jobs || []).slice(0, 8).map((job, idx) => {
+                        {jobs.slice(0, 8).map((job, idx) => {
                             const event = String(job.event || job.status || 'event');
+                            const label = EVENT_LABELS[event];
                             const when = typeof job.ts === 'number' ? formatEpoch(job.ts, lang) : '';
                             return (
                                 <li key={`${event}-${idx}`}>
-                                    <strong>{event}</strong>
+                                    <strong>{label ? (lang === 'he' ? label[0] : label[1]) : event}</strong>
                                     {when ? ` · ${when}` : ''}
+                                    {job.error ? <span className="status-error"> · {String(job.error)}</span> : null}
                                 </li>
                             );
                         })}

@@ -219,6 +219,25 @@ def measure_content_source(vendor_name: str, pages_path: Path) -> Dict[str, Any]
     }
 
 
+def _published_dir(company_id: str) -> Optional[Path]:
+    from ..core.config import settings
+    from .catalog_storage import active_company_dir
+
+    try:
+        return active_company_dir(settings.OUT_ROOT, company_id)
+    except ValueError:
+        return None
+
+
+def _not_crawled(name: str) -> Dict[str, Any]:
+    """An enabled source with no output anywhere yet, in the shape of a measured one."""
+    return {
+        "vendor": name, "kind": "not_crawled", "never_crawled": True, "needs_heal": False,
+        "products_total": 0, "unique_products": 0, "catalog_coverage_pct": 0.0, "catalog_missing": 0,
+        "pages_total": 0, "page_words": 0,
+    }
+
+
 def measure_company(
     company_id: str,
     *,
@@ -249,7 +268,17 @@ def measure_company(
 
     indexes: List[Dict[str, Any]] = []
     all_rows: List[Dict[str, Any]] = []
+    published: List[Optional[Path]] = []
     for name in names:
+        if not (root / name).exists():
+            if not published:
+                published.append(_published_dir(cid))
+            if published[0] is None or not (published[0] / name).exists():
+                # Enabled but never crawled, here or in the published catalog: nothing
+                # was lost, so it must not block publishing what other sources did
+                # collect. A source that had data and came back empty still does.
+                indexes.append(_not_crawled(name))
+                continue
         # A source that produced pages rather than products is a content source. It
         # has no part numbers, so catalog coverage is meaningless for it: measured as
         # a catalog it would read 0% and be flagged for healing, which would also
@@ -266,7 +295,7 @@ def measure_company(
     rolled["indexes"] = indexes
     weak = [item["vendor"] for item in indexes if item.get("needs_heal")]
     rolled["weak_vendors"] = weak
-    catalog_indexes = [item for item in indexes if item.get("kind") != "content"]
+    catalog_indexes = [item for item in indexes if item.get("kind") not in {"content", "not_crawled"}]
     if not catalog_indexes:
         # Content-only company: there is no catalog to judge, so the catalog gate
         # must not reject it.
