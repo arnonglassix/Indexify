@@ -7,6 +7,7 @@ import { PageHeader } from './PageHeader';
 import { ProductResultsTable } from './ProductResultsTable';
 import { PageResultsTable } from './PageResultsTable';
 import { CrawlStatus } from './CrawlStatus';
+import { useCuration } from '../hooks/useCuration';
 import { latestProgress, pagesDoneFromLog, progressUnit, readableLog, type CrawlProgress } from '../crawlProgress';
 
 interface CrawlerDashboardProps {
@@ -235,25 +236,9 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
         }
     };
 
-    // The operator's removals and edits: saved for good, then search is refreshed.
-    const curate = async (request: api.CurationRequest) => {
-        try {
-            const result = await api.curateItem(keys, companyId, request);
-            const done = {
-                remove: lang === 'he' ? 'הוסר מהחיפוש' : 'Removed from search',
-                restore: lang === 'he' ? 'שוחזר לחיפוש' : 'Restored to search',
-                edit: lang === 'he' ? 'העריכה נשמרה' : 'Edit saved',
-                revert: lang === 'he' ? 'העריכה בוטלה' : 'Edit reverted',
-            }[request.action];
-            if (result.deferred) onToast(`${done}. ${result.message || ''}`, 'info');
-            else if (result.published === false) onToast(`${done}, ${lang === 'he' ? 'אך עדכון החיפוש נכשל' : 'but updating search failed'}: ${result.ingest?.error || ''}`, 'error');
-            else onToast(done, 'success');
-            await refreshRuntime(true);
-        } catch (err) {
-            onToast(err instanceof Error ? err.message : String(err), 'error');
-            throw err;
-        }
-    };
+    // The operator's removals and edits: saved for good, then the lists are reloaded.
+    const reloadLists = useCallback(() => refreshRuntime(true), [refreshRuntime]);
+    const curate = useCuration(keys, companyId, onToast, reloadLists);
 
     const curatePage = (row: api.CrawledPageRow, action: api.CurationAction, fields?: { title: string; markdown: string }) =>
         curate({ kind: 'page', key: row.data.url, action, fields, label: row.data.title, vendor: row.vendor });

@@ -48,6 +48,20 @@ def product_key(row: Dict[str, Any]) -> str:
     return str(row.get("doc_id") or row.get("url") or row.get("sku") or "").strip()
 
 
+def _entry(store: Dict[str, Dict[str, Any]], kind: str, row: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The decision recorded for a row. A product may have been marked from a screen that
+    knew it by another of its identities (search results carry its address, the crawl
+    its own id), so each identity it has is tried."""
+    entries = store.get(kind, {})
+    if kind == "page":
+        return entries.get(page_key(row))
+    for candidate in (row.get("doc_id"), row.get("url"), row.get("sku")):
+        entry = entries.get(str(candidate or "").strip())
+        if entry:
+            return entry
+    return None
+
+
 def _path(company_id: str) -> Path:
     try:
         return Path(settings.STATE_ROOT) / "curation" / f"{_company_id(company_id)}.json"
@@ -124,6 +138,37 @@ def apply_action(company_id: str, kind: str, key: str, action: str, *, fields: O
     return result
 
 
+class CurationHistory:
+    """This store as configuration history sees it: every decision is a revision with
+    a before and after, and a revision can be restored."""
+
+    def snapshot(self, company_id: str) -> Dict[str, Dict[str, Any]]:
+        return load(company_id)
+
+    def record_action(self, company_id: str, kind: str, key: str, action: str, **options: Any) -> Optional[Dict[str, Any]]:
+        return apply_action(company_id, kind, key, action, **options)
+
+    def replace(self, company_id: str, data: Dict[str, Any]) -> None:
+        """Puts back a whole earlier state of the store, then refreshes search."""
+        clean = {kind: {str(key): dict(entry) for key, entry in (data.get(kind) or {}).items() if isinstance(entry, dict)}
+                 for kind in KINDS}
+        with _lock:
+            atomic_json(_path(company_id), clean)
+        from .company_publish import publish_company
+        publish_company(company_id)
+
+
+def _wire_history() -> None:
+    from .configuration_history import tracked
+
+    CurationHistory.record_action = tracked("curation")(CurationHistory.record_action)
+    CurationHistory.replace = tracked("curation")(CurationHistory.replace)
+
+
+_wire_history()
+curation_history = CurationHistory()
+
+
 def _edited(kind: str, row: Dict[str, Any], entry: Dict[str, Any]) -> Dict[str, Any]:
     fields = entry.get("fields") or {}
     if not fields:
@@ -140,8 +185,7 @@ def curate(store: Optional[Dict[str, Dict[str, Any]]], kind: str, row: Dict[str,
     """The row as search should hold it: None when removed, edited when corrected."""
     if not store:
         return row
-    key = page_key(row) if kind == "page" else product_key(row)
-    entry = store.get(kind, {}).get(key)
+    entry = _entry(store, kind, row)
     if not entry:
         return row
     if entry.get("removed"):
@@ -181,8 +225,7 @@ def annotate(store: Optional[Dict[str, Dict[str, Any]]], kind: str, row: Dict[st
     whether it was removed from search or edited."""
     if not store:
         return row
-    key = page_key(row) if kind == "page" else product_key(row)
-    entry = store.get(kind, {}).get(key)
+    entry = _entry(store, kind, row)
     if not entry:
         return row
     shown = _edited(kind, row, entry)

@@ -328,6 +328,37 @@ def delete_upload(company_id: str, file_id: str) -> Dict[str, Any]:
     return meta
 
 
+class UploadHistory:
+    """Uploads as configuration history records them: the list of files per company, so
+    who added, replaced, mapped or deleted which file is on record. The files themselves
+    are not kept by the history, so these revisions cannot be restored."""
+
+    def snapshot(self, company_id: str) -> List[Dict[str, Any]]:
+        fields = ("filename", "index_name", "index_kind", "format", "size", "status", "rows", "uploaded_at")
+        return sorted(({field: meta.get(field) for field in fields} for meta in list_uploads(company_id)),
+                      key=lambda item: (str(item.get("index_name")), str(item.get("filename"))))
+
+    def save_upload(self, company_id: str, index_name: str, filename: str, data: bytes) -> Dict[str, Any]:
+        return save_upload(company_id, index_name, filename, data)
+
+    def apply_mapping(self, company_id: str, file_id: str, mapping: Dict[str, str]) -> Dict[str, Any]:
+        return apply_mapping(company_id, file_id, mapping)
+
+    def delete_upload(self, company_id: str, file_id: str) -> Dict[str, Any]:
+        return delete_upload(company_id, file_id)
+
+
+def _wire_history() -> None:
+    from .configuration_history import tracked
+
+    for name in ("save_upload", "apply_mapping", "delete_upload"):
+        setattr(UploadHistory, name, tracked("uploads")(getattr(UploadHistory, name)))
+
+
+_wire_history()
+upload_history = UploadHistory()
+
+
 def _ready_files(company_id: str, kind: str, name: str) -> List[Tuple[str, Path]]:
     """(index name, converted file) for every ready upload whose index still exists:
     deleting an index takes its files out of search along with it."""

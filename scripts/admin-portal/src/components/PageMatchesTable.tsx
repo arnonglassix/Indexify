@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
 import { plainText } from '../searchResultGroups';
+import { Icon } from './icons';
+import { PageEditDialog, type PageText } from './PageEditDialog';
 
 export interface PagePassage {
     text: string;
@@ -20,6 +22,10 @@ interface PageMatchesTableProps {
     rows: PageTableRow[];
     query?: string;
     showScore?: boolean;
+    /** Removes or edits a page from here. Without it the table is read-only. */
+    onCurate?: (row: PageTableRow, action: 'remove' | 'edit', fields?: { title: string; markdown: string }) => Promise<void>;
+    /** Fetches a page's full text for editing. */
+    loadText?: (row: PageTableRow) => Promise<PageText>;
 }
 
 const VISIBLE_PASSAGES = 2;
@@ -44,10 +50,26 @@ function hostOf(url: string): string {
     }
 }
 
-export function PageMatchesTable({ rows, query = '', showScore = false }: PageMatchesTableProps) {
+export function PageMatchesTable({ rows, query = '', showScore = false, onCurate, loadText }: PageMatchesTableProps) {
     const { lang } = useI18n();
     const he = lang === 'he';
     const [expanded, setExpanded] = useState<Set<string>>(new Set());
+    const [editing, setEditing] = useState<PageTableRow | null>(null);
+    const [working, setWorking] = useState(false);
+
+    const remove = async (row: PageTableRow) => {
+        if (!onCurate || !window.confirm(he
+            ? `להסיר את "${row.title || row.url}" מהחיפוש? הדף יישאר מחוץ לחיפוש גם בסחיבות הבאות, עד שתשחזרו אותו.`
+            : `Remove "${row.title || row.url}" from search? It stays out through later crawls until restored.`)) return;
+        setWorking(true);
+        try {
+            await onCurate(row, 'remove');
+        } catch {
+            // Reported by the caller.
+        } finally {
+            setWorking(false);
+        }
+    };
 
     const toggle = (key: string) => setExpanded((prev) => {
         const next = new Set(prev);
@@ -65,6 +87,7 @@ export function PageMatchesTable({ rows, query = '', showScore = false }: PageMa
                         <th>{he ? 'מקור' : 'Source'}</th>
                         <th>{he ? 'דף' : 'Page'}</th>
                         <th>{he ? 'קטעים תואמים' : 'Matching passages'}</th>
+                        {onCurate ? <th>{he ? 'פעולות' : 'Actions'}</th> : null}
                     </tr>
                 </thead>
                 <tbody>
@@ -103,11 +126,37 @@ export function PageMatchesTable({ rows, query = '', showScore = false }: PageMa
                                         </button>
                                     ) : null}
                                 </td>
+                                {onCurate ? (
+                                    <td>
+                                        <div className="inline" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                                            {loadText && row.url ? (
+                                                <button className="btn ghost btn-xs" disabled={working} title={he ? 'ערוך' : 'Edit'}
+                                                        aria-label={he ? `ערוך ${row.title || row.url}` : `Edit ${row.title || row.url}`}
+                                                        onClick={() => setEditing(row)}>
+                                                    <Icon name="edit" size={14} />
+                                                </button>
+                                            ) : null}
+                                            <button className="btn ghost btn-xs" disabled={working || !row.url} title={he ? 'הסר מהחיפוש' : 'Remove from search'}
+                                                    aria-label={he ? `הסר מהחיפוש: ${row.title || row.url}` : `Remove from search: ${row.title || row.url}`}
+                                                    onClick={() => { void remove(row); }}>
+                                                <Icon name="trash" size={14} />
+                                            </button>
+                                        </div>
+                                    </td>
+                                ) : null}
                             </tr>
                         );
                     })}
                 </tbody>
             </table>
+            {editing && onCurate && loadText ? (
+                <PageEditDialog
+                    heading={editing.title || editing.url}
+                    load={() => loadText(editing)}
+                    save={(fields) => onCurate(editing, 'edit', fields)}
+                    onClose={() => setEditing(null)}
+                />
+            ) : null}
         </div>
     );
 }

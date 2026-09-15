@@ -46,7 +46,9 @@ async def upload_file(request: Request, index: str = Query(..., min_length=1), f
         raise HTTPException(status_code=413, detail="הקובץ גדול מ-50MB")
     data = await request.body()
     try:
-        meta = await run_in_threadpool(upload_service.save_upload, company_id, index, filename, data)
+        # Through the history adapter, so the change is recorded with who made it; the
+        # actor is copied into the worker thread with the rest of the request context.
+        meta = await run_in_threadpool(upload_service.upload_history.save_upload, company_id, index, filename, data)
         body: Dict[str, Any] = {"ok": True, "upload": meta}
         if meta.get("status") == "needs_mapping":
             body["preview"] = await run_in_threadpool(upload_service.preview, company_id, meta["file_id"])
@@ -78,7 +80,7 @@ def upload_preview(request: Request, file_id: str):
 def upload_mapping(request: Request, file_id: str, payload: MappingPayload):
     company_id = _company(request)
     try:
-        return {"ok": True, "upload": upload_service.apply_mapping(company_id, file_id, payload.mapping)}
+        return {"ok": True, "upload": upload_service.upload_history.apply_mapping(company_id, file_id, payload.mapping)}
     except UploadError as exc:
         raise _refused(exc)
 
@@ -92,7 +94,7 @@ def publish_uploads(request: Request):
 def delete_upload(request: Request, file_id: str):
     company_id = _company(request)
     try:
-        meta = upload_service.delete_upload(company_id, file_id)
+        meta = upload_service.upload_history.delete_upload(company_id, file_id)
     except UploadError as exc:
         raise _refused(exc)
     return {"ok": True, "deleted": meta, **{key: value for key, value in _publish(company_id).items() if key != "ok"}}

@@ -41,6 +41,10 @@ def redact(value):
     return value
 
 def snapshot(service, domain, cid):
+    # Manual changes to the searchable data: what was removed or edited by hand, and
+    # which files were uploaded. Their services expose the snapshot themselves.
+    if domain in {'curation', 'uploads'}:
+        return service.snapshot(cid)
     if domain == 'company':
         row = service.get_company_raw(cid)
         return {k: v for k, v in row.items() if k in COMPANY_FIELDS} if row else None
@@ -88,6 +92,12 @@ def adapter(domain):
     from .ai_gateway import ai_gateway
     if domain == 'indexes': return index_service
     if domain == 'ai': return ai_gateway
+    if domain == 'curation':
+        from .curation_service import curation_history
+        return curation_history
+    if domain == 'uploads':
+        from .upload_service import upload_history
+        return upload_history
     if domain in {'company', 'schedule', 'features'}: return company_service
     raise ValueError('Unknown configuration type')
 
@@ -113,6 +123,9 @@ def restore(cid, revision_id, target, expected_hash):
     row = revision(cid, revision_id)
     if target not in {'before', 'after'} or row['state'] != 'complete':
         raise ValueError('This revision cannot be restored')
+    if row['domain'] == 'uploads':
+        # The history keeps the file list, not the files; a file comes back by uploading it.
+        raise ValueError('Uploaded files cannot be restored from history; upload the file again')
     value = json.loads(row[target + '_json'] or 'null')
     if value is None: raise ValueError('Restoring a deleted or nonexistent company is not supported')
     domain, service = row['domain'], adapter(row['domain'])
@@ -130,6 +143,7 @@ def restore(cid, revision_id, target, expected_hash):
                 runtime = {r['name']: {k: v for k, v in r.items() if k in RUNTIME} for r in service.get_indexes(cid)}
                 service.save_indexes(cid, [{**v, **runtime.get(v['name'], {})} for v in value])
             elif domain == 'schedule': service.save_company_crawl_schedule(cid, value)
+            elif domain == 'curation': service.replace(cid, value)
             elif domain == 'features':
                 # Features are booleans; supply explicit false for flags introduced later.
                 current = service.get_company_features(cid)

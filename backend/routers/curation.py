@@ -41,8 +41,10 @@ def get_curation(request: Request):
 def curate_item(request: Request, payload: CurationPayload):
     company_id = _company(request)
     try:
-        entry = curation_service.apply_action(company_id, payload.kind, payload.key, payload.action,
-                                              fields=payload.fields, label=payload.label, vendor=payload.vendor)
+        # Through the history adapter, so the change is recorded with who made it.
+        entry = curation_service.curation_history.record_action(
+            company_id, payload.kind, payload.key, payload.action,
+            fields=payload.fields, label=payload.label, vendor=payload.vendor)
     except CurationError as exc:
         raise HTTPException(status_code=exc.status, detail=str(exc))
     published = publish_company(company_id)

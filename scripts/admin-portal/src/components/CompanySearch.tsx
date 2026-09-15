@@ -4,9 +4,10 @@ import * as api from '../api';
 import { useI18n } from '../i18n';
 import { VectorSearchSandbox } from './VectorSearchSandbox';
 import { ProductResultsTable, type ProductTableRow } from './ProductResultsTable';
-import { PageMatchesTable } from './PageMatchesTable';
+import { PageMatchesTable, type PageTableRow } from './PageMatchesTable';
 import { isPage, toPageRows } from '../searchResultGroups';
 import { CompanyLearning } from './CompanyLearning';
+import { useCuration } from '../hooks/useCuration';
 
 interface CompanySearchProps {
     company: Company;
@@ -141,6 +142,18 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
         }
     };
 
+    // A wrong answer can be removed or corrected right where it was found; the search
+    // then runs again so the result shows the change.
+    const curate = useCuration(keys, company.company_id, onToast, onSearch);
+    const curateProduct = (row: ProductTableRow, action: api.CurationAction, fields?: Record<string, string>) =>
+        curate({ kind: 'product', key: api.productKey(row.data), action, fields, label: String(row.data.product_name || ''), vendor: row.vendor });
+    const curatePage = (row: PageTableRow, action: 'remove' | 'edit', fields?: { title: string; markdown: string }) =>
+        curate({ kind: 'page', key: row.url, action, fields, label: row.title, vendor: row.vendor });
+    const loadPageText = async (row: PageTableRow) => {
+        const page = await api.loadCrawlerPageText(keys, company.company_id, row.url);
+        return { title: page.data.title || row.title, markdown: page.data.markdown || '', lang: page.data.lang };
+    };
+
     // Products and pages answer differently, so each gets the table that fits it; the
     // kind holding the best match comes first.
     const renderResults = (label: string, items: SearchResult[]) => {
@@ -150,13 +163,13 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
         const productBlock = products.length ? (
             <div className="section" style={{ marginTop: 14 }}>
                 <div className="label">{label} · {he ? 'מוצרים' : 'Products'} ({products.length})</div>
-                <ProductResultsTable rows={toTableRows(products)} showScore />
+                <ProductResultsTable rows={toTableRows(products)} showScore onCurate={curateProduct} />
             </div>
         ) : null;
         const pageBlock = pages.length ? (
             <div className="section" style={{ marginTop: 14 }}>
                 <div className="label">{label} · {he ? 'דפי מידע' : 'Pages'} ({pages.length})</div>
-                <PageMatchesTable rows={pages} query={searchedQuery} showScore />
+                <PageMatchesTable rows={pages} query={searchedQuery} showScore onCurate={curatePage} loadText={loadPageText} />
             </div>
         ) : null;
         const pagesFirst = pages.length > 0 && (!products.length || (pages[0].score ?? 0) >= (products[0].score ?? 0));
