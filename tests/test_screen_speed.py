@@ -97,3 +97,30 @@ def test_a_company_being_crawled_is_always_shown_live(monkeypatch):
     automation_service.get_company_status("acme")
 
     assert built == ["acme", "acme"]
+
+
+def test_re_saving_an_unchanged_queue_keeps_the_cached_status(tmp_path, monkeypatch):
+    """The scheduler tick reloads and re-saves the queue state every few seconds; that
+    alone used to discard every cached status, so each poll rebuilt it from disk."""
+    from backend.services.automation_service import automation_service
+
+    state_file = tmp_path / "automation_state.json"
+    monkeypatch.setattr(automation_service, "_state_path", lambda: state_file)
+    automation_service.__dict__.pop("_persisted_state", None)
+    try:
+        automation_service._persist_state()
+        version = automation_service.__dict__.get("_status_version", 0)
+
+        automation_service._persist_state()
+        assert automation_service.__dict__.get("_status_version", 0) == version
+
+        monkeypatch.setattr(automation_service, "_queue", ["acme"])
+        automation_service._persist_state()
+        assert automation_service.__dict__.get("_status_version", 0) == version + 1
+
+        # A state file removed from outside is written again even when nothing changed.
+        state_file.unlink()
+        automation_service._persist_state()
+        assert state_file.exists()
+    finally:
+        automation_service.__dict__.pop("_persisted_state", None)

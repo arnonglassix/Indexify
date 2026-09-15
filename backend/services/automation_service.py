@@ -71,9 +71,7 @@ class AutomationService:
         return Path(settings.COMPANY_JOBS_DIR) / "_automation_state.json"
 
     def _persist_state(self) -> None:
-        # Every queue or phase change passes through here.
-        self.invalidate_status()
-        atomic_json(self._state_path(), {
+        state = {
             "version": 1,
             "pending": [{"company_id": cid, **self._pending_jobs.get(cid, {})} for cid in self._queue],
             "running": {"company_id": self._running_company, "job_id": self._running_job_id,
@@ -84,7 +82,17 @@ class AutomationService:
             "watchdog_retried": sorted(self._watchdog_retried),
             "watchdog_pending_retry": sorted(self._watchdog_pending_retry),
             "cancelled_jobs": sorted(self._cancelled_jobs),
-        })
+        }
+        # Every queue or phase change passes through here, but so does _load_state,
+        # re-saving what it just read on every scheduler tick. Only a real change is
+        # written, and only a real change discards the cached company status; before,
+        # each tick threw it away and every status poll rebuilt it from disk.
+        path = self._state_path()
+        if state == self.__dict__.get("_persisted_state") and os.path.exists(path):
+            return
+        self.invalidate_status()
+        atomic_json(path, state)
+        self.__dict__["_persisted_state"] = json.loads(json.dumps(state))
 
     def _load_state(self) -> None:
         path = self._state_path()

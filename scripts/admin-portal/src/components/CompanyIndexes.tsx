@@ -475,13 +475,15 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                                         <td>
                                             <button
                                                 className="btn ghost btn-xs"
-                                                style={{ whiteSpace: 'nowrap' }}
+                                                // One line like "Re-calibrate": the icon sits beside the text, never above it.
+                                                style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 5 }}
                                                 title={isContent
                                                     ? (lang === 'he' ? 'הוספת PDF, Word, Excel או CSV למקור הידע' : 'Add PDF, Word, Excel or CSV files to this source')
                                                     : (lang === 'he' ? 'הוספת מוצרים מקובץ Excel או CSV' : 'Add products from an Excel or CSV file')}
                                                 onClick={(e) => { e.stopPropagation(); setUploadTarget(item.name); }}
                                             >
-                                                <span className="inline" style={{ gap: 4 }}><Icon name="upload" size={13} />{lang === 'he' ? 'הוסף קבצים' : 'Add files'}</span>
+                                                <Icon name="upload" size={13} />
+                                                {lang === 'he' ? 'הוסף קבצים' : 'Add files'}
                                             </button>
                                         </td>
                                     </tr>

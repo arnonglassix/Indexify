@@ -1259,6 +1259,52 @@ select, .select, select.input {
 }
 select option { background: #ffffff; color: var(--ink); }
 
+/* The opened list of every select, styled to match the field it drops from: it hangs
+   straight under the field and rounds off at the bottom corners. Browsers that cannot
+   style the list (anything without customizable select) keep their native one. */
+@supports (appearance: base-select) {
+  select, .select, select.input {
+    appearance: base-select;
+  }
+  select::picker-icon {
+    display: none; /* the field already draws its own chevron */
+  }
+  select::picker(select) {
+    appearance: base-select;
+    min-width: anchor-size(width);
+    margin: 2px 0 0;
+    padding: 6px;
+    border: 1px solid var(--line, #e2e8f0);
+    border-radius: 6px 6px 16px 16px;
+    background: #ffffff;
+    box-shadow: 0 14px 30px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
+    max-height: min(360px, 60vh);
+    overflow-y: auto;
+  }
+  select option {
+    padding: 8px 12px;
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 13px;
+    transition: background 0.12s ease;
+  }
+  select option:hover,
+  select option:focus-visible {
+    background: var(--accent-pastel);
+    outline: none;
+  }
+  select option:checked {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  select option::checkmark {
+    color: var(--accent);
+  }
+  select option:last-child {
+    border-radius: 10px 10px 12px 12px;
+  }
+}
+
 /* Keep index names readable regardless of table width or interface direction. */
 .product-table .index-cell,
 .product-table .index-cell .chip {
