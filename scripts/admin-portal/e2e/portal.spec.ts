@@ -151,7 +151,7 @@ test('failure preserves active catalog, retry and queue cancellation, unavailabl
     expect(pageErrors).toEqual([]);
 });
 
-test('loads workspace code on demand and pauses hidden-screen polling', async ({ page }) => {
+test('loads company screen code once a company is open, and pauses hidden-screen polling', async ({ page }) => {
     await fixture(page);
     const scripts: string[] = [];
     page.on('request', request => {
@@ -159,12 +159,15 @@ test('loads workspace code on demand and pauses hidden-screen polling', async ({
     });
     await page.goto('/');
     await expect(page.getByRole('dialog', { name: 'הגדרות גישה' })).toBeVisible();
+    // Nothing of a company's screens is fetched before a company is open.
     expect(scripts.some(url => /CompanyOverview-|CrawlerDashboard-|CompanySearch-/.test(url))).toBe(false);
     await login(page);
     await page.locator('main').getByRole('button', { name: 'סחיבה חיה', exact: true }).click();
     await expect(page.getByTestId('work-phase')).toBeVisible();
     expect(scripts.some(url => url.includes('CrawlerDashboard-'))).toBe(true);
-    expect(scripts.some(url => url.includes('CompanySearch-'))).toBe(false);
+    // Once it is, the other company screens are fetched in the background, so a later
+    // click in the menu shows its screen without a "loading screen" pause.
+    await expect.poll(() => scripts.some(url => url.includes('CompanySearch-'))).toBe(true);
     await page.clock.install();
     let polls = 0;
     page.on('request', request => {
