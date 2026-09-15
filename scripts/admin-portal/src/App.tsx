@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } fro
 import type { Company, TabId, ApiKeys, GlobalKeys, CompanyScopedKeys } from './types';
 import * as api from './api';
 import { screenLoaders, preloadScreen } from './screens';
+import { AppFooter } from './components/AppFooter';
 import { clearRequestCache } from './lib/requestCache';
 import { TopBar } from './components/TopBar';
 import { Sidebar } from './components/Sidebar';
@@ -638,9 +639,12 @@ export default function App() {
     });
   }, [activeCompany]);
 
-  if (userMode && !userSession && !restoringAccess) return <UserSignIn onSignIn={acceptUserSession} onOperator={async () => {
-    await api.signOutUser(); localStorage.setItem('holycow_access_mode', 'operator'); window.location.hash = '#/hub'; window.location.reload();
-  }} />;
+  if (userMode && !userSession && !restoringAccess) return <>
+    <UserSignIn onSignIn={acceptUserSession} onOperator={async () => {
+      await api.signOutUser(); localStorage.setItem('holycow_access_mode', 'operator'); window.location.hash = '#/hub'; window.location.reload();
+    }} />
+    <AppFooter />
+  </>;
 
   return (
     <div className="app-shell" dir={dir}>
@@ -687,6 +691,7 @@ export default function App() {
           </div>
         </main>
       </div>
+      <AppFooter />
       {toast && !restoringAccess && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
     </div>
   );

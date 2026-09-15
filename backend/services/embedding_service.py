@@ -45,7 +45,19 @@ class EmbeddingService:
         # Prefer fastembed: lightweight ONNX runtime, multilingual, no torch.
         try:
             from fastembed import TextEmbedding
-            self._fastembed = TextEmbedding(model_name, cache_dir=os.environ.get("HOLYCOW_MODEL_CACHE") or None)
+            cache_dir = os.environ.get("HOLYCOW_MODEL_CACHE") or None
+            self._fastembed = None
+            if cache_dir:
+                # A model already in the cache is loaded from disk. Otherwise fastembed
+                # compares the files with Hugging Face on every start, finds the sizes
+                # differ and downloads the model again -- about 50 seconds before the
+                # server could answer. Only a missing model is downloaded.
+                try:
+                    self._fastembed = TextEmbedding(model_name, cache_dir=cache_dir, local_files_only=True)
+                except Exception as exc:
+                    logger.info("embedding model not in the local cache (%s); downloading it", exc)
+            if self._fastembed is None:
+                self._fastembed = TextEmbedding(model_name, cache_dir=cache_dir)
             logger.info("fastembed model loaded: %s (%d dims)", model_name, self.dim)
             return
         except Exception as exc:

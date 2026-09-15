@@ -110,6 +110,24 @@ body {
   min-height: 100vh;
 }
 
+/* Credit line at the bottom of every screen. */
+.app-footer {
+  padding: 14px 16px 18px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted, #64748b);
+  border-top: 1px solid var(--line, #e2e8f0);
+}
+.app-footer a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.app-footer a:hover,
+.app-footer a:focus-visible {
+  text-decoration: underline;
+}
+
 /* ===== TOPBAR (Light Pastel Glass) ===== */
 .topbar {
   display: flex;
@@ -759,6 +777,13 @@ code {
 }
 
 .table-scroll {
+  overflow-x: auto;
+}
+
+/* A wide table scrolls inside its card. Without this it ran past the screen edge on a
+   phone, and in right-to-left layout that cut off the title column and its buttons. */
+.table-wrap {
+  max-width: 100%;
   overflow-x: auto;
 }
 

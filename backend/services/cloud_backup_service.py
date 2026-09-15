@@ -67,7 +67,9 @@ class CloudBackupService:
         return result.stdout
 
     def remotes(self):
-        return [line[:-1] for line in self._command(['listremotes'], timeout=10).splitlines() if re.fullmatch(r'[A-Za-z0-9_-]+:', line)]
+        # Listing is local, but starting rclone on a busy Windows host can take well over
+        # ten seconds; a shorter limit failed the connection test with no remote at fault.
+        return [line[:-1] for line in self._command(['listremotes'], timeout=30).splitlines() if re.fullmatch(r'[A-Za-z0-9_-]+:', line)]
 
     def _validate(self, config):
         remote = str(config.get('remote', ''))
