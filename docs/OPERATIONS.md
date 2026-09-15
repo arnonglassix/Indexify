@@ -50,7 +50,17 @@ python -m uvicorn backend.app:app --host 127.0.0.1 --port 8777
    docker compose up -d --build
    ```
    - API + פורטל + MCP: `http://<host>:8777/` (פורטל ב-`/portal/`, בריאות ב-`/health`).
-   - `pgvector/pgvector:pg16` עם `pgvector_data` כ-named volume, `state/` ו-`out_catalogs/` כ-bind mounts.
+   - `pgvector/pgvector:pg16` עם `pgvector_data` כ-named volume.
+   - הקטלוגים והמצב נשמרים ב-volumes: `holycow_out` (`/app/out_catalogs`) ו-`holycow_state` (`/app/state`), והמודל ב-`holycow_models`. גישה לקבצים דרך תיקייה משותפת של Windows איטית בהרבה. כדי לעבוד עם תיקייה במחשב, הגדירו `CATALOG_OUT_HOST` / `STATE_ROOT_HOST` ב-`.env`. הגיבויים (`runtime_backups/`) נשארים תיקייה במחשב.
+   - **מעבר מהתיקיות הישנות** (פעם אחת): `powershell -File scripts/docker/migrate-data-to-volumes.ps1`. הסקריפט:
+     1. מסרב לרוץ בזמן סחיבה.
+     2. עוצר את השרת.
+     3. מעתיק את `out_catalogs/` ואת `state/` (בלי `state/models`) ובודק שמספר הקבצים והגודל זהים.
+     4. מסמן את משתני התיקיות ב-`.env` כהערה.
+     5. מפעיל את השרת מחדש.
+
+     התיקיות הישנות נשארות כגיבוי עד שתמחקו אותן.
+   - עיון בקבצים בתוך ה-volume: `docker compose exec holycow-backend ls /app/out_catalogs`.
 3. **אתחול ראשון**: הבקאנד יוצר את הסכימה ואינדקסי ה-HNSW אוטומטית, וטוען את הקטלוגים הקיימים מ-`out_catalogs/` אל מסד ריק (`bootstrap` בודק ספירת שורות בפועל, כך שגם מסד חדש לגמרי מתמלא). אימות מהיר: `curl http://<host>:8777/health` → `pgvector_connected:true`.
 
 פרופילים נוספים:
@@ -60,7 +70,7 @@ python -m uvicorn backend.app:app --host 127.0.0.1 --port 8777
 
 ### העברה לשרת חדש
 
-1. העבר את `state/` ו-`out_catalogs/` (או שחזר גיבוי — ראה מטה) ואת `.env` לשרת החדש.
+1. העבר את `state/` ו-`out_catalogs/` (או שחזר גיבוי — ראה מטה) ואת `.env` לשרת החדש. בהתקנת Docker הם נמצאים ב-volumes: הדרך הפשוטה היא גיבוי נתונים מהפורטל (נכתב ל-`runtime_backups/`), או להעתיק מהתיקיות וממנו להריץ את סקריפט המעבר.
 2. `docker compose up -d --build`. המסד ייבנה מחדש וייטען מהקטלוגים באתחול הראשון; לחלופין שחזר `pg_dump` (ראה שחזור).
 
 > הערה: כשל אתחול Docker Desktop במכונת Windows מקומית עם `sailor-ingest.sock ... cannot be accessed` הוא באג של Docker Desktop (AF_UNIX). לרוב מתאזן לאחר reboot (קבצי ה-socket התקועים כבר פונו). שרתי Linux אינם מושפעים מכך.
@@ -75,7 +85,7 @@ python -m uvicorn backend.app:app --host 127.0.0.1 --port 8777
 
 ## גיבוי
 
-הסקריפט `scripts/backup_runtime.py` יוצר ZIP של `state/` ו-`out_catalogs/` עם SHA-256 לכל קובץ, ומאמת אותו מיד.
+הסקריפט `scripts/backup_runtime.py` יוצר ZIP של `state/` ו-`out_catalogs/` עם SHA-256 לכל קובץ, ומאמת אותו מיד. בהתקנת Docker הנתונים נמצאים ב-volumes, ולכן מריצים אותו בתוך הקונטיינר: `docker compose exec holycow-backend python scripts/backup_runtime.py --destination /app/runtime_backups`.
 
 ```bash
 python scripts/backup_runtime.py --destination runtime_backups

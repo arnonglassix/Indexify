@@ -54,8 +54,13 @@ services:
     restart: unless-stopped
     shm_size: "1gb"
     volumes:
-      - ${CATALOG_OUT_HOST:-./out_catalogs}:/app/out_catalogs
-      - ${STATE_ROOT_HOST:-./state}:/app/state
+      # Catalogs and state live in Docker volumes: scanning them through the Windows
+      # folder mount made every screen and crawl pay for slow file access. Set
+      # CATALOG_OUT_HOST / STATE_ROOT_HOST to a folder to mount one instead.
+      # Existing folders move in with scripts/docker/migrate-data-to-volumes.ps1.
+      # Backups stay a host folder so they are easy to reach.
+      - ${CATALOG_OUT_HOST:-holycow_out}:/app/out_catalogs
+      - ${STATE_ROOT_HOST:-holycow_state}:/app/state
       - ${BACKUP_ROOT_HOST:-./runtime_backups}:/app/runtime_backups
       - holycow_models:/app/models
       # The image still bakes the portal, so an image built elsewhere serves it on
@@ -140,8 +145,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-holycow_secret}
       DATABASE_URL: postgresql://${POSTGRES_USER:-holycow}:${POSTGRES_PASSWORD:-holycow_secret}@pgvector:5432/${POSTGRES_DB:-holycow_index}
     volumes:
-      - ${CATALOG_OUT_HOST:-./out_catalogs}:/app/out_catalogs
-      - ${STATE_ROOT_HOST:-./state}:/app/state
+      - ${CATALOG_OUT_HOST:-holycow_out}:/app/out_catalogs
+      - ${STATE_ROOT_HOST:-holycow_state}:/app/state
     depends_on:
       pgvector:
         condition: service_healthy
@@ -149,5 +154,8 @@ services:
 
 volumes:
   pgvector_data:
+  # Crawled catalogs and pages (out_catalogs) and runtime state.
+  holycow_out:
+  holycow_state:
   # Embedding model cache (downloaded once; see HOLYCOW_MODEL_CACHE).
   holycow_models:

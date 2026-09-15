@@ -94,6 +94,8 @@ Services:
 
 Health: `http://127.0.0.1:8777/health` — `pgvector_connected` should be `true`.
 
+Crawled catalogs and runtime state live in the Docker volumes `holycow_out` and `holycow_state` (set `CATALOG_OUT_HOST` / `STATE_ROOT_HOST` to mount folders instead). An older install that kept them in `out_catalogs/` and `state/` moves them in once with `powershell -File scripts/docker/migrate-data-to-volumes.ps1`; the folders are left in place as a backup.
+
 One-off crawler job (same image):
 
 ```bash
