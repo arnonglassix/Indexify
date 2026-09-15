@@ -294,7 +294,7 @@ def authorize_user_capability(request: Request, principal: Principal) -> None:
         editor_paths = {'/api/vendors', '/api/v1/vendors', '/api/vendors/save', '/api/v1/vendors/save',
                         '/api/v1/company-indexes', '/api/v1/index-templates', '/api/v1/vendors/test-scrape', '/v1/catalogs/ingest',
                         '/v1/admin/ai/pre-crawl-probe', '/v1/admin/ai/apply-recipe'}
-        if path in editor_paths or (path.startswith('/v1/admin/companies/') and (
+        if path in editor_paths or path.startswith(('/v1/admin/uploads', '/v1/admin/curation')) or (path.startswith('/v1/admin/companies/') and (
                 path.endswith(('/crawl-schedule', '/crawl-schedule/trigger', '/automation/cancel', '/learning', '/ingest'))
                 or '/search-quality' in path)):
             return

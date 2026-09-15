@@ -176,9 +176,9 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
                 <>
             <div className="section-title">
                 {usesCatalog && usesContent
-                    ? (he ? `חיפוש בקטלוג ובמקורות המידע: ${company.name}` : `Catalog & content search: ${company.name}`)
+                    ? (he ? `חיפוש בקטלוג ובמקורות הידע: ${company.name}` : `Catalog & content search: ${company.name}`)
                     : usesContent
-                        ? (he ? `חיפוש במקורות המידע: ${company.name}` : `Content search: ${company.name}`)
+                        ? (he ? `חיפוש במקורות הידע: ${company.name}` : `Content search: ${company.name}`)
                         : (he ? `חיפוש בקטלוג: ${company.name}` : `Catalog Search: ${company.name}`)}
             </div>
 

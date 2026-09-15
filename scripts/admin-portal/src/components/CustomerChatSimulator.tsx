@@ -287,7 +287,7 @@ export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: Cus
                     </h2>
                     <p style={{ margin: 0, fontSize: '13px', color: '#475569', lineHeight: '1.5' }}>
                         {he
-                            ? 'שיחה אחת לכל שאלה: הסוכן מחפש יחד במוצרים ובמקורות המידע של החברה, דרך אותו כלי MCP ש-Glassix מקבל.'
+                            ? 'שיחה אחת לכל שאלה: הסוכן מחפש יחד במוצרים ובמקורות הידע של החברה, דרך אותו כלי MCP ש-Glassix מקבל.'
                             : 'One chat for every question: the agent searches the company\'s products and knowledge pages together, through the same MCP tool Glassix uses.'}
                     </p>
                 </div>

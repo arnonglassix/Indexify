@@ -251,6 +251,9 @@ export interface CrawledPageRow {
         /** Epoch seconds: when the page's text last changed, and when it was crawled. */
         changed_at?: number | null;
         crawled_at?: number;
+        /** For a page converted from an uploaded file: the file's name. */
+        source_file?: string;
+        curation?: CurationMark;
         images?: { url: string; alt: string }[];
     };
 }
@@ -278,6 +281,143 @@ export async function loadCrawlerPages(
     if (options.includeText === false) q.set('include_text', 'false');
     const resp = await fetch(`/api/pages/live?${q.toString()}`, { method: 'GET', headers: buildCrawlerHeaders(keys, companyId) });
     return handleCrawlerResponse<CrawlerPagesResponse>(resp);
+}
+
+/** Set on a row the operator removed from search or edited by hand. */
+export interface CurationMark {
+    state: 'removed' | 'edited';
+    edited_fields: string[];
+    updated_at?: number;
+}
+
+export type CurationAction = 'remove' | 'restore' | 'edit' | 'revert';
+
+export interface CurationRequest {
+    kind: 'page' | 'product';
+    key: string;
+    action: CurationAction;
+    fields?: Record<string, string | number | null>;
+    label?: string;
+    vendor?: string;
+}
+
+/** Removes, restores, edits or reverts one page or product, then refreshes search. */
+export async function curateItem(keys: ApiKeys, companyId: string, request: CurationRequest) {
+    return handleResponse<UploadPublishResult & { entry: unknown }>(await fetch('/v1/admin/curation', {
+        method: 'POST', headers: buildHeaders(keys, companyId), body: JSON.stringify(request),
+    }));
+}
+
+/** The identity a product keeps between crawls; matches curation_service.product_key. */
+export function productKey(data: Record<string, unknown>): string {
+    return String(data.doc_id || data.url || data.sku || '').trim();
+}
+
+export type UploadStatus = 'processing' | 'ready' | 'needs_mapping' | 'failed';
+
+export interface UploadMeta {
+    file_id: string;
+    filename: string;
+    index_name: string;
+    index_kind: 'catalog' | 'content';
+    format: 'pdf' | 'docx' | 'xlsx' | 'csv';
+    size: number;
+    uploaded_at: number;
+    status: UploadStatus;
+    rows: number;
+    error?: string | null;
+    replaced?: boolean;
+    changes?: { new: number; updated: number; unchanged: number };
+    mapping?: Record<string, string> | null;
+}
+
+export interface UploadField { key: string; label: string }
+
+export interface UploadPreview {
+    columns: string[];
+    mapping: Record<string, string>;
+    sample: string[][];
+    rows: number;
+    fields: UploadField[];
+}
+
+export interface UploadPublishResult {
+    ok: boolean;
+    deferred?: boolean;
+    message?: string;
+    published?: boolean;
+    ingest?: { ingested?: number; error?: string | null };
+}
+
+/** Largest file the server accepts. */
+export const MAX_UPLOAD_BYTES = 50_000_000;
+
+/** Sends one file as the request body, reporting upload progress (0..1). */
+export function uploadFile(
+    keys: ApiKeys,
+    companyId: string,
+    indexName: string,
+    file: File,
+    onProgress?: (fraction: number) => void,
+): Promise<{ upload: UploadMeta; preview?: UploadPreview }> {
+    return new Promise((resolve, reject) => {
+        const q = new URLSearchParams({ index: indexName, filename: file.name });
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `/v1/admin/uploads?${q.toString()}`);
+        const headers = buildHeaders(keys, companyId);
+        delete headers['Content-Type'];
+        Object.entries(headers).forEach(([name, value]) => xhr.setRequestHeader(name, value));
+        xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+        xhr.upload.onprogress = (event) => {
+            if (event.lengthComputable && onProgress) onProgress(event.loaded / event.total);
+        };
+        xhr.onload = () => {
+            let data: { ok?: boolean; detail?: unknown; error?: { message?: string }; upload?: UploadMeta; preview?: UploadPreview } | null = null;
+            try {
+                data = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+            } catch {
+                data = null;
+            }
+            if (xhr.status >= 200 && xhr.status < 300 && data && data.ok !== false && data.upload) {
+                resolve({ upload: data.upload, preview: data.preview });
+                return;
+            }
+            if (xhr.status === 401 && portalSession) window.dispatchEvent(new Event('portal-session-expired'));
+            const detail = data?.detail;
+            reject(new Error(typeof detail === 'string' ? detail : data?.error?.message || `HTTP ${xhr.status}`));
+        };
+        xhr.onerror = () => reject(new Error('Network error while uploading'));
+        xhr.send(file);
+    });
+}
+
+export async function listUploads(keys: ApiKeys, companyId: string, indexName: string) {
+    const q = new URLSearchParams({ index: indexName });
+    return handleResponse<{ items: UploadMeta[]; fields: UploadField[] }>(
+        await fetch(`/v1/admin/uploads?${q.toString()}`, { headers: buildHeaders(keys, companyId) }));
+}
+
+export async function loadUploadPreview(keys: ApiKeys, companyId: string, fileId: string) {
+    return handleResponse<{ upload: UploadMeta; preview: UploadPreview }>(
+        await fetch(`/v1/admin/uploads/${encodeURIComponent(fileId)}/preview`, { headers: buildHeaders(keys, companyId) }));
+}
+
+export async function applyUploadMapping(keys: ApiKeys, companyId: string, fileId: string, mapping: Record<string, string>) {
+    return handleResponse<{ upload: UploadMeta }>(await fetch(`/v1/admin/uploads/${encodeURIComponent(fileId)}/mapping`, {
+        method: 'POST', headers: buildHeaders(keys, companyId), body: JSON.stringify({ mapping }),
+    }));
+}
+
+export async function publishUploads(keys: ApiKeys, companyId: string) {
+    return handleResponse<UploadPublishResult>(await fetch('/v1/admin/uploads/publish', {
+        method: 'POST', headers: buildHeaders(keys, companyId),
+    }));
+}
+
+export async function deleteUpload(keys: ApiKeys, companyId: string, fileId: string) {
+    return handleResponse<UploadPublishResult>(await fetch(`/v1/admin/uploads/${encodeURIComponent(fileId)}`, {
+        method: 'DELETE', headers: buildHeaders(keys, companyId),
+    }));
 }
 
 export async function loadCrawlerPageText(keys: ApiKeys, companyId: string, url: string, vendor?: string): Promise<CrawledPageRow> {

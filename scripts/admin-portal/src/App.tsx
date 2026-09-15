@@ -500,14 +500,14 @@ export default function App() {
         <div className="empty-state">
           <div className="empty-title">{tab === 'companyIndexes'
             ? (lang === 'he' ? 'החברה לא משתמשת בקטלוג מוצרים' : 'This company does not use a product catalog')
-            : (lang === 'he' ? 'החברה לא משתמשת במקורות מידע' : 'This company does not use content sources')}</div>
+            : (lang === 'he' ? 'החברה לא משתמשת במקורות ידע' : 'This company does not use content sources')}</div>
           <p className="empty-copy">
             {lang === 'he'
               ? 'סוגי המידע של החברה נקבעים בניהול החברות. אפשר להפעיל שם את הסוג הזה.'
               : 'A company\'s data types are set in Manage companies, where this type can be switched on.'}
           </p>
           <button className="btn" onClick={() => handleSetTab(other)}>
-            {other === 'contentSources' ? (lang === 'he' ? 'למקורות המידע' : 'Go to content sources') : (lang === 'he' ? 'לאינדקסים' : 'Go to indexes')}
+            {other === 'contentSources' ? (lang === 'he' ? 'למקורות הידע' : 'Go to content sources') : (lang === 'he' ? 'לאינדקסים' : 'Go to indexes')}
           </button>
         </div>
       );

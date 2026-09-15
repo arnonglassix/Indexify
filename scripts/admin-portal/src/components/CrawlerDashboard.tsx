@@ -124,7 +124,7 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
         const [state, logs, live, livePages] = await Promise.all([
             api.loadCrawlerRunState(keys, companyId),
             api.loadCrawlerLogs(keys, companyId, 220),
-            api.loadCrawlerProducts(keys, companyId, 300),
+            api.loadCrawlerProducts(keys, companyId, api.ALL_PAGES),
             // Every page, without its text: a manual crawl easily passes a few hundred
             // pages, and the text is fetched only for the page that is opened.
             hasContentSourceRef.current
@@ -220,6 +220,32 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
         }
     };
 
+    // The operator's removals and edits: saved for good, then search is refreshed.
+    const curate = async (request: api.CurationRequest) => {
+        try {
+            const result = await api.curateItem(keys, companyId, request);
+            const done = {
+                remove: lang === 'he' ? 'הוסר מהחיפוש' : 'Removed from search',
+                restore: lang === 'he' ? 'שוחזר לחיפוש' : 'Restored to search',
+                edit: lang === 'he' ? 'העריכה נשמרה' : 'Edit saved',
+                revert: lang === 'he' ? 'העריכה בוטלה' : 'Edit reverted',
+            }[request.action];
+            if (result.deferred) onToast(`${done}. ${result.message || ''}`, 'info');
+            else if (result.published === false) onToast(`${done}, ${lang === 'he' ? 'אך עדכון החיפוש נכשל' : 'but updating search failed'}: ${result.ingest?.error || ''}`, 'error');
+            else onToast(done, 'success');
+            await refreshRuntime();
+        } catch (err) {
+            onToast(err instanceof Error ? err.message : String(err), 'error');
+            throw err;
+        }
+    };
+
+    const curatePage = (row: api.CrawledPageRow, action: api.CurationAction, fields?: { title: string; markdown: string }) =>
+        curate({ kind: 'page', key: row.data.url, action, fields, label: row.data.title, vendor: row.vendor });
+
+    const curateProduct = (row: { vendor: string; data: Record<string, unknown> }, action: api.CurationAction, fields?: Record<string, string>) =>
+        curate({ kind: 'product', key: api.productKey(row.data), action, fields, label: String(row.data.product_name || ''), vendor: row.vendor });
+
     const filteredProducts = useMemo(() => {
         const q = query.trim().toLowerCase();
         return products.filter((item) => {
@@ -269,6 +295,13 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
     const shownLog = useMemo(() => readableLog(logText, he), [logText, he]);
     const progress = useMemo(() => latestProgress(logText), [logText]);
     const finished = !running && !!startedAt && exitCode === 0;
+    // What the company's crawl sources are called: indexes collect products, knowledge
+    // sources collect pages, and a company may keep either or both.
+    const sourcesWord = sourceKinds.content && !sourceKinds.catalog
+        ? (he ? 'מקורות ידע' : 'content sources')
+        : sourceKinds.content && sourceKinds.catalog
+            ? (he ? 'אינדקסים ומקורות ידע' : 'indexes and content sources')
+            : (he ? 'אינדקסים' : 'indexes');
     const failedRun = !running && exitCode != null && exitCode !== 0;
     const savedSummary = [
         sourceKinds.content || totalPages > 0 ? `${totalPages} ${he ? 'דפים נשמרו' : 'pages saved'}` : '',
@@ -310,7 +343,7 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
             <div className="dashboard-toolbar">
                 <div className="inline" style={{ gap: '8px' }}>
                     <span className="chip">{lang === 'he' ? 'חברה' : 'Company'}: {companyId}</span>
-                    <span className="chip">{lang === 'he' ? 'אינדקסים שנבחרו' : 'Selected'}: {selectedVendors.length}</span>
+                    <span className="chip">{lang === 'he' ? `${sourcesWord} שנבחרו` : 'Selected'}: {selectedVendors.length}</span>
                     <span className="chip">{lang === 'he' ? 'מוצרים' : 'Products'}: {totalProducts}</span>
                     <span className={`chip ${running || finished ? 'ok' : ''}`} role="status" data-testid="crawl-run-status">{runStatus}</span>
                 </div>
@@ -376,7 +409,7 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
                                 onToast('Edit start URLs in Vendor Sources', 'info');
                             }}
                         >
-                            {lang === 'he' ? 'ערוך אינדקסים' : 'Edit indexes'}
+                            {lang === 'he' ? `ערוך ${sourcesWord}` : `Edit ${sourcesWord}`}
                         </button>
                         <span className="meta" style={{ marginTop: 0 }}>
                             {lang === 'he' ? `נבחרו ${selectedVendors.length} מתוך ${vendors.length}` : `Selected ${selectedVendors.length} / ${vendors.length}`}
@@ -427,7 +460,8 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
                     <PageResultsTable
                         rows={pages}
                         loadText={(row) => api.loadCrawlerPageText(keys, companyId, row.data.url, row.vendor)}
-                        emptyLabel={lang === 'he' ? 'אין עמודים עדיין. הפעילו סחיבה על מקור מידע.' : 'No pages yet. Run a crawl on a content source.'}
+                        onCurate={curatePage}
+                        emptyLabel={lang === 'he' ? 'אין עמודים עדיין. הפעילו סחיבה על מקור ידע.' : 'No pages yet. Run a crawl on a content source.'}
                     />
                 </div>
             )}
@@ -445,6 +479,7 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
                 <div className="meta">{lang === 'he' ? `מוצגים ${filteredProducts.length} מתוך ${products.length}` : `Showing ${filteredProducts.length} / ${products.length}`}</div>
                 <ProductResultsTable
                     rows={filteredProducts.map((item) => ({ vendor: item.vendor, data: item.data || {} }))}
+                    onCurate={curateProduct}
                     emptyLabel={lang === 'he' ? 'אין מוצרים עדיין. הפעילו סחיבה או בחרו אינדקס.' : 'No products yet. Start a crawl or pick an index.'}
                 />
             </div>

@@ -125,6 +125,10 @@ class BackupService:
                         directory = active_company_dir(settings.OUT_ROOT, tenant)
                         members = tree(directory, f'out_catalogs/companies/{tenant}', f'OUT_ROOT/companies/{tenant}')
                         catalog_trees.append((directory, members))
+                        # Uploaded files live outside the catalog runs; without them a
+                        # restore would lose every page and product they produced.
+                        tree(settings.STATE_ROOT / 'uploads' / tenant,
+                             f'state/uploads/{tenant}', f'STATE_ROOT/uploads/{tenant}')
                         source(settings.COMPANY_JOBS_DIR / f'{tenant}.jsonl', f'state/company_jobs/{tenant}.jsonl', 'COMPANY_JOBS_DIR')
                 if not cid:
                     for path, relative in [(settings.VENDORS_FILE, 'vendors.json'), (settings.AI_CONFIG_FILE, 'ai_config.json'),

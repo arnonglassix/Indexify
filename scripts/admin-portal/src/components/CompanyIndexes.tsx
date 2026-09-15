@@ -3,6 +3,7 @@ import type { ApiKeys, Company, CompanyIndex } from '../types';
 import * as api from '../api';
 import { useI18n } from '../i18n';
 import { Icon } from './icons';
+import { FileUploadDialog } from './FileUploadDialog';
 
 interface CompanyIndexesProps {
     company: Company;
@@ -87,6 +88,8 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
     const [recalibrating, setRecalibrating] = useState<number | null>(null);
     // The calibration dialog: which index, and what the operator says the crawl missed.
     const [calibrateTarget, setCalibrateTarget] = useState<{ name: string; url: string } | null>(null);
+    // The index whose files dialog is open.
+    const [uploadTarget, setUploadTarget] = useState<string | null>(null);
     const [noteText, setNoteText] = useState('');
     const [jsonInput, setJsonInput] = useState('');
     const [ingesting, setIngesting] = useState(false);
@@ -104,14 +107,14 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                 if (prev >= 0 && prev < rows.length) return prev;
                 return rows.length > 0 ? 0 : -1;
             });
-            if (toast) onToast(lang === 'he' ? `נטענו ${rows.length} אינדקסים` : `Loaded ${rows.length} indexes`, 'success');
+            if (toast) onToast(lang === 'he' ? `נטענו ${rows.length} ${isContent ? 'מקורות ידע' : 'אינדקסים'}` : `Loaded ${rows.length} ${isContent ? 'content sources' : 'indexes'}`, 'success');
         } catch (err) {
             setLoadError(err instanceof Error ? err.message : String(err));
             onToast(`Failed loading indexes: ${err instanceof Error ? err.message : String(err)}`, 'error');
         } finally {
             setLoading(false);
         }
-    }, [keys, onToast, companyId, lang]);
+    }, [keys, onToast, companyId, lang, isContent]);
 
     useEffect(() => {
         loadIndexes(false);
@@ -148,7 +151,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
 
     const saveEditor = async () => {
         if (!editor.name.trim()) {
-            onToast(lang === 'he' ? 'חובה לתת שם לאינדקס' : 'Index name is required', 'error');
+            onToast(lang === 'he' ? (isContent ? 'חובה לתת שם למקור הידע' : 'חובה לתת שם לאינדקס') : (isContent ? 'Content source name is required' : 'Index name is required'), 'error');
             return;
         }
         const row: CompanyIndex = {
@@ -174,7 +177,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
         const next = [...indexes];
         if (selectedIndex >= 0) next[selectedIndex] = row;
         else next.push(row);
-        if (await persist(next, lang === 'he' ? 'האינדקס נשמר' : 'Index saved')) {
+        if (await persist(next, lang === 'he' ? (isContent ? 'מקור הידע נשמר' : 'האינדקס נשמר') : (isContent ? 'Content source saved' : 'Index saved'))) {
             setSelectedIndex(selectedIndex >= 0 ? selectedIndex : next.length - 1);
         }
     };
@@ -187,7 +190,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
     const removeSelected = async () => {
         if (selectedIndex < 0) return;
         const next = indexes.filter((_, i) => i !== selectedIndex);
-        if (await persist(next, lang === 'he' ? 'האינדקס נמחק' : 'Index removed')) {
+        if (await persist(next, lang === 'he' ? (isContent ? 'מקור הידע נמחק' : 'האינדקס נמחק') : (isContent ? 'Content source removed' : 'Index removed'))) {
             setSelectedIndex(next.length ? 0 : -1);
         }
     };
@@ -217,7 +220,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
         const item = indexes[idx];
         const url = ((item.start_urls || [])[0] || '').trim();
         if (!url) {
-            onToast(lang === 'he' ? 'לאינדקס אין כתובת התחלה לכיול' : 'Index has no start URL to calibrate', 'error');
+            onToast(lang === 'he' ? (isContent ? 'למקור הידע אין כתובת התחלה לכיול' : 'לאינדקס אין כתובת התחלה לכיול') : (isContent ? 'Content source has no start URL to calibrate' : 'Index has no start URL to calibrate'), 'error');
             return;
         }
         setRecalibrating(idx);
@@ -320,6 +323,17 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
             <p style={{ color: 'var(--muted)', marginBottom: 16 }}>{t.indexesSub}</p>
             {loadError && <div className="status-error" role="alert">{loadError} <button className="btn ghost btn-xs" onClick={() => { void loadIndexes(); }}>{lang === 'he' ? 'נסה שוב' : 'Retry'}</button></div>}
 
+            {uploadTarget && (
+                <FileUploadDialog
+                    company={company}
+                    keys={keys}
+                    indexName={uploadTarget}
+                    kind={kind}
+                    onClose={() => setUploadTarget(null)}
+                    onToast={onToast}
+                />
+            )}
+
             {calibrateTarget && (() => {
                 const target = indexes.find((item) => item.name.toLowerCase() === calibrateTarget.name.toLowerCase());
                 const previous = [...(target?.calibration_notes || [])].reverse().slice(0, 8);
@@ -395,7 +409,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                         <input className="input" value={wizardUrl} onChange={(e) => setWizardUrl(e.target.value)} placeholder="https://" style={{ direction: 'ltr' }} />
                     </div>
                     <div>
-                        <div className="label">{lang === 'he' ? 'שם האינדקס' : 'Index name'}</div>
+                        <div className="label">{lang === 'he' ? (isContent ? 'שם מקור הידע' : 'שם האינדקס') : (isContent ? 'Content source name' : 'Index name')}</div>
                         <input className="input" value={wizardName} onChange={(e) => setWizardName(e.target.value)} placeholder="Brady" />
                     </div>
                     <div>
@@ -416,7 +430,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
             <div className="form-grid indexes-grid">
                 <div className="card">
                     <div className="inline" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
-                        <div className="label">{lang === 'he' ? 'אינדקסי החברה' : 'Company indexes'}</div>
+                        <div className="label">{lang === 'he' ? (isContent ? 'מקורות הידע של החברה' : 'אינדקסי החברה') : (isContent ? 'Company content sources' : 'Company indexes')}</div>
                         <input className="input" style={{ maxWidth: 220 }} placeholder={lang === 'he' ? 'סינון...' : 'Filter...'} value={filter} onChange={(e) => setFilter(e.target.value)} />
                     </div>
                     <div style={{ overflowX: 'auto', maxHeight: 520 }}>
@@ -428,11 +442,12 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                                     <th>{lang === 'he' ? 'כתובות' : 'URLs'}</th>
                                     <th>{lang === 'he' ? 'סטטוס' : 'Status'}</th>
                                     <th>{lang === 'he' ? 'כיול' : 'Calibrate'}</th>
+                                    <th>{lang === 'he' ? 'קבצים' : 'Files'}</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {filtered.length === 0 ? (
-                                    <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--muted)' }}>{lang === 'he' ? 'אין אינדקסים עדיין' : 'No indexes yet'}</td></tr>
+                                    <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--muted)' }}>{lang === 'he' ? (isContent ? 'אין מקורות ידע עדיין' : 'אין אינדקסים עדיין') : (isContent ? 'No content sources yet' : 'No indexes yet')}</td></tr>
                                 ) : filtered.map(({ item, index }) => (
                                     <tr key={`${item.name}-${index}`} className="clickable-row" onClick={() => setSelectedIndex(index)} style={{ background: selectedIndex === index ? 'var(--accent-pastel)' : undefined }}>
                                         <td>{item.name}</td>
@@ -455,6 +470,18 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                                                 onClick={(e) => { e.stopPropagation(); recalibrateIndex(index); }}
                                             >{recalibrating === index ? '...' : (lang === 'he' ? 'כייל מחדש' : 'Re-calibrate')}</button>
                                         </td>
+                                        <td>
+                                            <button
+                                                className="btn ghost btn-xs"
+                                                style={{ whiteSpace: 'nowrap' }}
+                                                title={isContent
+                                                    ? (lang === 'he' ? 'הוספת PDF, Word, Excel או CSV למקור הידע' : 'Add PDF, Word, Excel or CSV files to this source')
+                                                    : (lang === 'he' ? 'הוספת מוצרים מקובץ Excel או CSV' : 'Add products from an Excel or CSV file')}
+                                                onClick={(e) => { e.stopPropagation(); setUploadTarget(item.name); }}
+                                            >
+                                                <span className="inline" style={{ gap: 4 }}><Icon name="upload" size={13} />{lang === 'he' ? 'הוסף קבצים' : 'Add files'}</span>
+                                            </button>
+                                        </td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -464,7 +491,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
 
                 <div className="card">
                     <div className="inline" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
-                        <div className="label">{lang === 'he' ? 'עריכת אינדקס' : 'Index editor'}</div>
+                        <div className="label">{lang === 'he' ? (isContent ? 'עריכת מקור ידע' : 'עריכת אינדקס') : (isContent ? 'Content source editor' : 'Index editor')}</div>
                         <div className="inline" style={{ gap: 6 }}>
                             <button className="btn ghost btn-xs" onClick={addBlank}>{lang === 'he' ? '+ חדש' : '+ New'}</button>
                             <button className="btn danger btn-xs" onClick={removeSelected} disabled={selectedIndex < 0}>{t.btnDelete}</button>
@@ -472,7 +499,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                     </div>
                     <div className="section">
                         <div className="label">{lang === 'he' ? 'שם' : 'Name'}</div>
-                        <input className="input" aria-label={lang === 'he' ? 'שם אינדקס לעריכה' : 'Index name to edit'} value={editor.name} onChange={(e) => setEditor({ ...editor, name: e.target.value })} />
+                        <input className="input" aria-label={lang === 'he' ? (isContent ? 'שם מקור ידע לעריכה' : 'שם אינדקס לעריכה') : (isContent ? 'Content source name to edit' : 'Index name to edit')} value={editor.name} onChange={(e) => setEditor({ ...editor, name: e.target.value })} />
                     </div>
                     <div className="section">
                         <div className="label">Start URLs</div>

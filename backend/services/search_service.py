@@ -653,6 +653,17 @@ class InMemoryCatalogIndex:
             except Exception as exc:
                 logger.warning("Error reading catalog file %s: %s", p_file, exc)
 
+        try:
+            from .upload_service import load_upload_products
+            all_rows.extend(row for row in load_upload_products() if is_ingestible_product(row))
+        except Exception as exc:
+            logger.warning("Error reading uploaded products: %s", exc)
+        try:
+            from .curation_service import curate_all_products
+            all_rows = curate_all_products(all_rows)
+        except Exception as exc:
+            logger.warning("Error applying catalog corrections: %s", exc)
+
         if not all_rows:
             return 0
         all_rows = filter_ingestible(all_rows)
@@ -947,14 +958,24 @@ class SearchService:
                 logger.error("Failed to ingest %s: %s (catalog files left in place)", products_file_path, exc)
                 errors.append(f"{vendor_dir}: {exc}")
 
+        # Uploaded files are kept outside the crawl runs (see upload_service), so every
+        # company ingest -- a crawl publish or an upload -- adds them from there.
+        from .upload_service import load_upload_products, upload_page_files
+        from .curation_service import curate_products, load as load_curation, page_curator
+        # What the operator removed or corrected by hand outlasts every re-crawl.
+        curation = load_curation(cid) if cid else None
         if cid:
+            all_rows.extend(load_upload_products(cid))
+            all_rows = curate_products(curation, all_rows)
             all_rows = filter_ingestible(all_rows, company_id=cid)
 
         # Content pages are ingested in the same call as products, never separately:
         # a company ingest replaces every row for the tenant, so pages loaded on
         # their own would be deleted by the next catalog ingest.
         from .content_documents import collect_page_rows, drop_repeated_sections
-        page_rows, page_errors = collect_page_rows(root_path, cid or None, dedupe=False)
+        page_rows, page_errors = collect_page_rows(root_path, cid or None, dedupe=False,
+                                                   extra_files=upload_page_files(cid) if cid else None,
+                                                   curate=page_curator(curation))
         page_rows, repeated_sections = drop_repeated_sections(page_rows)
         errors.extend(page_errors)
         product_count = len(all_rows)

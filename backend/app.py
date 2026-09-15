@@ -18,7 +18,7 @@ from starlette.concurrency import run_in_threadpool
 from .core.config import settings
 from .core.database import db_manager
 from .core.security import authorize_catalog, authorize_management
-from .routers import ai_crawler, backups, companies, crawler, health, products, search, security, users, vendors, websocket
+from .routers import ai_crawler, backups, companies, crawler, curation, health, products, search, security, uploads, users, vendors, websocket
 from .mcp.server import mcp_router
 
 logging.basicConfig(
@@ -115,6 +115,8 @@ app.include_router(products.router, dependencies=[Depends(authorize_catalog)])
 app.include_router(websocket.router)
 app.include_router(mcp_router)
 app.include_router(ai_crawler.router, dependencies=[Depends(authorize_management)])
+app.include_router(uploads.router, dependencies=[Depends(authorize_management)])
+app.include_router(curation.router, dependencies=[Depends(authorize_management)])
 app.include_router(users.router, dependencies=[Depends(authorize_management)])
 
 class PortalStatics(StaticFiles):

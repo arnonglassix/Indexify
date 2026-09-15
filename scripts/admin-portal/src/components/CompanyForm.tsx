@@ -77,7 +77,7 @@ const DATA_TYPE_OPTIONS: { id: DataType; icon: string; nameHe: string; nameEn: s
     {
         id: 'content',
         icon: 'link',
-        nameHe: 'מקורות מידע',
+        nameHe: 'מקורות ידע',
         nameEn: 'Content sources',
         descHe: 'שמירת דפי תוכן כמלל מלא: מרכז עזרה, מחירים, תנאים ומדריכים.',
         descEn: 'Keep content pages as full text: help centre, pricing, terms and guides.',

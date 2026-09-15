@@ -51,6 +51,8 @@ const PATHS: Record<string, ReactNode> = {
     check: <><path d="M5 13l4 4L19 7" /></>,
     warning: <><path d="M12 3 2 20h20L12 3Z" /><path d="M12 10v5M12 18h.01" /></>,
     download: <><path d="M12 3v12" /><path d="m7 11 5 5 5-5" /><path d="M4 20h16" /></>,
+    upload: <><path d="M12 16V4" /><path d="m7 9 5-5 5 5" /><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" /></>,
+    file: <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" /><path d="M14 3v5h5" /></>,
     rocket: <><path d="M5 15c-1.5 1.5-2 5-2 5s3.5-.5 5-2" /><path d="M9 11a12 12 0 0 1 8-7c1 3-.5 6-2 8l-4 4-4-4Z" /><circle cx="14.5" cy="9.5" r="1.2" /></>,
     key: <><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8" /><path d="m17 5 2 2M15 7l2 2" /></>,
     chart: <><path d="M4 20V10M10 20V4M16 20v-7M20 20H3" /></>,

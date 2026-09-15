@@ -109,8 +109,8 @@ test('company login -> index -> queued crawl -> publication -> exact SKU search'
     await checkLayout(page);
     await page.screenshot({ path: testInfo.outputPath('crawl-ready.png'), fullPage: true });
     await page.locator('.sidebar').getByRole('button', { name: 'חיפוש', exact: true }).click();
-    await page.getByPlaceholder('חפש מוצרים, רופאים, חלפים...').fill('SAFE-100');
-    await page.getByPlaceholder('חפש מוצרים, רופאים, חלפים...').press('Enter');
+    await page.getByPlaceholder('חפשו מוצר או שאלו שאלה...').fill('SAFE-100');
+    await page.getByPlaceholder('חפשו מוצר או שאלו שאלה...').press('Enter');
     await expect(page.locator('.product-name', { hasText: product.product_name })).toBeVisible();
     await page.getByRole('button', { name: 'תיקון פירוש החיפוש' }).click();
     await page.getByLabel('השאילתה לתיקון').fill('מנעול לחשמלאי');
@@ -118,11 +118,11 @@ test('company login -> index -> queued crawl -> publication -> exact SKU search'
     await page.getByRole('button', { name: 'שמור תיקון', exact: true }).click();
     await expect(page.getByTestId('learning-status')).toContainText('תיקונים: 1');
     expect(state.terms).toEqual(['מנעול', 'מבודד']);
-    await page.getByPlaceholder('חפש מוצרים, רופאים, חלפים...').fill('missing product');
-    await page.getByPlaceholder('חפש מוצרים, רופאים, חלפים...').press('Enter');
+    await page.getByPlaceholder('חפשו מוצר או שאלו שאלה...').fill('missing product');
+    await page.getByPlaceholder('חפשו מוצר או שאלו שאלה...').press('Enter');
     await expect(page.locator('.product-name', { hasText: product.product_name })).toHaveCount(0);
     state.searchFail = true;
-    await page.getByPlaceholder('חפש מוצרים, רופאים, חלפים...').press('Enter');
+    await page.getByPlaceholder('חפשו מוצר או שאלו שאלה...').press('Enter');
     await expect(page.getByRole('alert')).toContainText('שירות החיפוש אינו זמין');
     await checkLayout(page);
     await page.screenshot({ path: testInfo.outputPath('search.png'), fullPage: true });
@@ -286,7 +286,8 @@ test('preloads navigation and limits live product rendering to one page', async 
     await crawl.click();
     const table = page.locator('.product-table');
     await expect(table.locator('tbody tr')).toHaveCount(50);
-    await expect(table.locator('thead th').last()).toHaveText('תמונה');
+    // The live crawl screen can remove or edit a product, so its table ends with actions.
+    await expect(table.locator('thead th').last()).toHaveText('פעולות');
     const badge = table.locator('.index-cell .chip').first();
     await expect(badge).toHaveText('bambulab');
     expect(await badge.evaluate(el => getComputedStyle(el).whiteSpace)).toBe('nowrap');

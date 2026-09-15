@@ -3,7 +3,7 @@
 import json
 import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import PlainTextResponse
 
@@ -117,12 +117,13 @@ def get_live_products(
     request: Request,
     company_id: Optional[str] = Query(default=None),
     vendor: Optional[str] = Query(default=None),
-    limit: int = Query(default=300, ge=1, le=2000),
+    limit: int = Query(default=300, ge=1, le=100000),
 ):
     """Retrieve recently extracted products for the company workspace or global."""
     from ..services.catalog_storage import active_company_dir, catalog_files
 
     company_id = request.state.company_id or None
+    curation = _curation(company_id)
     products: List[Dict[str, Any]] = []
     vendors_found: List[str] = []
 
@@ -161,7 +162,7 @@ def get_live_products(
                             continue
                         try:
                             row = json.loads(line)
-                            products.append({"vendor": v_name, "data": row})
+                            products.append({"vendor": v_name, "data": annotate_curation(curation, "product", row)})
                         except Exception:
                             continue
             except Exception:
@@ -188,8 +189,27 @@ def get_raw_crawler_logs(request: Request):
     return "\n".join(crawler_service.get_logs(limit=1000, company_id=request.state.company_id or None))
 
 
-def _page_files(request: Request) -> List[Path]:
-    """The caller's pages.jsonl files: the running crawl's, else the published ones."""
+def _curation(company_id: Optional[str]):
+    """The company's removals and edits, so the tables show rows as search holds them."""
+    from ..services.curation_service import CurationError, load
+
+    if not company_id:
+        return None
+    try:
+        return load(company_id)
+    except CurationError:
+        return None
+
+
+def annotate_curation(curation, kind: str, row: Dict[str, Any]) -> Dict[str, Any]:
+    from ..services.curation_service import annotate
+
+    return annotate(curation, kind, row) if isinstance(row, dict) else row
+
+
+def _page_files(request: Request) -> List[Tuple[str, Path]]:
+    """(source name, pages.jsonl) for the caller: the running crawl's pages, else the
+    published ones, plus the files uploaded into its content sources."""
     from ..services.catalog_storage import active_company_dir
 
     company_id = request.state.company_id or None
@@ -202,9 +222,15 @@ def _page_files(request: Request) -> List[Path]:
         base = run_dir if run_dir is not None and run_dir.exists() else active_company_dir(settings.OUT_ROOT, company_id)
     else:
         base = settings.OUT_ROOT
-    if not base.exists():
-        return []
-    return [path for path in sorted(base.glob("**/pages.jsonl")) if not path.parent.name.startswith("_")]
+    files = [(path.parent.name, path) for path in sorted(base.glob("**/pages.jsonl"))
+             if not path.parent.name.startswith("_")] if base.exists() else []
+    if company_id:
+        from ..services.upload_service import UploadError, upload_page_files
+        try:
+            files.extend(upload_page_files(company_id))
+        except UploadError:
+            pass
+    return files
 
 
 def _page_rows(page_file: Path):
@@ -243,19 +269,20 @@ def get_live_pages(
     screen can list every page and fetch one page's text when it is opened.
     """
     company_id = request.state.company_id or None
+    curation = _curation(company_id)
     pages: List[Dict[str, Any]] = []
     sources_found: List[str] = []
     source_counts: Dict[str, int] = {}
     total = 0
     pdf_pages = 0
 
-    for page_file in _page_files(request):
-        source_name = page_file.parent.name
+    for source_name, page_file in _page_files(request):
         if source_name not in sources_found:
             sources_found.append(source_name)
         if vendor and source_name.lower() != vendor.lower():
             continue
         for row in _page_rows(page_file):
+            row = annotate_curation(curation, "page", row)
             total += 1
             is_pdf = _is_pdf_page(row)
             pdf_pages += is_pdf
@@ -280,11 +307,11 @@ def get_live_pages(
 @router.get("/api/pages/text")
 def get_page_text(request: Request, url: str = Query(..., min_length=1), vendor: Optional[str] = Query(default=None)):
     """One captured page with its Markdown, for the page preview."""
-    for page_file in _page_files(request):
-        source_name = page_file.parent.name
+    for source_name, page_file in _page_files(request):
         if vendor and source_name.lower() != vendor.lower():
             continue
         for row in _page_rows(page_file):
             if row.get("url") == url:
-                return {"ok": True, "vendor": source_name, "data": {**row, "is_pdf": _is_pdf_page(row)}}
+                shown = annotate_curation(_curation(request.state.company_id or None), "page", row)
+                return {"ok": True, "vendor": source_name, "data": {**shown, "is_pdf": _is_pdf_page(row)}}
     raise HTTPException(status_code=404, detail="Page not found")

@@ -16,7 +16,7 @@ import json
 import logging
 import re
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 logger = logging.getLogger("holycow.content_documents")
 
@@ -167,7 +167,10 @@ def drop_repeated_sections(rows: List[Dict[str, Any]]) -> Tuple[List[Dict[str, A
 
 
 def collect_page_rows(out_root: str | Path, company_id: Optional[str] = None, *,
-                      dedupe: bool = True) -> Tuple[List[Dict[str, Any]], List[str]]:
+                      dedupe: bool = True,
+                      extra_files: Optional[Iterable[Tuple[str, Path]]] = None,
+                      curate: Optional[Callable[[Dict[str, Any]], Optional[Dict[str, Any]]]] = None,
+                      ) -> Tuple[List[Dict[str, Any]], List[str]]:
     """Every content page under `out_root`, as search rows. Errors are returned
     rather than raised so one damaged file cannot block a catalog ingest.
     Repeated section text is dropped unless `dedupe` is False, for a caller that
@@ -175,8 +178,10 @@ def collect_page_rows(out_root: str | Path, company_id: Optional[str] = None, *,
     rows: List[Dict[str, Any]] = []
     errors: List[str] = []
     cid = str(company_id or "").strip().lower()
-    for path in page_files(out_root, cid or None):
-        vendor = path.parent.name
+    sources = [(path.parent.name, path) for path in page_files(out_root, cid or None)]
+    # (index name, pages.jsonl) kept elsewhere -- uploaded files -- under their index's name.
+    sources.extend((str(vendor), Path(path)) for vendor, path in (extra_files or []))
+    for vendor, path in sources:
         if vendor.startswith("_"):
             continue
         inferred = cid or _company_from_path(path)
@@ -193,6 +198,11 @@ def collect_page_rows(out_root: str | Path, company_id: Optional[str] = None, *,
                     except ValueError as exc:
                         errors.append(f"{vendor}/pages.jsonl:{number}: {exc}")
                         continue
+                    if curate is not None:
+                        # The operator's removals and edits (curation_service).
+                        page = curate(page)
+                        if page is None:
+                            continue
                     rows.extend(rows_for_page(page, company_id=inferred, vendor=vendor))
         except OSError as exc:
             logger.error("Failed reading %s: %s", path, exc)

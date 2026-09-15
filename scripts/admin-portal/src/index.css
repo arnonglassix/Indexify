@@ -896,6 +896,70 @@ code {
   transition: width 0.6s ease;
 }
 
+.danger-pill {
+  color: var(--accent-rose, #e11d48);
+  background: var(--accent-rose-pastel, #ffe4e6);
+}
+
+.upload-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 28px 16px;
+  border: 2px dashed var(--line, #e2e8f0);
+  border-radius: 14px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.upload-drop:hover,
+.upload-drop:focus-visible,
+.upload-drop.active {
+  border-color: var(--accent);
+  background: var(--accent-pastel);
+  outline: none;
+}
+
+.upload-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.upload-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 10px;
+}
+
+.upload-item-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.upload-item-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.upload-item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
 .crawler-vendors-list {
   display: flex;
   flex-direction: column;
