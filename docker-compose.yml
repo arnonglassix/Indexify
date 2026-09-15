@@ -27,7 +27,9 @@ services:
       RETRIEVAL_SUPER_ADMIN_KEYS: ${RETRIEVAL_SUPER_ADMIN_KEYS:-}
       RETRIEVAL_CORS_ORIGINS: ${RETRIEVAL_CORS_ORIGINS:-}
       RETRIEVAL_DISABLE_AUTOMATION: ${RETRIEVAL_DISABLE_AUTOMATION:-false}
-      HOLYCOW_MODEL_CACHE: /app/state/models
+      # The embedding model lives in a Docker volume, not in ./state: reading its
+      # 240 MB through the Windows folder mount took ~27 s of every server start.
+      HOLYCOW_MODEL_CACHE: /app/models
       RETRIEVAL_QUERY_AI_TIMEOUT: ${RETRIEVAL_QUERY_AI_TIMEOUT:-2}
       RETRIEVAL_QUERY_AI_BUDGET: ${RETRIEVAL_QUERY_AI_BUDGET:-30}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
@@ -55,6 +57,7 @@ services:
       - ${CATALOG_OUT_HOST:-./out_catalogs}:/app/out_catalogs
       - ${STATE_ROOT_HOST:-./state}:/app/state
       - ${BACKUP_ROOT_HOST:-./runtime_backups}:/app/runtime_backups
+      - holycow_models:/app/models
       # The image still bakes the portal, so an image built elsewhere serves it on
       # its own. Mounting the host build over it means a portal change needs only
       # `npm run build` in scripts/admin-portal, not a rebuild of a 2.5 GB image --
@@ -146,3 +149,5 @@ services:
 
 volumes:
   pgvector_data:
+  # Embedding model cache (downloaded once; see HOLYCOW_MODEL_CACHE).
+  holycow_models:
