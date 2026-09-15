@@ -71,6 +71,8 @@ class AutomationService:
         return Path(settings.COMPANY_JOBS_DIR) / "_automation_state.json"
 
     def _persist_state(self) -> None:
+        # Every queue or phase change passes through here.
+        self.invalidate_status()
         atomic_json(self._state_path(), {
             "version": 1,
             "pending": [{"company_id": cid, **self._pending_jobs.get(cid, {})} for cid in self._queue],
@@ -167,6 +169,7 @@ class AutomationService:
                 handle.write(line + "\n")
                 handle.flush()
                 os.fsync(handle.fileno())
+        self.invalidate_status()
 
     def recent_jobs(self, company_id: str, limit: int = 20) -> List[Dict[str, Any]]:
         cid = str(company_id or "").strip().lower()
@@ -441,9 +444,34 @@ class AutomationService:
         from .catalog_quality import measure_company
         from .index_service import index_service
 
+        import copy
+        from .catalog_storage import active_company_dir
+
         names = index_service.enabled_names(cid)
         out_root = self._running_output_root if self._running_company == cid else None
-        return measure_company(cid, out_root=out_root or str(settings.OUT_ROOT), vendor_names=names)
+        root = out_root or str(settings.OUT_ROOT)
+        # The company status is polled every few seconds by several screens, and
+        # measuring reads every catalog file. The result only changes when those files
+        # do, so it is kept until one of them is rewritten.
+        try:
+            directory = active_company_dir(root, cid)
+            signature = tuple(sorted(
+                (str(path), stat.st_mtime_ns, stat.st_size)
+                for pattern in ("*/products.jsonl", "*/pages.jsonl", "*/catalog_entries.jsonl")
+                for path in directory.glob(pattern)
+                for stat in (path.stat(),)
+            ))
+        except (OSError, ValueError):
+            signature = None
+        key = (cid, root, tuple(sorted(str(name) for name in (names or []))))
+        cache = self.__dict__.setdefault("_quality_cache", {})
+        cached = cache.get(key)
+        if signature is not None and cached and cached[0] == signature:
+            return copy.deepcopy(cached[1])
+        quality = measure_company(cid, out_root=root, vendor_names=names)
+        if signature is not None:
+            cache[key] = (signature, copy.deepcopy(quality))
+        return quality
 
     def _persist_index_quality(self, cid: str, quality: Dict[str, Any], *, status: str) -> None:
         from .index_service import index_service
@@ -964,7 +992,42 @@ class AutomationService:
             self._start_next_if_idle()
             return self.queue_snapshot()
 
+    # How long an idle company's status may be served from memory. Several screens poll
+    # it every few seconds, and building it reads the schedule, the indexes, the job log
+    # and every catalog file -- slow on a mounted host folder. Any change the service
+    # knows about (a job event, the queue, a phase, saved indexes or schedule) discards
+    # it at once; the limit only bounds changes made to the files from outside.
+    STATUS_TTL_SEC = 10.0
+
+    def invalidate_status(self) -> None:
+        self.__dict__["_status_version"] = self.__dict__.get("_status_version", 0) + 1
+
     def get_company_status(self, company_id: str) -> Dict[str, Any]:
+        import copy
+        from .crawler_service import crawler_service
+
+        cid = str(company_id or "").strip().lower()
+        snap = self.queue_snapshot()
+        crawler = crawler_service.get_status()
+        # A company being crawled, queued or recovered is always shown live.
+        busy = (snap["running_company_id"] == cid or cid in snap["pending"] or cid in self._interrupted
+                or (crawler.running and crawler.active_company_id == cid))
+        version = self.__dict__.get("_status_version", 0)
+        cache = self.__dict__.setdefault("_status_cache", {})
+        hit = cache.get(cid)
+        now = time.monotonic()
+        if not busy and hit and hit[0] == version and now - hit[1] < self.STATUS_TTL_SEC:
+            return copy.deepcopy(hit[2])
+        status = self._compute_company_status(cid)
+        if busy:
+            cache.pop(cid, None)
+        else:
+            # Stamped with the version read before building: a change made meanwhile
+            # leaves this entry already stale.
+            cache[cid] = (version, now, copy.deepcopy(status))
+        return status
+
+    def _compute_company_status(self, company_id: str) -> Dict[str, Any]:
         from .company_service import company_service
         from .crawler_service import crawler_service
         from .index_service import index_service

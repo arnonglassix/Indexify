@@ -405,6 +405,11 @@ class CompanyService:
     @tracked('schedule')
     def save_company_crawl_schedule(self, company_id: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         cid = self._normalize_id(company_id)
+        try:
+            from .automation_service import automation_service
+            automation_service.invalidate_status()
+        except Exception:
+            pass
         current = self.get_company_crawl_schedule(cid)
         current.update(payload)
         current["company_id"] = cid

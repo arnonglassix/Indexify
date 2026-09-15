@@ -21,6 +21,11 @@ function text(v: unknown): string {
     return String(v ?? '').trim();
 }
 
+// The page and product lists are the heavy part of this screen. While a crawl runs
+// they change all the time; otherwise only when someone acts on them, so between
+// crawls they are refreshed this often instead of on every status poll.
+const IDLE_LISTS_MS = 30_000;
+
 /** The bar that is moving now: percentage of pages done out of done plus queued. */
 function CrawlProgressBar({ progress, running, he }: { progress: CrawlProgress; running: boolean; he: boolean }) {
     const unit = progressUnit(progress, he);
@@ -118,29 +123,39 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
         setSelectionTouched(false);
         setSelectedVendors([]);
         setProductVendor('all');
+        listsLoadedAt.current = 0;
     }, [companyId]);
 
-    const refreshRuntime = useCallback(async () => {
+    const listsLoadedAt = useRef(0);
+    const runningRef = useRef(false);
+
+    /** `reload === true` fetches the lists now; the polling hook passes an AbortSignal. */
+    const refreshRuntime = useCallback(async (reload?: boolean | AbortSignal) => {
+        const loadLists = reload === true || runningRef.current || Date.now() - listsLoadedAt.current > IDLE_LISTS_MS;
         const [state, logs, live, livePages] = await Promise.all([
             api.loadCrawlerRunState(keys, companyId),
             api.loadCrawlerLogs(keys, companyId, 220),
-            api.loadCrawlerProducts(keys, companyId, api.ALL_PAGES),
+            loadLists ? api.loadCrawlerProducts(keys, companyId, api.ALL_PAGES) : null,
             // Every page, without its text: a manual crawl easily passes a few hundred
             // pages, and the text is fetched only for the page that is opened.
-            hasContentSourceRef.current
+            loadLists && hasContentSourceRef.current
                 ? api.loadCrawlerPages(keys, companyId, api.ALL_PAGES, { includeText: false }).catch(() => null)
                 : null,
         ]);
+        runningRef.current = Boolean(state.running);
         setRunning(Boolean(state.running));
         setPauseRequested(Boolean(state.pause_requested));
         setPid(state.pid);
         setStartedAt(state.started_at_epoch);
         setExitCode(state.exit_code);
         setLogText(text(logs.text));
-        setProducts(Array.isArray(live.products) ? live.products : []);
-        setPages(livePages && Array.isArray(livePages.pages) ? livePages.pages : []);
-        setTotalPages(Number(livePages?.total_pages || 0));
-        setTotalProducts(Number(live.total_products || 0));
+        if (live) {
+            listsLoadedAt.current = Date.now();
+            setProducts(Array.isArray(live.products) ? live.products : []);
+            setPages(livePages && Array.isArray(livePages.pages) ? livePages.pages : []);
+            setTotalPages(Number(livePages?.total_pages || 0));
+            setTotalProducts(Number(live.total_products || 0));
+        }
     }, [keys, companyId]);
 
     const refreshAll = useCallback(async (toast = false) => {
@@ -233,7 +248,7 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
             if (result.deferred) onToast(`${done}. ${result.message || ''}`, 'info');
             else if (result.published === false) onToast(`${done}, ${lang === 'he' ? 'אך עדכון החיפוש נכשל' : 'but updating search failed'}: ${result.ingest?.error || ''}`, 'error');
             else onToast(done, 'success');
-            await refreshRuntime();
+            await refreshRuntime(true);
         } catch (err) {
             onToast(err instanceof Error ? err.message : String(err), 'error');
             throw err;

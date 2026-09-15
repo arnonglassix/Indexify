@@ -337,6 +337,15 @@ export default function App() {
     return () => window.removeEventListener('portal-session-expired', expired);
   }, []);
 
+  // Once a company is open, fetch the code of every company screen in the background,
+  // so a click in the menu shows the screen at once instead of "loading screen".
+  const openCompanyId = activeCompany?.company_id;
+  useEffect(() => {
+    if (!openCompanyId) return;
+    const handle = window.setTimeout(() => COMPANY_TABS.forEach((screen) => preloadScreen(screen)), 400);
+    return () => window.clearTimeout(handle);
+  }, [openCompanyId]);
+
   useEffect(() => {
     if (userMode) {
       let cancelled = false;

@@ -181,6 +181,11 @@ class IndexService:
         cid = _normalize_id(company_id)
         if not cid:
             raise ValueError("company_id is required")
+        try:
+            from .automation_service import automation_service
+            automation_service.invalidate_status()
+        except Exception:
+            pass
         previous = {row["name"].lower(): row for row in self.get_indexes(cid)}
         explicit_recrawl = {
             str(row.get("name") or "").strip().lower(): bool(row.get("needs_recrawl"))

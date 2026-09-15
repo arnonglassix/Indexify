@@ -2,6 +2,7 @@
 
 import json
 import os
+import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from fastapi import APIRouter, HTTPException, Query, Request, Response
@@ -141,7 +142,9 @@ def get_live_products(
     for base_dir in search_dirs:
         if not base_dir.exists():
             continue
-        p_files = list(base_dir.glob("**/products.jsonl")) if company_id else catalog_files(settings.OUT_ROOT)
+        # One level down: an index's folder also holds thousands of cached pages, and a
+        # recursive search walked all of them on every poll of the crawl screen.
+        p_files = list(base_dir.glob("*/products.jsonl")) if company_id else catalog_files(settings.OUT_ROOT)
         # Sort files so roborock or the requested vendor comes first if relevant
         if vendor:
             p_files.sort(key=lambda p: 0 if p.parent.name.lower() == vendor.lower() else 1)
@@ -222,7 +225,9 @@ def _page_files(request: Request) -> List[Tuple[str, Path]]:
         base = run_dir if run_dir is not None and run_dir.exists() else active_company_dir(settings.OUT_ROOT, company_id)
     else:
         base = settings.OUT_ROOT
-    files = [(path.parent.name, path) for path in sorted(base.glob("**/pages.jsonl"))
+    # A company's sources sit one level down; searching deeper walks the page caches.
+    pattern = "*/pages.jsonl" if company_id else "**/pages.jsonl"
+    files = [(path.parent.name, path) for path in sorted(base.glob(pattern))
              if not path.parent.name.startswith("_")] if base.exists() else []
     if company_id:
         from ..services.upload_service import UploadError, upload_page_files
@@ -246,6 +251,33 @@ def _page_rows(page_file: Path):
                     continue
     except OSError:
         return
+
+
+_SUMMARY_CACHE: Dict[str, Tuple[int, int, List[Dict[str, Any]]]] = {}
+_SUMMARY_LOCK = threading.Lock()
+
+
+def _page_summaries(page_file: Path) -> List[Dict[str, Any]]:
+    """A pages file's rows without their Markdown, parsed once per version of the file.
+
+    The crawl screen asks for the list every few seconds. Parsing megabytes of page
+    text each time took about a second, and held up every other request meanwhile.
+    The rows are shared between requests and must not be modified by callers."""
+    try:
+        stat = page_file.stat()
+    except OSError:
+        return []
+    key = str(page_file)
+    with _SUMMARY_LOCK:
+        cached = _SUMMARY_CACHE.get(key)
+    if cached and cached[0] == stat.st_mtime_ns and cached[1] == stat.st_size:
+        return cached[2]
+    rows = [{name: value for name, value in row.items() if name != "markdown"} for row in _page_rows(page_file)]
+    with _SUMMARY_LOCK:
+        if len(_SUMMARY_CACHE) > 256:
+            _SUMMARY_CACHE.clear()
+        _SUMMARY_CACHE[key] = (stat.st_mtime_ns, stat.st_size, rows)
+    return rows
 
 
 def _is_pdf_page(row: Dict[str, Any]) -> bool:
@@ -281,7 +313,7 @@ def get_live_pages(
             sources_found.append(source_name)
         if vendor and source_name.lower() != vendor.lower():
             continue
-        for row in _page_rows(page_file):
+        for row in (_page_rows(page_file) if include_text else _page_summaries(page_file)):
             row = annotate_curation(curation, "page", row)
             total += 1
             is_pdf = _is_pdf_page(row)

@@ -280,7 +280,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
     const runProbe = () => {
         const url = wizardUrl.trim();
         if (!url) {
-            onToast(lang === 'he' ? 'הדבק כתובת אתר' : 'Paste a catalog URL', 'error');
+            onToast(lang === 'he' ? 'הדבק כתובת אתר' : (isContent ? 'Paste the content source URL' : 'Paste a catalog URL'), 'error');
             return;
         }
         const name = (wizardName || slugFromUrl(url)).trim();
@@ -319,8 +319,10 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
 
     return (
         <div style={{ direction: dir }}>
-            <div className="section-title">{t.indexesTitle}</div>
-            <p style={{ color: 'var(--muted)', marginBottom: 16 }}>{t.indexesSub}</p>
+            <div className="section-title">{isContent ? (lang === 'he' ? 'מקורות ידע לסחיבה' : 'Content sources to crawl') : t.indexesTitle}</div>
+            <p style={{ color: 'var(--muted)', marginBottom: 16 }}>{isContent
+                ? (lang === 'he' ? 'מקורות הידע של החברה: אתרים, מרכזי עזרה ומסמכים. כל מקור ידע מבודד ללקוח זה בלבד.' : "The company's knowledge sources: sites, help centres and documents. Each is isolated to this client.")
+                : t.indexesSub}</p>
             {loadError && <div className="status-error" role="alert">{loadError} <button className="btn ghost btn-xs" onClick={() => { void loadIndexes(); }}>{lang === 'he' ? 'נסה שוב' : 'Retry'}</button></div>}
 
             {uploadTarget && (
@@ -402,10 +404,10 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
             })()}
 
             <div className="card">
-                <div className="label">{t.addIndexWizard}</div>
+                <div className="label">{isContent ? (lang === 'he' ? 'הוספת מקור ידע חכם' : 'Add a smart content source') : t.addIndexWizard}</div>
                 <div className="form-grid">
                     <div>
-                        <div className="label">{t.pasteUrlLabel}</div>
+                        <div className="label">{isContent ? (lang === 'he' ? 'כתובת אתר למקור הידע' : 'Content source website URL') : t.pasteUrlLabel}</div>
                         <input className="input" value={wizardUrl} onChange={(e) => setWizardUrl(e.target.value)} placeholder="https://" style={{ direction: 'ltr' }} />
                     </div>
                     <div>
