@@ -31,6 +31,10 @@ class RetryableGlassixError(GlassixApiError):
     pass
 
 
+class RateLimitedGlassixError(GlassixApiError):
+    """429: Glassix allows a fixed number of requests per endpoint per minute."""
+
+
 @dataclass
 class SyncResult:
     vendor: str
@@ -81,6 +85,10 @@ class GlassixClient:
         url = f"{self.base}{endpoint}"
         response = self._session.request(method=method, url=url, headers=headers, json=json_body, params=params, timeout=API_TIMEOUT_SEC)
 
+        if response.status_code == 429:
+            # The limit is counted per minute, so retrying within seconds only spends
+            # more of the same minute; the caller waits for the next window instead.
+            raise RateLimitedGlassixError(response.status_code, endpoint, response.text)
         if response.status_code in RETRYABLE_STATUS:
             raise RetryableGlassixError(response.status_code, endpoint, response.text)
         if response.status_code >= 400:

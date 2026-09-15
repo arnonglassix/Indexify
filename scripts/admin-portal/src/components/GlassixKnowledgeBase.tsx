@@ -40,6 +40,7 @@ const STAGES: Record<string, [string, string]> = {
     connecting: ['מתחבר ל-Glassix', 'Connecting to Glassix'],
     collecting: ['אוסף מוצרים ודפים מהחיפוש', 'Collecting products and pages from search'],
     pushing: ['שולח ל-Glassix', 'Sending to Glassix'],
+    rate_limited: ['Glassix ביקש להאט, ממתין לדקה הבאה', 'Glassix asked to slow down; waiting for the next minute'],
 };
 
 /** The company's Glassix knowledge base connection: switched on with one checkbox, which
@@ -319,6 +320,16 @@ export function GlassixKnowledgeBase({ company, keys, onToast }: GlassixKnowledg
                     <div className="meta">{total
                         ? (he ? `${done.toLocaleString()} מתוך ${total.toLocaleString()} (${percent}%)` : `${done.toLocaleString()} of ${total.toLocaleString()} (${percent}%)`)
                         : (he ? 'מכין את הדחיפה…' : 'Preparing…')}</div>
+                    {status.stage === 'rate_limited' && status.wait_until ? (
+                        <div className="meta">{he
+                            ? `ממשיך בעוד ${Math.max(0, Math.round(status.wait_until - Date.now() / 1000))} שניות`
+                            : `Resuming in ${Math.max(0, Math.round(status.wait_until - Date.now() / 1000))} seconds`}</div>
+                    ) : null}
+                    {total > done && status.per_minute ? (
+                        <div className="meta">{he
+                            ? `Glassix מאפשר עד 60 בקשות בדקה, לכן נשלחים עד ${status.per_minute} פריטים בדקה. פריטים שלא השתנו מדולגים מיד. נותרו לכל היותר כ-${Math.ceil((total - done) / status.per_minute)} דקות.`
+                            : `Glassix allows 60 requests a minute, so up to ${status.per_minute} items are sent per minute. Unchanged items are skipped at once. At most about ${Math.ceil((total - done) / status.per_minute)} minutes left.`}</div>
+                    ) : null}
                     <div className="chip-row">
                         {counts.map(([key, heLabel, enLabel]) => (
                             <span key={key} className="chip">{he ? heLabel : enLabel}: <bdi>{Number(status[key] || 0).toLocaleString()}</bdi></span>

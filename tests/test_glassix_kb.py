@@ -7,7 +7,7 @@ import pytest
 from backend.core.config import settings
 from backend.services import configuration_history
 from backend.services.glassix_kb import GlassixConfigError, GlassixKnowledgeBase, explain
-from pipeline.glassix import GlassixApiError
+from pipeline.glassix import GlassixApiError, RateLimitedGlassixError
 
 FULL = {"enabled": True, "workspace": "acme", "api_key": "fixture-key", "api_secret": "fixture-secret", "user_name": "api@fixture.invalid"}
 NOT_IN_DEPARTMENT = '{"message":"The user api@api.com doesn\'t exist or is not in this department."}'
@@ -154,6 +154,48 @@ def test_a_failed_sign_in_is_recorded_for_the_screen(kb):
     result = kb.push("acme")
     assert result["state"] == "failed" and "User name" in result["error"]
     assert kb.status("acme")["error"] == result["error"]
+
+
+def fake_time(kb):
+    """A clock that only moves when the push sleeps; returns the sleeps."""
+    now, sleeps = [0.0], []
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        now[0] += seconds
+
+    kb.clock, kb.sleep = (lambda: now[0]), sleep
+    return sleeps
+
+
+def test_writes_are_paced_under_the_glassix_limit(kb):
+    sleeps = fake_time(kb)
+    write_catalog([product(f"Item {n}", f"https://fixture.invalid/{n}") for n in range(5)], [])
+    kb.save_config("acme", {**FULL, "include_pages": False})
+    assert kb.push("acme")["created"] == 5
+    assert len(sleeps) == 4 and all(abs(seconds - 60 / 50) < 1e-9 for seconds in sleeps)
+    sleeps.clear()
+    # Unchanged items send nothing, so they are not slowed down.
+    assert kb.push("acme")["skipped"] == 5 and sleeps == []
+
+
+def test_a_rate_limited_write_waits_for_the_next_minute_and_is_sent(kb):
+    class Limited(FakeGlassix):
+        refusals = 1
+
+        def create_content(self, payload):
+            if self.refusals:
+                self.refusals -= 1
+                raise RateLimitedGlassixError(429, "/contents/create", '{"ErrorMessage":"Rate limit exceeded."}')
+            return super().create_content(payload)
+
+    kb.client_factory = Limited()
+    sleeps = fake_time(kb)
+    write_catalog([product("Lock", "https://fixture.invalid/lock")], [])
+    kb.save_config("acme", {**FULL, "include_pages": False})
+    result = kb.push("acme")
+    assert (result["created"], result["failed"]) == (1, 0)
+    assert 61 in sleeps and "wait_until" not in result
 
 
 def test_push_refuses_when_switched_off(kb):

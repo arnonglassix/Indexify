@@ -1123,7 +1123,10 @@ export interface GlassixKbConfig {
 export interface GlassixKbStatus {
     state: 'idle' | 'running' | 'done' | 'done_with_errors' | 'failed';
     /** While running: queued, connecting, collecting (reading search) or pushing. */
-    stage?: 'queued' | 'connecting' | 'collecting' | 'pushing';
+    stage?: 'queued' | 'connecting' | 'collecting' | 'pushing' | 'rate_limited';
+    /** Writes sent per minute at most, under Glassix's limit; while rate limited, when sending resumes. */
+    per_minute?: number;
+    wait_until?: number;
     /** Snippets to send, and how many were handled so far. */
     total?: number;
     done?: number;

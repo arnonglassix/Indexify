@@ -40,6 +40,10 @@ MAX_ERRORS = 20
 # Glassix refuses a snippet with fewer words than this.
 MIN_WORDS = 3
 PROGRESS_EVERY = 10
+# Glassix allows 60 requests per endpoint per minute; writes stay under it with room to spare.
+WRITES_PER_MINUTE = 50
+RATE_LIMIT_WAIT_SEC = 61
+RATE_LIMIT_RETRIES = 3
 
 
 class GlassixConfigError(ValueError):
@@ -100,7 +104,7 @@ def _glassix_message(body: Any) -> str:
     except (TypeError, ValueError):
         return str(body or "")[:200]
     if isinstance(data, dict):
-        return str(data.get("message") or data.get("Message") or body)[:200]
+        return str(data.get("message") or data.get("Message") or data.get("ErrorMessage") or body)[:200]
     return str(body)[:200]
 
 
@@ -112,6 +116,8 @@ def explain(exc: Exception) -> str:
     if isinstance(exc, GlassixApiError):
         message = _glassix_message(exc.body)
         lowered = message.lower()
+        if exc.status_code == 429:
+            return "Glassix הגביל את קצב הבקשות (עד 60 בדקה) גם אחרי המתנה. הפריט יישלח שוב בדחיפה הבאה."
         if "not in this department" in lowered or "doesn't exist" in lowered:
             return ("משתמש ה-API לא קיים ב-Glassix או לא שייך למחלקה של המפתח. ב-User name צריך להיות "
                     f"מייל של משתמש קיים במחלקה. (Glassix: {message})")
@@ -189,6 +195,10 @@ class GlassixKnowledgeBase:
         self._again: set = set()
         # Tests replace this with a fake; normally pipeline.glassix.GlassixClient.
         self.client_factory: Optional[Callable[..., Any]] = None
+        # Time, replaceable in tests, and when the next write to Glassix may go out.
+        self.clock: Callable[[], float] = time.monotonic
+        self.sleep: Callable[[float], None] = time.sleep
+        self._next_write = 0.0
 
     # ----- settings -----
 
@@ -262,6 +272,38 @@ class GlassixKnowledgeBase:
             return {"ok": False, "error": explain(exc), **tested}
         return {"ok": True, "categories": sorted(name for name in names if name), **tested}
 
+    def _pace(self) -> None:
+        """Spaces writes to Glassix evenly, so a large push stays under its per-minute limit."""
+        now = self.clock()
+        if self._next_write > now:
+            self.sleep(self._next_write - now)
+            now = self.clock()
+        self._next_write = max(now, self._next_write) + 60.0 / WRITES_PER_MINUTE
+
+    def _send(self, client: Any, state: Dict[str, Any], key: str, payload: Dict[str, Any], checksum: str,
+              status: Dict[str, Any], company_id: str) -> str:
+        """Creates or updates one snippet; created, updated or skipped. When Glassix says
+        the minute's requests are used up, waits for the next minute and tries again."""
+        from pipeline.glassix import RateLimitedGlassixError, _upsert_content
+
+        ids, sums = state["fingerprint_to_id"], state["fingerprint_to_checksum"]
+        if ids.get(key) and sums.get(key) == checksum:
+            return "skipped"  # nothing is sent, so nothing counts against the limit
+        for attempt in range(RATE_LIMIT_RETRIES + 1):
+            self._pace()
+            try:
+                return _upsert_content(client, ids, sums, key, payload, checksum)
+            except RateLimitedGlassixError:
+                if attempt == RATE_LIMIT_RETRIES:
+                    raise
+                status.update(stage="rate_limited", wait_until=int(time.time()) + RATE_LIMIT_WAIT_SEC)
+                self._write_status(company_id, status)
+                self.sleep(RATE_LIMIT_WAIT_SEC)
+                status["stage"] = "pushing"
+                status.pop("wait_until", None)
+                self._write_status(company_id, status)
+        raise AssertionError("unreachable")
+
     def status(self, company_id: str) -> Dict[str, Any]:
         return _read(_folder(company_id) / "status.json") or {"state": "idle"}
 
@@ -271,7 +313,7 @@ class GlassixKnowledgeBase:
     def push(self, company_id: str) -> Dict[str, Any]:
         """Writes what search holds into Glassix, recording its progress as it goes, and
         returns what happened."""
-        from pipeline.glassix import _upsert_content, build_snippet, chunk_text, content_checksum, fingerprint, pick_category_id
+        from pipeline.glassix import build_snippet, chunk_text, content_checksum, fingerprint, pick_category_id
         from pipeline.storage import load_sync_state, save_sync_state
 
         config = self.get_config(company_id)
@@ -280,7 +322,8 @@ class GlassixKnowledgeBase:
         validate(config)
         status: Dict[str, Any] = {"state": "running", "stage": "connecting", "started_at": int(time.time()),
                                   "total": 0, "done": 0, "created": 0, "updated": 0, "skipped": 0, "failed": 0,
-                                  "too_short": 0, "products": 0, "pages": 0, "missing_categories": [], "errors": []}
+                                  "too_short": 0, "products": 0, "pages": 0, "missing_categories": [], "errors": [],
+                                  "per_minute": WRITES_PER_MINUTE}
         self._write_status(company_id, status)
         state_path = str(_folder(company_id) / "sync_state.json")
         state = load_sync_state(state_path)
@@ -330,7 +373,7 @@ class GlassixKnowledgeBase:
                     payload = snippet_payload(category_id=category_id, lang=lang, title=title, text=text)
                     checksum = content_checksum(payload["title"], payload["fullText"], payload["categoryId"], payload["languageCode"])
                     try:
-                        status[_upsert_content(client, state["fingerprint_to_id"], state["fingerprint_to_checksum"], key, payload, checksum)] += 1
+                        status[self._send(client, state, key, payload, checksum, status, company_id)] += 1
                     except Exception as exc:
                         status["failed"] += 1
                         if len(status["errors"]) < MAX_ERRORS:
