@@ -606,9 +606,19 @@ class AutomationService:
             })
             self.append_job(cid, {"event": "ready", "reason": "ingest", "ingested": ingest.get("ingested"),
                                   "changes": ingest.get("changes")})
+            self._push_to_glassix(cid)
         elif ingest.get("error"):
             self.append_job(cid, {"event": "ingest_failed", "error": str(ingest.get("error"))})
         return ingest
+
+    def _push_to_glassix(self, cid: str) -> None:
+        """Sends what was just published to the company's Glassix knowledge base, in the
+        background, when the company turned that on. Never holds up or fails a publish."""
+        try:
+            from .glassix_kb import glassix_kb
+            glassix_kb.push_after_publish(cid)
+        except Exception as exc:
+            logger.warning("Could not start the Glassix push for %s: %s", cid, exc)
 
     def _hold_if_weaker(self, cid: str, job_id: Optional[str], staging_root: Optional[str],
                         quality: Dict[str, Any], features: Dict[str, Any]) -> bool:
@@ -934,6 +944,7 @@ class AutomationService:
                 # A good publish supersedes an older run that was held for review.
                 from . import crawl_drift
                 crawl_drift.clear_hold(cid, remove_run=True)
+                self._push_to_glassix(cid)
                 self.append_job(cid, {
                     "event": "ready", "job_id": job_id,
                     "ingested": ingest.get("ingested"), "coverage": quality.get("catalog_coverage_pct"),

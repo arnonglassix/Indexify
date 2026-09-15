@@ -4,6 +4,7 @@ import { useI18n } from '../i18n';
 import { GlassixMcpConnector } from './GlassixMcpConnector';
 import { CustomerChatSimulator } from './CustomerChatSimulator';
 import { CompanyAiModelSelector } from './CompanyAiModelSelector';
+import { GlassixKnowledgeBase } from './GlassixKnowledgeBase';
 
 interface CompanyGlassixProps {
     company: Company;
@@ -21,6 +22,7 @@ export function CompanyGlassix({ company, keys, onToast }: CompanyGlassixProps) 
                 <button className={`subtab ${pane === 'mcp' ? 'active' : ''}`} onClick={() => setPane('mcp')}>{t.subtabMcp}</button>
                 <button className={`subtab ${pane === 'sim' ? 'active' : ''}`} onClick={() => setPane('sim')}>{t.subtabSimulator}</button>
             </div>
+            <GlassixKnowledgeBase company={company} keys={keys} onToast={onToast} />
             <CompanyAiModelSelector
                 companyId={company.company_id}
                 companyName={company.name}

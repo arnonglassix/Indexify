@@ -109,6 +109,9 @@ class BackupService:
                     identity = hashlib.sha256(tenant.encode()).hexdigest()
                     relative = f'query_learning/{identity}.json'
                     state_files.append((settings.STATE_ROOT / relative, relative, f'STATE_ROOT/{relative}'))
+                    # The Glassix connection, credentials included (backups are owner-only).
+                    relative = f'glassix_kb/{tenant}/config.json'
+                    state_files.append((settings.STATE_ROOT / relative, relative, f'STATE_ROOT/{relative}'))
                     # Preserve legacy user files as well; installations have used both names.
                     relative = f'company_users/{tenant}_users.json'
                     state_files.append((settings.STATE_ROOT / relative, relative, f'STATE_ROOT/{relative}'))
@@ -130,6 +133,9 @@ class BackupService:
                         tree(settings.STATE_ROOT / 'uploads' / tenant,
                              f'state/uploads/{tenant}', f'STATE_ROOT/uploads/{tenant}')
                         source(settings.COMPANY_JOBS_DIR / f'{tenant}.jsonl', f'state/company_jobs/{tenant}.jsonl', 'COMPANY_JOBS_DIR')
+                        # Which Glassix snippets were already written, so a restore does not duplicate them.
+                        relative = f'glassix_kb/{tenant}/sync_state.json'
+                        source(settings.STATE_ROOT / relative, f'state/{relative}', f'STATE_ROOT/{relative}')
                 if not cid:
                     for path, relative in [(settings.VENDORS_FILE, 'vendors.json'), (settings.AI_CONFIG_FILE, 'ai_config.json'),
                                            (settings.STATE_ROOT / 'learned_query_terms.json', 'learned_query_terms.json')]:

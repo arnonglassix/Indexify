@@ -256,6 +256,17 @@ def test_operations_reports_unavailable_database_without_fake_zero(portal, monke
     assert any(a['action'] == 'refresh' for a in data['items'][0]['alerts'])
 
 
+def test_glassix_connection_is_for_company_administrators_and_hides_secrets(portal):
+    saved = portal.client.post('/v1/admin/companies/alpha/glassix-kb', headers=ADMIN, json={
+        'enabled': True, 'workspace': 'alpha', 'api_key': 'fixture-key', 'api_secret': 'fixture-secret', 'user_name': 'api@fixture.invalid'})
+    assert saved.status_code == 200, saved.text
+    assert 'fixture-secret' not in saved.text and saved.json()['config']['has_api_secret']
+    assert portal.client.get('/v1/admin/companies/beta/glassix-kb', headers=ADMIN).status_code == 403
+    assert portal.client.post('/v1/admin/companies/alpha/glassix-kb', headers=ADMIN, json={'enabled': True, 'workspace': 'bad space'}).status_code == 400
+    login(portal, 'catalog_editor')
+    assert portal.client.get('/v1/admin/companies/alpha/glassix-kb').status_code == 403
+
+
 def grant(portal, role, **access):
     portal.users.update_user('alpha', portal.records[role].user_id, CompanyUserUpdate(**access))
 

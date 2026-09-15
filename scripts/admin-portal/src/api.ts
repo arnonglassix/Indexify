@@ -1107,6 +1107,70 @@ export async function discardHeldCrawl(keys: ApiKeys, companyId: string): Promis
     return handleResponse(resp);
 }
 
+/** A company's Glassix knowledge base connection. The key and secret never come back. */
+export interface GlassixKbConfig {
+    enabled: boolean;
+    workspace: string;
+    user_name: string;
+    lang: string;
+    category_map: Record<string, string>;
+    include_pages: boolean;
+    auto_push: boolean;
+    has_api_key: boolean;
+    has_api_secret: boolean;
+    updated_at?: number;
+}
+export interface GlassixKbStatus {
+    state: 'idle' | 'running' | 'done' | 'done_with_errors' | 'failed';
+    started_at?: number;
+    finished_at?: number;
+    created?: number;
+    updated?: number;
+    skipped?: number;
+    failed?: number;
+    products?: number;
+    pages?: number;
+    missing_categories?: string[];
+    errors?: string[];
+    error?: string;
+}
+export interface GlassixKbView { ok: boolean; config: GlassixKbConfig; status: GlassixKbStatus; env_available: boolean; started?: boolean }
+export interface GlassixKbSettings {
+    enabled?: boolean;
+    workspace?: string;
+    api_key?: string;
+    api_secret?: string;
+    user_name?: string;
+    lang?: string;
+    category_map?: Record<string, string>;
+    include_pages?: boolean;
+    auto_push?: boolean;
+    import_env?: boolean;
+}
+const glassixKbUrl = (companyId: string, suffix = '') => `/v1/admin/companies/${encodeURIComponent(companyId)}/glassix-kb${suffix}`;
+
+export async function loadGlassixKb(keys: ApiKeys, companyId: string): Promise<GlassixKbView> {
+    return handleResponse<GlassixKbView>(await fetch(glassixKbUrl(companyId), { headers: buildHeaders(keys, companyId) }));
+}
+
+export async function saveGlassixKb(keys: ApiKeys, companyId: string, settings: GlassixKbSettings): Promise<GlassixKbView> {
+    return handleResponse<GlassixKbView>(await fetch(glassixKbUrl(companyId), {
+        method: 'POST', headers: buildHeaders(keys, companyId), body: JSON.stringify(settings),
+    }));
+}
+
+/** Signs in to Glassix and lists its categories; nothing is written there. */
+export async function testGlassixKb(keys: ApiKeys, companyId: string, settings: GlassixKbSettings): Promise<{ ok: boolean; categories?: string[]; error?: string }> {
+    return handleResponse(await fetch(glassixKbUrl(companyId, '/test'), {
+        method: 'POST', headers: buildHeaders(keys, companyId), body: JSON.stringify(settings),
+    }));
+}
+
+export async function pushGlassixKb(keys: ApiKeys, companyId: string): Promise<GlassixKbView> {
+    const resp = await fetch(glassixKbUrl(companyId, '/push'), { method: 'POST', headers: buildHeaders(keys, companyId) });
+    return handleResponse<GlassixKbView>(resp);
+}
+
 export interface LocalLearningStatus {
     model_version: string;
     entries: number;

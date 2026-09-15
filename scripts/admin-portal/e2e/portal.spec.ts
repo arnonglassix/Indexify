@@ -277,15 +277,21 @@ test('preloads navigation and limits live product rendering to one page', async 
         ok: true, total_products: 121,
         products: Array.from({ length: 121 }, (_, i) => ({ vendor: 'bambulab', data: { ...product, product_name: `Product ${i + 1}`, sku: `SKU-${i + 1}`, url: `https://fixture.invalid/products/${i + 1}` } })),
     } }));
+    // The screen's code is fetched ahead of the click: once the company opens (all its
+    // screens are preloaded) or, at the latest, when the menu button gets focus. Which
+    // of the two comes first depends on timing, so every fetch is recorded from the start.
+    const crawlChunks: boolean[] = [];
+    page.on('response', response => {
+        if (/CrawlerDashboard-.*\.js$/.test(response.url())) crawlChunks.push(response.ok());
+    });
     await login(page);
     const metrics = page.locator('.kpi-train');
     await expect(metrics.locator(':scope > .card')).toHaveCount(8);
     expect(await metrics.evaluate(el => el.scrollWidth <= el.clientWidth)).toBeTruthy();
     await checkLayout(page);
     const crawl = page.locator('.sidebar').getByRole('button', { name: 'סחיבה חיה', exact: true });
-    const chunk = page.waitForResponse(response => /CrawlerDashboard-.*\.js$/.test(response.url()));
     await crawl.focus();
-    expect((await chunk).ok()).toBeTruthy();
+    await expect.poll(() => crawlChunks).toContain(true);
     await crawl.click();
     const table = page.locator('.product-table');
     await expect(table.locator('tbody tr')).toHaveCount(50);

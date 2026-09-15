@@ -24,6 +24,8 @@ async function fixture(page: Page) {
         recentJobs: [] as Record<string, unknown>[],
         hold: null as Record<string, unknown> | null,
         holdActions: [] as string[],
+        glassix: { enabled: false, workspace: '', user_name: '', lang: 'en-US', category_map: {} as Record<string, string>, include_pages: true, auto_push: true, has_api_key: false, has_api_secret: false },
+        glassixSaves: [] as Record<string, unknown>[],
         pages: [
             pageRow('https://fixture.invalid/help/install', 'התקנה', 'dom'),
             pageRow('https://fixture.invalid/manual.pdf#page=3', 'מדריך - מבוא', 'pdf'),
@@ -50,6 +52,16 @@ async function fixture(page: Page) {
                 queue: { position: null, pending: [], pending_count: 0 }, crawler_running: false, schedule,
                 indexes: { total: state.indexes.length, enabled: state.indexes.length, healthy: 0, failed: 0, indexes: state.indexes }, recent_jobs: state.recentJobs,
                 publish_hold: state.hold });
+        }
+        if (path.endsWith('/glassix-kb/test')) return reply({ ok: true, categories: ['מדריכים', 'מוצרים'] });
+        if (path.endsWith('/glassix-kb')) {
+            if (request.method() === 'POST') {
+                const body = request.postDataJSON();
+                state.glassixSaves.push(body);
+                const { api_key: key, api_secret: secret, ...rest } = body;
+                state.glassix = { ...state.glassix, ...rest, has_api_key: state.glassix.has_api_key || !!key, has_api_secret: state.glassix.has_api_secret || !!secret };
+            }
+            return reply({ ok: true, config: state.glassix, status: { state: 'idle' }, env_available: false });
         }
         const held = /\/automation\/held\/(publish|discard)$/.exec(path);
         if (held && request.method() === 'POST') {
@@ -180,6 +192,36 @@ test('a crawled page is removed and restored, and the overview says what the las
     await page.getByRole('button', { name: 'שחזר', exact: true }).click();
     await expect.poll(() => state.curation.map((item) => item.action)).toEqual(['remove', 'restore']);
     expect(pageErrors).toEqual([]);
+});
+
+test('ticking Glassix API Knowledge Base opens its settings, which save without echoing the secrets', async ({ page }) => {
+    const { state } = await fixture(page);
+    state.indexes = [{ name: 'מדריכים', kind: 'content', start_urls: ['https://fixture.invalid/help/'], enabled: true } as CompanyIndex];
+    await login(page);
+    await page.locator('.sidebar').getByRole('button', { name: 'Glassix ובוטים', exact: true }).click();
+
+    const card = page.getByTestId('glassix-kb');
+    const toggle = card.getByRole('checkbox', { name: 'Glassix API Knowledge Base' });
+    await expect(toggle).not.toBeChecked();
+    await expect(card.getByText('GLASSIX_WORKSPACE')).toHaveCount(0);
+    await toggle.check();
+
+    await card.getByLabel(/GLASSIX_WORKSPACE/).fill('fixture-space');
+    await card.getByLabel(/GLASSIX_API_KEY/).fill('fixture-key');
+    await card.getByLabel(/GLASSIX_API_SECRET/).fill('fixture-secret');
+    await card.getByLabel(/GLASSIX_USER_NAME/).fill('api@fixture.invalid');
+    await card.getByLabel(/GLASSIX_LANG/).selectOption('he-IL');
+    await card.getByRole('button', { name: 'בדוק חיבור' }).click();
+    await expect(card.getByText('נמצאו 2 קטגוריות ב-Glassix', { exact: false })).toBeVisible();
+    await card.getByLabel('קטגוריה עבור מדריכים').fill('מדריכים');
+    await card.getByRole('button', { name: 'שמור', exact: true }).click();
+
+    await expect.poll(() => state.glassixSaves.length).toBe(1);
+    expect(state.glassixSaves[0]).toMatchObject({ enabled: true, workspace: 'fixture-space', api_key: 'fixture-key', api_secret: 'fixture-secret',
+        user_name: 'api@fixture.invalid', lang: 'he-IL', category_map: { 'מדריכים': 'מדריכים' } });
+    // Saved secrets are not put back into the form; the field says they are kept.
+    await expect(card.getByLabel(/GLASSIX_API_SECRET/)).toHaveValue('');
+    await expect(card.getByLabel(/GLASSIX_API_SECRET/)).toHaveAttribute('placeholder', /שמור בשרת/);
 });
 
 test('a crawl that came back much weaker waits on the overview for approval', async ({ page }) => {

@@ -22,7 +22,7 @@ export function ConfigurationHistory({ keys, company }: { keys: ApiKeys; company
     const [message, setMessage] = useState('');
     const refresh = useCallback(async () => { setItems((await portal.loadHistory(keys, company.company_id)).items); }, [keys, company.company_id]);
     useEffect(() => { void refresh().catch(e => setError(String(e.message))); }, [refresh]);
-    const domains: Record<string, string> = he ? { company: 'פרטי חברה', indexes: 'אינדקסים וכתובות', schedule: 'תזמון סחיבה', features: 'יכולות החברה', ai: 'הגדרות AI', curation: 'הסרות ועריכות ידניות', uploads: 'קבצים שהועלו' } : { company: 'Company details', indexes: 'Indexes and URLs', schedule: 'Crawl schedule', features: 'Company features', ai: 'AI settings', curation: 'Manual removals and edits', uploads: 'Uploaded files' };
+    const domains: Record<string, string> = he ? { company: 'פרטי חברה', indexes: 'אינדקסים וכתובות', schedule: 'תזמון סחיבה', features: 'יכולות החברה', ai: 'הגדרות AI', curation: 'הסרות ועריכות ידניות', uploads: 'קבצים שהועלו', glassix: 'חיבור Glassix Knowledge Base' } : { company: 'Company details', indexes: 'Indexes and URLs', schedule: 'Crawl schedule', features: 'Company features', ai: 'AI settings', curation: 'Manual removals and edits', uploads: 'Uploaded files', glassix: 'Glassix knowledge base connection' };
     // The history keeps the list of uploaded files, not the files, so it cannot bring one back.
     const restorable = detail?.domain !== 'uploads';
     const left = flatten(confirming ? detail?.current : detail?.before);
