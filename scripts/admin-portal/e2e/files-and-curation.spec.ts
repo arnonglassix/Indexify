@@ -210,7 +210,9 @@ test('ticking Glassix API Knowledge Base opens its settings, which save without 
     await card.getByLabel(/GLASSIX_API_KEY/).fill('fixture-key');
     await card.getByLabel(/GLASSIX_API_SECRET/).fill('fixture-secret');
     await card.getByLabel(/GLASSIX_USER_NAME/).fill('api@fixture.invalid');
-    await card.getByLabel(/GLASSIX_LANG/).selectOption('he-IL');
+    await card.getByLabel(/GLASSIX_LANG/).selectOption('he');
+    // A push uses the saved settings, so it waits until the typed ones are saved.
+    await expect(card.getByRole('button', { name: 'דחוף עכשיו' })).toBeDisabled();
     await card.getByRole('button', { name: 'בדוק חיבור' }).click();
     await expect(card.getByText('נמצאו 2 קטגוריות ב-Glassix', { exact: false })).toBeVisible();
     await card.getByLabel('קטגוריה עבור מדריכים').fill('מדריכים');
@@ -218,7 +220,7 @@ test('ticking Glassix API Knowledge Base opens its settings, which save without 
 
     await expect.poll(() => state.glassixSaves.length).toBe(1);
     expect(state.glassixSaves[0]).toMatchObject({ enabled: true, workspace: 'fixture-space', api_key: 'fixture-key', api_secret: 'fixture-secret',
-        user_name: 'api@fixture.invalid', lang: 'he-IL', category_map: { 'מדריכים': 'מדריכים' } });
+        user_name: 'api@fixture.invalid', lang: 'he', category_map: { 'מדריכים': 'מדריכים' } });
     // Saved secrets are not put back into the form; the field says they are kept.
     await expect(card.getByLabel(/GLASSIX_API_SECRET/)).toHaveValue('');
     await expect(card.getByLabel(/GLASSIX_API_SECRET/)).toHaveAttribute('placeholder', /שמור בשרת/);

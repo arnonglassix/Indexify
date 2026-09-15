@@ -1122,6 +1122,12 @@ export interface GlassixKbConfig {
 }
 export interface GlassixKbStatus {
     state: 'idle' | 'running' | 'done' | 'done_with_errors' | 'failed';
+    /** While running: queued, connecting, collecting (reading search) or pushing. */
+    stage?: 'queued' | 'connecting' | 'collecting' | 'pushing';
+    /** Snippets to send, and how many were handled so far. */
+    total?: number;
+    done?: number;
+    too_short?: number;
     started_at?: number;
     finished_at?: number;
     created?: number;
@@ -1160,7 +1166,7 @@ export async function saveGlassixKb(keys: ApiKeys, companyId: string, settings: 
 }
 
 /** Signs in to Glassix and lists its categories; nothing is written there. */
-export async function testGlassixKb(keys: ApiKeys, companyId: string, settings: GlassixKbSettings): Promise<{ ok: boolean; categories?: string[]; error?: string }> {
+export async function testGlassixKb(keys: ApiKeys, companyId: string, settings: GlassixKbSettings): Promise<{ ok: boolean; categories?: string[]; error?: string; workspace?: string; user_name?: string }> {
     return handleResponse(await fetch(glassixKbUrl(companyId, '/test'), {
         method: 'POST', headers: buildHeaders(keys, companyId), body: JSON.stringify(settings),
     }));

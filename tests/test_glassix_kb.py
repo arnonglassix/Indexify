@@ -6,14 +6,15 @@ import pytest
 
 from backend.core.config import settings
 from backend.services import configuration_history
-from backend.services.glassix_kb import GlassixConfigError, GlassixKnowledgeBase
+from backend.services.glassix_kb import GlassixConfigError, GlassixKnowledgeBase, explain
 from pipeline.glassix import GlassixApiError
 
 FULL = {"enabled": True, "workspace": "acme", "api_key": "fixture-key", "api_secret": "fixture-secret", "user_name": "api@fixture.invalid"}
+NOT_IN_DEPARTMENT = '{"message":"The user api@api.com doesn\'t exist or is not in this department."}'
 
 
 class FakeGlassix:
-    def __init__(self, categories=("Shop", "Help"), reject=False):
+    def __init__(self, categories=("Shop", "Help"), reject=None):
         self.categories = [{"id": f"cat-{name}", "name": name} for name in categories]
         self.reject = reject
         self.created, self.updated = [], []
@@ -24,7 +25,7 @@ class FakeGlassix:
 
     def get_token(self):
         if self.reject:
-            raise GlassixApiError(401, "/token/get", "denied")
+            raise GlassixApiError(400, "/token/get", self.reject)
         return "token"
 
     def list_categories(self, force_refresh=False):
@@ -73,9 +74,9 @@ def test_secrets_never_come_back_and_a_blank_keeps_them(kb):
     assert public["workspace"] == "acme"
     assert "api_key" not in public and "api_secret" not in public
     assert public["has_api_key"] and public["has_api_secret"]
-    kb.save_config("acme", {"api_key": "", "api_secret": "", "lang": "he-IL"})
+    kb.save_config("acme", {"api_key": "", "api_secret": "", "lang": "en"})
     assert kb.get_config("acme")["api_key"] == "fixture-key"
-    assert kb.get_config("acme")["lang"] == "he-IL"
+    assert kb.get_config("acme")["lang"] == "en"
 
 
 def test_settings_are_checked(kb):
@@ -100,23 +101,34 @@ def test_server_settings_are_copied_without_reaching_the_browser(kb, monkeypatch
 
 def test_connection_test_lists_categories_or_says_why_not(kb):
     kb.save_config("acme", FULL)
-    assert kb.test_connection("acme") == {"ok": True, "categories": ["Help", "Shop"]}
-    kb.client_factory = FakeGlassix(reject=True)
+    result = kb.test_connection("acme")
+    assert result["ok"] and result["categories"] == ["Help", "Shop"] and result["user_name"] == "api@fixture.invalid"
+    kb.client_factory = FakeGlassix(reject=NOT_IN_DEPARTMENT)
     result = kb.test_connection("acme", {"api_key": "typed-but-unsaved"})
-    assert not result["ok"] and "401" in result["error"]
+    assert not result["ok"] and "User name" in result["error"]
     assert kb.client_factory.credentials[1] == "typed-but-unsaved"
+
+
+def test_glassix_errors_are_explained():
+    assert "User name" in explain(GlassixApiError(400, "/token/get", NOT_IN_DEPARTMENT))
+    assert "API Secret" in explain(GlassixApiError(400, "/token/get", '{"message":"Invalid \'apiKey\' or \'apiSecret\'."}'))
 
 
 def test_push_sends_products_and_pages_and_skips_what_did_not_change(kb):
     write_catalog([product("Lock", "https://fixture.invalid/lock"), product("Hinge", "https://fixture.invalid/hinge")],
                   [page("Opening the lock", "https://fixture.invalid/help/open")])
-    kb.save_config("acme", FULL)
+    kb.save_config("acme", {**FULL, "lang": "he-IL"})
     fake = kb.client_factory
     first = kb.push("acme")
     assert first["state"] == "done"
     assert (first["created"], first["products"], first["pages"]) == (3, 2, 1)
+    assert (first["total"], first["done"]) == (3, 3) and "stage" not in first
     assert {payload["categoryId"] for payload in fake.created} == {"cat-Shop", "cat-Help"}
+    # Glassix takes a two-letter language code, and no fields outside its reference.
+    assert {payload["languageCode"] for payload in fake.created} == {"he"}
+    assert set(fake.created[0]) == {"type", "title", "fullText", "languageCode", "categoryId", "isAvailableToAiBot", "isAvailableToAgentSuggestions"}
     assert any("Opening the lock" in payload["fullText"] for payload in fake.created)
+    assert kb.status("acme")["state"] == "done"
 
     second = kb.push("acme")
     assert (second["created"], second["updated"], second["skipped"]) == (0, 0, 3)
@@ -136,9 +148,26 @@ def test_push_reports_categories_missing_in_glassix(kb):
     assert result["missing_categories"] == ["Store"] and result["pages"] == 0
 
 
+def test_a_failed_sign_in_is_recorded_for_the_screen(kb):
+    kb.save_config("acme", FULL)
+    kb.client_factory = FakeGlassix(reject=NOT_IN_DEPARTMENT)
+    result = kb.push("acme")
+    assert result["state"] == "failed" and "User name" in result["error"]
+    assert kb.status("acme")["error"] == result["error"]
+
+
 def test_push_refuses_when_switched_off(kb):
     with pytest.raises(GlassixConfigError):
         kb.push("acme")
+
+
+def test_starting_a_push_shows_it_running_at_once(kb, monkeypatch):
+    kb.save_config("acme", FULL)
+    started = []
+    monkeypatch.setattr("backend.services.glassix_kb.threading.Thread", lambda **kwargs: type("T", (), {"start": lambda self: started.append(kwargs)})())
+    assert kb.start_push("acme")
+    assert kb.status("acme")["state"] == "running" and started
+    assert not kb.start_push("acme")
 
 
 def test_history_keeps_the_connection_with_secrets_hidden(kb, monkeypatch):

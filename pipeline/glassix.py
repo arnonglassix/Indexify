@@ -381,10 +381,15 @@ def pick_category_id(categories: List[Dict[str, Any]], preferred_name: str) -> O
     return None
 
 
+def language_code(lang: str) -> str:
+    """Glassix takes a two-letter language code ("he", "en"), not a locale like "he-IL"."""
+    return (str(lang or "").strip().split("-")[0] or "en").lower()[:2]
+
+
 def build_payload(*, category_id: str, lang: str, title: str, full_text: str, availability_flags: Dict[str, bool]) -> Dict[str, Any]:
     return {
         "type": "SnippetContent",
-        "languageCode": lang,
+        "languageCode": language_code(lang),
         "categoryId": category_id,
         "title": title,
         "fullText": full_text,

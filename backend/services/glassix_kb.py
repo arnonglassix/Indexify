@@ -5,6 +5,9 @@ user, the snippet language, and which Glassix category each source goes to. Afte
 every publish -- or on demand -- what search holds is written into Glassix as
 snippets, one per product and one per content page. Items that did not change since
 the last push are skipped, so a push after a small change sends only that change.
+
+Glassix creates categories only in its own interface, so a push never creates one:
+a source whose category is missing there is reported, and its items are not sent.
 """
 
 from __future__ import annotations
@@ -32,8 +35,11 @@ ENV_FIELDS = {"workspace": "GLASSIX_WORKSPACE", "api_key": "GLASSIX_API_KEY", "a
               "user_name": "GLASSIX_USER_NAME", "lang": "GLASSIX_LANG", "category_map": "GLASSIX_CATEGORY_MAP"}
 REQUIRED = (("workspace", "Workspace"), ("api_key", "API Key"), ("api_secret", "API Secret"), ("user_name", "User name"))
 DEFAULTS: Dict[str, Any] = {"enabled": False, "workspace": "", "api_key": "", "api_secret": "", "user_name": "",
-                            "lang": "en-US", "category_map": {}, "include_pages": True, "auto_push": True}
+                            "lang": "he", "category_map": {}, "include_pages": True, "auto_push": True}
 MAX_ERRORS = 20
+# Glassix refuses a snippet with fewer words than this.
+MIN_WORDS = 3
+PROGRESS_EVERY = 10
 
 
 class GlassixConfigError(ValueError):
@@ -79,7 +85,7 @@ def validate(config: Dict[str, Any]) -> None:
     if config["workspace"] and not WORKSPACE_PATTERN.fullmatch(config["workspace"]):
         raise GlassixConfigError("ה-Workspace הוא החלק שלפני ‎.glassix.com, באותיות אנגליות, ספרות ומקף")
     if config["lang"] and not LANG_PATTERN.fullmatch(config["lang"]):
-        raise GlassixConfigError("קוד השפה צריך להיות למשל he-IL או en-US")
+        raise GlassixConfigError("קוד השפה צריך להיות שתי אותיות, למשל he או en")
     if config["enabled"] and missing_fields(config):
         raise GlassixConfigError("כדי להפעיל את החיבור חסרים: " + ", ".join(missing_fields(config)))
 
@@ -88,20 +94,45 @@ def env_available() -> bool:
     return all(os.environ.get(ENV_FIELDS[field]) for field, _ in REQUIRED)
 
 
+def _glassix_message(body: Any) -> str:
+    try:
+        data = json.loads(body or "")
+    except (TypeError, ValueError):
+        return str(body or "")[:200]
+    if isinstance(data, dict):
+        return str(data.get("message") or data.get("Message") or body)[:200]
+    return str(body)[:200]
+
+
 def explain(exc: Exception) -> str:
     """An error in words an operator can act on."""
     from pipeline.glassix import GlassixApiError
     import requests
 
     if isinstance(exc, GlassixApiError):
+        message = _glassix_message(exc.body)
+        lowered = message.lower()
+        if "not in this department" in lowered or "doesn't exist" in lowered:
+            return ("משתמש ה-API לא קיים ב-Glassix או לא שייך למחלקה של המפתח. ב-User name צריך להיות "
+                    f"מייל של משתמש קיים במחלקה. (Glassix: {message})")
+        if "apikey" in lowered or "apisecret" in lowered:
+            return f"API Key או API Secret שגויים. (Glassix: {message})"
         if exc.status_code in (401, 403):
             return f"Glassix דחה את פרטי הגישה ({exc.status_code}). בדקו API Key, API Secret ו-User name."
         if exc.status_code == 404:
             return "הכתובת לא נמצאה ב-Glassix (404). בדקו את שם ה-Workspace."
-        return f"Glassix החזיר שגיאה {exc.status_code}: {str(exc.body or '')[:200]}"
+        return f"Glassix החזיר שגיאה {exc.status_code}: {message}"
     if isinstance(exc, requests.RequestException):
         return "לא ניתן להתחבר ל-Glassix. בדקו את שם ה-Workspace ואת החיבור לרשת."
     return str(exc)[:300] or exc.__class__.__name__
+
+
+def snippet_payload(*, category_id: str, lang: str, title: str, text: str) -> Dict[str, Any]:
+    """The body of Glassix's contents/create, as its reference documents it."""
+    from pipeline.glassix import language_code
+
+    return {"type": "SnippetContent", "title": title, "fullText": text, "languageCode": language_code(lang),
+            "categoryId": category_id, "isAvailableToAiBot": True, "isAvailableToAgentSuggestions": True}
 
 
 def published_documents(company_id: str, include_pages: bool) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
@@ -222,13 +253,14 @@ class GlassixKnowledgeBase:
             return {"ok": False, "error": "חסרים: " + ", ".join(missing_fields(config))}
         if not WORKSPACE_PATTERN.fullmatch(config["workspace"]):
             return {"ok": False, "error": "שם ה-Workspace אינו תקין"}
+        tested = {"workspace": config["workspace"], "user_name": config["user_name"]}
         try:
             client = self._client(config)
             client.get_token()
             names = {str(item.get("name") or "").strip() for item in client.list_categories(force_refresh=True)}
         except Exception as exc:
-            return {"ok": False, "error": explain(exc)}
-        return {"ok": True, "categories": sorted(name for name in names if name)}
+            return {"ok": False, "error": explain(exc), **tested}
+        return {"ok": True, "categories": sorted(name for name in names if name), **tested}
 
     def status(self, company_id: str) -> Dict[str, Any]:
         return _read(_folder(company_id) / "status.json") or {"state": "idle"}
@@ -237,56 +269,65 @@ class GlassixKnowledgeBase:
         atomic_json(_folder(company_id) / "status.json", status)
 
     def push(self, company_id: str) -> Dict[str, Any]:
-        """Writes what search holds into Glassix and returns what happened."""
-        from pipeline.glassix import _upsert_content, build_payload, build_snippet, chunk_text, content_checksum, fingerprint, pick_category_id
+        """Writes what search holds into Glassix, recording its progress as it goes, and
+        returns what happened."""
+        from pipeline.glassix import _upsert_content, build_snippet, chunk_text, content_checksum, fingerprint, pick_category_id
         from pipeline.storage import load_sync_state, save_sync_state
 
         config = self.get_config(company_id)
         if not config["enabled"]:
             raise GlassixConfigError("החיבור ל-Glassix Knowledge Base כבוי")
         validate(config)
-        status: Dict[str, Any] = {"state": "running", "started_at": int(time.time()), "created": 0, "updated": 0,
-                                  "skipped": 0, "failed": 0, "products": 0, "pages": 0, "missing_categories": [], "errors": []}
+        status: Dict[str, Any] = {"state": "running", "stage": "connecting", "started_at": int(time.time()),
+                                  "total": 0, "done": 0, "created": 0, "updated": 0, "skipped": 0, "failed": 0,
+                                  "too_short": 0, "products": 0, "pages": 0, "missing_categories": [], "errors": []}
         self._write_status(company_id, status)
         state_path = str(_folder(company_id) / "sync_state.json")
         state = load_sync_state(state_path)
         try:
             client = self._client(config)
             categories = client.list_categories(force_refresh=True)
+
+            status["stage"] = "collecting"
+            self._write_status(company_id, status)
             products, pages = published_documents(company_id, bool(config["include_pages"]))
-            status.update(products=len(products), pages=len(pages))
-            lang = config["lang"] or "en-US"
+            lang = config["lang"] or "he"
             mapping = {key.lower(): name for key, name in config["category_map"].items()}
             category_ids: Dict[str, Optional[str]] = {}
-            missing: List[str] = []
 
             def category_for(vendor: str) -> Optional[str]:
                 if vendor not in category_ids:
                     name = mapping.get(vendor.lower()) or vendor
                     category_ids[vendor] = pick_category_id(categories, name)
-                    if not category_ids[vendor] and name not in missing:
-                        missing.append(name)
+                    if not category_ids[vendor] and name not in status["missing_categories"]:
+                        status["missing_categories"].append(name)
                 return category_ids[vendor]
 
-            items: List[Tuple[str, str, str, str]] = []
+            documents: List[Tuple[str, str, str, str]] = []
             for product in products:
                 title, text = build_snippet(product["vendor"], product, lang)
-                items.append((product["vendor"], fingerprint(product["vendor"], str(product.get("url") or product.get("doc_id") or "")), title, text))
+                documents.append((product["vendor"], fingerprint(product["vendor"], str(product.get("url") or product.get("doc_id") or "")), title, text))
             for page in pages:
                 text = "\n\n".join([page["title"], *page["parts"], f"Source URL: {page['url']}"])
-                items.append((page["vendor"], fingerprint("page", page["vendor"], page["url"]), f"{page['vendor']} | {page['title']}", text))
-
-            for position, (vendor, base, title, text) in enumerate(items, 1):
-                category_id = category_for(vendor)
-                if not category_id:
-                    status["failed"] += 1
-                    continue
+                documents.append((page["vendor"], fingerprint("page", page["vendor"], page["url"]), f"{page['vendor']} | {page['title']}", text))
+            # Every snippet to send, known up front so progress can be shown as a share.
+            work: List[Tuple[str, str, str, str]] = []
+            for vendor, base, title, text in documents:
                 chunks = chunk_text(text)
                 for part, chunk in enumerate(chunks, 1):
                     key = base if len(chunks) == 1 else fingerprint(base, str(part - 1))
-                    payload = build_payload(category_id=category_id, lang=lang,
-                                            title=title if len(chunks) == 1 else f"{title} ({part}/{len(chunks)})",
-                                            full_text=chunk, availability_flags={})
+                    work.append((vendor, key, title if len(chunks) == 1 else f"{title} ({part}/{len(chunks)})", chunk))
+
+            status.update(stage="pushing", total=len(work), products=len(products), pages=len(pages))
+            self._write_status(company_id, status)
+            for position, (vendor, key, title, text) in enumerate(work, 1):
+                category_id = category_for(vendor)
+                if not category_id:
+                    status["failed"] += 1
+                elif len(text.split()) < MIN_WORDS:
+                    status["too_short"] += 1
+                else:
+                    payload = snippet_payload(category_id=category_id, lang=lang, title=title, text=text)
                     checksum = content_checksum(payload["title"], payload["fullText"], payload["categoryId"], payload["languageCode"])
                     try:
                         status[_upsert_content(client, state["fingerprint_to_id"], state["fingerprint_to_checksum"], key, payload, checksum)] += 1
@@ -294,15 +335,16 @@ class GlassixKnowledgeBase:
                         status["failed"] += 1
                         if len(status["errors"]) < MAX_ERRORS:
                             status["errors"].append(f"{title}: {explain(exc)}")
-                if position % 25 == 0:
+                status["done"] = position
+                if position % PROGRESS_EVERY == 0:
                     save_sync_state(state_path, state)
-                    self._write_status(company_id, {**status, "missing_categories": missing})
-            status["missing_categories"] = missing
+                    self._write_status(company_id, status)
             status["state"] = "done_with_errors" if status["failed"] else "done"
         except Exception as exc:
             status.update(state="failed", error=explain(exc))
         finally:
             save_sync_state(state_path, state)
+        status.pop("stage", None)
         status["finished_at"] = int(time.time())
         self._write_status(company_id, status)
         return status
@@ -318,6 +360,8 @@ class GlassixKnowledgeBase:
                 self._again.add(cid)
                 return False
             self._running.add(cid)
+        # Recorded before the thread starts, so the screen shows the push at once.
+        self._write_status(cid, {"state": "running", "stage": "queued", "started_at": int(time.time()), "total": 0, "done": 0})
         threading.Thread(target=self._run, args=(cid,), name=f"glassix-push-{cid}", daemon=True).start()
         return True
 
@@ -332,8 +376,9 @@ class GlassixKnowledgeBase:
                     "created", "updated", "skipped", "failed", "error") if result.get(key) is not None}})
             except GlassixConfigError as exc:
                 self._write_status(cid, {"state": "failed", "error": str(exc), "finished_at": int(time.time())})
-            except Exception:
+            except Exception as exc:
                 logger.exception("Glassix push failed for %s", cid)
+                self._write_status(cid, {"state": "failed", "error": explain(exc), "finished_at": int(time.time())})
             with self._lock:
                 if cid in self._again:
                     self._again.discard(cid)

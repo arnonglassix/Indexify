@@ -169,6 +169,46 @@ body {
 .glassix-kb .status-ok {
   color: var(--good, #047857);
 }
+.glassix-kb-progress,
+.glassix-kb-result {
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin-top: 12px;
+  background: var(--accent-pastel, #eef2ff);
+}
+.glassix-kb-result.ok {
+  background: var(--accent-emerald-pastel, #ecfdf5);
+}
+.glassix-kb-result.bad {
+  background: #fff7ed;
+  border-inline-start: 4px solid var(--warn, #d97706);
+}
+.glassix-kb-bar {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(99, 102, 241, 0.15);
+  overflow: hidden;
+  margin: 8px 0 4px;
+}
+.glassix-kb-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent, #6366f1);
+  transition: width 0.4s ease;
+}
+/* Before the total is known the bar moves without claiming a share. */
+.glassix-kb-bar-fill.indeterminate {
+  width: 30%;
+  animation: glassix-kb-slide 1.2s ease-in-out infinite;
+}
+@keyframes glassix-kb-slide {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(340%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .glassix-kb-bar-fill.indeterminate { animation: none; width: 100%; opacity: 0.4; }
+}
 
 /* Per-user permissions in the user dialog. */
 .access-fieldset {
