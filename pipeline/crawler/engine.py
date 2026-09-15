@@ -47,6 +47,7 @@ from .zendesk import discover_links_via_zendesk_api, is_cloudflare_challenge_htm
 from .politeness import PoliteThrottle, is_rate_limited
 from .pdf_pages import pdf_document_pages
 from .page_cache import PageCache, stamp_change
+from .boilerplate import strip_repeated_blocks
 from .readable import extract_readable
 from .discovery import discover_urls
 
@@ -76,6 +77,7 @@ class CrawlResult:
     pages_captured: int = 0
     pages_thin: int = 0
     page_words: int = 0
+    boilerplate_blocks_removed: int = 0
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -101,6 +103,7 @@ class CrawlResult:
             "pages_captured": self.pages_captured,
             "pages_thin": self.pages_thin,
             "page_words": self.page_words,
+            "boilerplate_blocks_removed": self.boilerplate_blocks_removed,
         }
 
 
@@ -875,6 +878,17 @@ def crawl_site(
                         page_words += sum(int(row["word_count"]) for row in rows)
             sleep_polite(cfg)
 
+    boilerplate_removed = 0
+    if is_content and os.path.exists(pages_path):
+        # Site menus and footers came with every page; text repeated across most of
+        # this crawl's pages is removed so each page keeps what it actually says.
+        stored = list(load_jsonl(pages_path))
+        cleaned, boilerplate_removed = strip_repeated_blocks(stored)
+        if boilerplate_removed:
+            write_jsonl_fresh(pages_path, cleaned)
+            page_words = sum(int(row.get("word_count") or 0) for row in cleaned)
+            logging.info("vendor=%s removed %d repeated blocks (menus, footers)", cfg.name, boilerplate_removed)
+
     if stopped or rate_limited:
         save_checkpoint(
             checkpoint_path,
@@ -930,6 +944,7 @@ def crawl_site(
         pages_captured=pages_captured,
         pages_thin=pages_thin,
         page_words=page_words,
+        boilerplate_blocks_removed=boilerplate_removed,
     )
     write_json(report_path, result.to_dict())
     _event(run_id, "crawl_done", **result.to_dict())

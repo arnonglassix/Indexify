@@ -61,6 +61,47 @@ def test_rows_are_addressable_per_chunk_and_carry_the_page():
         assert row["raw_data"]["content_hash"] == "abc123"
 
 
+VO2_TABLE = "\n".join([
+    "| גיל | מעולה | טוב מאוד | טוב |",
+    "| --- | --- | --- | --- |",
+    "| 20-29 | 55.4 | 51.1 | 45.4 |",
+    "| 30-39 | 54 | 48.3 | 44 |",
+    "| 40-49 | 52.5 | 46.4 | 42.4 |",
+])
+
+
+def test_a_table_is_its_own_chunk_with_the_paragraph_that_introduces_it():
+    markdown = (
+        "# תכונות דופק\n\n"
+        "VO2 מקס הוא נפח החמצן המרבי שהגוף יכול לצרוך בדקה, והוא מדד מקובל לכושר אירובי.\n\n"
+        "הטבלאות הבאות מציגות ערכי VO2 מקס מסווגים לפי גיל לגברים.\n"
+        f"{VO2_TABLE}\n\n"
+        "למידע נוסף פנו לספרות המקצועית בנושא כושר לב-ריאה ואימון סבולת לאורך זמן."
+    )
+    chunks = page_chunks({"url": "https://x.test/manual.pdf#page=33", "markdown": markdown})
+
+    tables = [chunk for chunk in chunks if "| 20-29 | 55.4" in chunk["text"]]
+    assert len(tables) == 1
+    table_chunk = tables[0]["text"]
+    assert table_chunk.startswith("תכונות דופק\n\nהטבלאות הבאות מציגות ערכי VO2 מקס")
+    assert "VO2 מקס הוא נפח החמצן" not in table_chunk
+    assert table_chunk.rstrip().endswith("| 40-49 | 52.5 | 46.4 | 42.4 |")
+    # The text around the table stays searchable in its own chunks.
+    assert any("נפח החמצן" in chunk["text"] for chunk in chunks)
+    assert any("ספרות המקצועית" in chunk["text"] and "|" not in chunk["text"] for chunk in chunks)
+
+
+def test_a_long_table_is_split_with_its_header_repeated():
+    rows = [f"| שורה {n} | {'ערך ארוך למילוי המקום בטבלה ' * 6} |" for n in range(80)]
+    markdown = "# טבלה גדולה\n\n" + "\n".join(["| שם | ערך |", "| --- | --- |", *rows])
+
+    chunks = [chunk["text"] for chunk in page_chunks({"url": "https://x.test/t", "markdown": markdown})]
+
+    assert len(chunks) > 1
+    assert all("| שם | ערך |\n| --- | --- |" in chunk for chunk in chunks)
+    assert sum(chunk.count("| שורה ") for chunk in chunks) == 80
+
+
 def test_a_page_without_text_produces_no_rows():
     assert rows_for_page({"url": "https://example.com/x", "markdown": ""},
                          company_id="acme", vendor="help") == []

@@ -12,8 +12,11 @@ def operations(request: Request, company_id: str = ''):
 
 @router.get('/v1/admin/companies/{company_id}/search-quality')
 def quality(company_id: str):
+    from ..services import search_eval
     return {'ok': True, 'metrics': search_quality.summary(company_id),
-            'cases': search_quality.cases(company_id), 'runs': search_quality.runs(company_id)}
+            'cases': search_quality.cases(company_id), 'runs': search_quality.runs(company_id),
+            # Checks run after each publish against the company's own pages (search_eval).
+            'content_checks': search_eval.history(company_id, 10)}
 
 class SearchExample(BaseModel):
     query: str = Field(min_length=1, max_length=500)

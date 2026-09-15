@@ -29,20 +29,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 Case = Tuple[str, str]
 
 
-def cases_from_content(company_id: str, out_root: str) -> List[Case]:
-    from backend.services.content_documents import collect_page_rows
-
-    rows, _ = collect_page_rows(out_root, company_id)
-    seen, cases = set(), []
-    for row in rows:
-        url = str(row.get("url") or "")
-        title = str(row.get("product_name") or "").strip()
-        # A very short title is a label, not a question anyone would ask.
-        if not url or url in seen or len(title) < 12:
-            continue
-        seen.add(url)
-        cases.append((title, url))
-    return cases
+# The measurement itself lives in the backend, which also runs it after every publish.
+from backend.services.search_eval import cases_from_content, evaluate  # noqa: E402
 
 
 def cases_from_file(path: str) -> List[Case]:
@@ -54,34 +42,6 @@ def cases_from_file(path: str) -> List[Case]:
         if question.strip() and expected.strip():
             cases.append((question.strip(), expected.strip()))
     return cases
-
-
-def evaluate(cases: Sequence[Case], company_id: str, limit: int) -> dict:
-    from backend.schemas.search import SearchRequest
-    from backend.services.search_service import search_service
-
-    ranks: List[int | None] = []
-    elapsed: List[float] = []
-    for question, expected in cases:
-        started = time.perf_counter()
-        response = search_service.search(
-            SearchRequest(query=question, company_id=company_id, limit=limit))
-        elapsed.append(time.perf_counter() - started)
-        rank = None
-        for position, item in enumerate(response.results, 1):
-            if item.url == expected:
-                rank = position
-                break
-        ranks.append(rank)
-    total = len(ranks) or 1
-    return {
-        "questions": len(ranks),
-        f"hit@{limit}": 100.0 * sum(1 for r in ranks if r) / total,
-        "top1": 100.0 * sum(1 for r in ranks if r == 1) / total,
-        "mrr": sum(1.0 / r for r in ranks if r) / total,
-        "median_ms": statistics.median(elapsed) * 1000 if elapsed else 0.0,
-        "misses": [question for (question, _), rank in zip(cases, ranks) if not rank],
-    }
 
 
 def report(label: str, result: dict, limit: int) -> None:

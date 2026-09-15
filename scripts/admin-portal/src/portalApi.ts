@@ -13,7 +13,9 @@ export interface OperationReport { at: number; database_available: boolean; item
 export interface QualityCase { id: string; query: string; expected: string }
 export interface EvaluatedCase extends QualityCase { rank: number | null; failed: boolean; latency_ms: number; results: { name: string; identifier: string }[] }
 export interface QualityRun { id: string; at: number; count: number; hit_at_5: number; top_1: number; mrr: number; errors: number; comparable: boolean; change: number | null; cases: EvaluatedCase[] }
-export interface QualityReport { metrics: SearchMetrics; cases: QualityCase[]; runs: QualityRun[] }
+/** A check run after a publish: can search find each page by its own title? */
+export interface ContentCheck { at: number; questions: number; limit: number; hit: number; top1: number; mrr: number; median_ms: number; misses: string[]; previous_hit?: number; dropped?: boolean }
+export interface QualityReport { metrics: SearchMetrics; cases: QualityCase[]; runs: QualityRun[]; content_checks?: ContentCheck[] }
 export interface Revision { id: string; domain: string; at: number; actor: string; state: string; restored_from?: string }
 export interface RevisionDetail extends Revision { before: unknown; after: unknown; current: unknown; current_hash: string }
 const tenant = (cid: string) => `/v1/admin/companies/${encodeURIComponent(cid)}`;

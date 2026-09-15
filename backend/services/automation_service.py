@@ -887,6 +887,19 @@ class AutomationService:
                         self.append_job(cid, {"event": "calibration_notes_checked", "job_id": job_id, **checked})
                 except Exception as exc:
                     logging.getLogger("holycow.automation_service").warning("Calibration note check failed for %s: %s", cid, exc)
+                # Measure how well search finds the company's own pages now, and say so
+                # when that is clearly worse than after the previous publish.
+                try:
+                    from .search_eval import check_after_publish
+                    measured = check_after_publish(cid)
+                    if measured:
+                        self.append_job(cid, {"event": "search_quality_checked", "job_id": job_id,
+                                              **{key: measured[key] for key in ("questions", "hit", "top1", "previous_hit") if key in measured}})
+                        if measured.get("dropped"):
+                            self.append_job(cid, {"event": "search_quality_dropped", "job_id": job_id,
+                                                  "hit": measured["hit"], "previous_hit": measured.get("previous_hit")})
+                except Exception as exc:
+                    logging.getLogger("holycow.automation_service").warning("Search quality check failed for %s: %s", cid, exc)
             elif ingest.get("error"):
                 schedule_update["last_run_status"] = "publication_pending" if ingest.get("publication_pending") else "ingest_failed"
                 self.append_job(cid, {

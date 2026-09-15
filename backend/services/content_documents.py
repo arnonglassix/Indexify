@@ -80,6 +80,70 @@ def _split_long(body: str) -> List[str]:
     return [part for part in parts if part]
 
 
+CAPTION_MAX_CHARS = 300
+
+
+def _is_table_line(line: str) -> bool:
+    return line.lstrip().startswith("|")
+
+
+def _caption(text: str) -> str:
+    """The paragraph just before a table, which usually says what the table is."""
+    paragraphs = [part.strip() for part in text.split("\n\n") if part.strip()]
+    last = paragraphs[-1] if paragraphs else ""
+    return last if len(last) <= CAPTION_MAX_CHARS else ""
+
+
+def _table_pieces(rows: List[str]) -> List[str]:
+    """A table as pieces within the chunk budget, each repeating the header lines."""
+    header, body = rows[:2], rows[2:]
+    header_size = sum(len(line) + 1 for line in header)
+    pieces: List[str] = []
+    current: List[str] = []
+    size = header_size
+    for row in body:
+        if current and size + len(row) + 1 > MAX_CHUNK_CHARS:
+            pieces.append("\n".join(header + current))
+            current, size = [], header_size
+        current.append(row)
+        size += len(row) + 1
+    pieces.append("\n".join(header + current))
+    return pieces
+
+
+def _section_parts(body: str) -> List[str]:
+    """A section's text split as before, except that each Markdown table becomes a part
+    of its own, introduced by its caption. Buried in a long passage a table embeds as
+    noise; on its own, next to what it measures, it is what a question about its
+    numbers matches (a manual's VO2 max tables, for instance)."""
+    segments: List[Tuple[bool, List[str]]] = []
+    for line in body.splitlines():
+        table = _is_table_line(line)
+        if segments and (segments[-1][0] == table or not line.strip()):
+            segments[-1][1].append(line)
+        else:
+            segments.append((table, [line]))
+
+    parts: List[str] = []
+    text: List[str] = []
+    for table, lines in segments:
+        rows = [line.strip() for line in lines if _is_table_line(line)]
+        if table and len(rows) >= 3:
+            before = "\n".join(text).strip()
+            if before:
+                parts.extend(_split_long(before))
+            caption = _caption(before)
+            text = []
+            for piece in _table_pieces(rows):
+                parts.append(f"{caption}\n\n{piece}" if caption else piece)
+        else:
+            text.extend(lines)
+    rest = "\n".join(text).strip()
+    if rest:
+        parts.extend(_split_long(rest))
+    return parts
+
+
 def page_chunks(page: Dict[str, Any]) -> List[Dict[str, str]]:
     """One entry per retrievable piece of the page, each carrying enough context to
     be quoted on its own."""
@@ -88,7 +152,7 @@ def page_chunks(page: Dict[str, Any]) -> List[Dict[str, str]]:
         return []
     chunks: List[Dict[str, str]] = []
     for heading, body in split_sections(markdown):
-        for part in _split_long(body) if body else [""]:
+        for part in _section_parts(body) if body else [""]:
             text = part.strip()
             if heading and text:
                 text = f"{heading}\n\n{text}"
