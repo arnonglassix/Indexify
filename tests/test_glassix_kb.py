@@ -6,7 +6,7 @@ import pytest
 
 from backend.core.config import settings
 from backend.services import configuration_history
-from backend.services.glassix_kb import GlassixConfigError, GlassixKnowledgeBase, explain
+from backend.services.glassix_kb import GlassixConfigError, GlassixKnowledgeBase, explain, plain_text
 from pipeline.glassix import GlassixApiError, RateLimitedGlassixError
 
 FULL = {"enabled": True, "workspace": "acme", "api_key": "fixture-key", "api_secret": "fixture-secret", "user_name": "api@fixture.invalid"}
@@ -109,6 +109,30 @@ def test_connection_test_lists_categories_or_says_why_not(kb):
     assert kb.client_factory.credentials[1] == "typed-but-unsaved"
 
 
+def test_page_markdown_becomes_plain_snippet_text():
+    markdown = "\n".join([
+        "[בית](https://www.consist.co.il/)",
+        "",
+        "## API Low Code/No Code Integration",
+        "",
+        "API Low Code/No Code Integration",
+        "",
+        "Built on **WSO2**, see [the product page](https://fixture.invalid/p) ![logo](https://fixture.invalid/l.png)",
+        "[[email protected]](https://www.consist.co.il/cdn-cgi/l/email-protection#86e9)",
+        "| Plan | Price |",
+        "| --- | --- |",
+    ])
+    # The breadcrumb and the hidden e-mail link go, the repeated heading appears once,
+    # links keep their words, the image goes, and a table is left as it is.
+    assert plain_text(markdown) == (
+        "API Low Code/No Code Integration\n"
+        "\n"
+        "Built on WSO2, see the product page \n"
+        "| Plan | Price |\n"
+        "| --- | --- |"
+    )
+
+
 def test_glassix_errors_are_explained():
     assert "User name" in explain(GlassixApiError(400, "/token/get", NOT_IN_DEPARTMENT))
     assert "API Secret" in explain(GlassixApiError(400, "/token/get", '{"message":"Invalid \'apiKey\' or \'apiSecret\'."}'))
@@ -128,6 +152,8 @@ def test_push_sends_products_and_pages_and_skips_what_did_not_change(kb):
     assert {payload["languageCode"] for payload in fake.created} == {"he"}
     assert set(fake.created[0]) == {"type", "title", "fullText", "languageCode", "categoryId", "isAvailableToAiBot", "isAvailableToAgentSuggestions"}
     assert any("Opening the lock" in payload["fullText"] for payload in fake.created)
+    # Titled by what each snippet is, never all starting with the source name.
+    assert {payload["title"] for payload in fake.created} == {"Lock", "Hinge", "Opening the lock"}
     assert kb.status("acme")["state"] == "done"
 
     second = kb.push("acme")

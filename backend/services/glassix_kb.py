@@ -133,6 +133,31 @@ def explain(exc: Exception) -> str:
     return str(exc)[:300] or exc.__class__.__name__
 
 
+_LINK = re.compile(r"!?\[([^\]]*)\]\(([^)\s]*)[^)]*\)")
+
+
+def plain_text(markdown: str) -> str:
+    """A crawled page's Markdown as the plain text a snippet should hold: links become
+    their words, images and hidden e-mail links go, a line of navigation links (a
+    breadcrumb) goes, and a heading repeated on the next line appears once."""
+    lines: List[str] = []
+    previous = ""
+    for raw in str(markdown or "").splitlines():
+        # "[[email protected]](...)" and the like: one bracket pair is enough.
+        line = re.sub(r"\[\[([^\]]*)\]\]\(", r"[\1](", raw.rstrip())
+        links = _LINK.findall(line)
+        if links and not _LINK.sub("", line).strip(" |>-*·/") and len(" ".join(text for text, _ in links).split()) <= 3:
+            continue
+        line = _LINK.sub(lambda match: "" if match.group(0).startswith("!") or "email-protection" in match.group(2) else match.group(1), line)
+        line = re.sub(r"^#{1,6}\s*", "", line).replace("**", "").replace("__", "")
+        if line.strip() and line.strip() == previous:
+            continue
+        if line.strip():
+            previous = line.strip()
+        lines.append(line)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
 def snippet_payload(*, category_id: str, lang: str, title: str, text: str) -> Dict[str, Any]:
     """The body of Glassix's contents/create, as its reference documents it."""
     from pipeline.glassix import language_code
@@ -347,12 +372,19 @@ class GlassixKnowledgeBase:
                 return category_ids[vendor]
 
             documents: List[Tuple[str, str, str, str]] = []
+            # A snippet is titled by what it is, not by its source: the category already
+            # names the source, and Glassix lists snippets by the start of their title, so
+            # titles that all began with the source name showed as a single row.
             for product in products:
                 title, text = build_snippet(product["vendor"], product, lang)
-                documents.append((product["vendor"], fingerprint(product["vendor"], str(product.get("url") or product.get("doc_id") or "")), title, text))
+                name = str(product.get("product_name") or product.get("title") or "").strip() or title
+                documents.append((product["vendor"], fingerprint(product["vendor"], str(product.get("url") or product.get("doc_id") or "")), name, text))
             for page in pages:
-                text = "\n\n".join([page["title"], *page["parts"], f"Source URL: {page['url']}"])
-                documents.append((page["vendor"], fingerprint("page", page["vendor"], page["url"]), f"{page['vendor']} | {page['title']}", text))
+                body = plain_text("\n\n".join(page["parts"]))
+                heading = page["title"].strip()
+                text = "\n\n".join(part for part in [
+                    body if body.startswith(heading) else f"{heading}\n\n{body}".strip(), f"קישור: {page['url']}"] if part)
+                documents.append((page["vendor"], fingerprint("page", page["vendor"], page["url"]), heading or page["url"], text))
             # Every snippet to send, known up front so progress can be shown as a share.
             work: List[Tuple[str, str, str, str]] = []
             for vendor, base, title, text in documents:
