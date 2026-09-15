@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Icon } from './icons';
 import { useI18n } from '../i18n';
 import type { CrawledPageRow, CurationAction } from '../api';
+import { buildPageList, documentKey, isPdfRow, sectionNumber, type PageDocument, type PageSort } from '../pageGroups';
 
 interface PageResultsTableProps {
     rows: CrawledPageRow[];
@@ -14,11 +15,6 @@ interface PageResultsTableProps {
 
 type SourceFilter = 'all' | 'site' | 'pdf' | 'removed';
 
-/** A PDF document, whether the server marked it or only its address says so. */
-function isPdf(row: CrawledPageRow): boolean {
-    return Boolean(row.data.is_pdf) || row.data.source === 'pdf' || /\.pdf(?:$|[?#])/i.test(row.data.url || '');
-}
-
 function isRemoved(row: CrawledPageRow): boolean {
     return row.data.curation?.state === 'removed';
 }
@@ -27,7 +23,7 @@ function isRemoved(row: CrawledPageRow): boolean {
  *  data payload rather than the rendered markup, which is worth showing: on those
  *  sites nothing usable is in the markup at all. */
 function sourceLabel(row: CrawledPageRow, he: boolean): string {
-    if (isPdf(row)) return 'PDF';
+    if (isPdfRow(row)) return 'PDF';
     const source = row.data.source;
     if (source === 'upload') return he ? 'קובץ' : 'File';
     if (source === 'embedded') return he ? 'נתוני האתר' : 'Site data';
@@ -44,24 +40,25 @@ function formatDate(epoch: number | null | undefined, he: boolean): string {
     }
 }
 
+function statusLabel(status: string | undefined, he: boolean): string {
+    if (status === 'new') return he ? 'חדש' : 'New';
+    if (status === 'updated') return he ? 'עודכן' : 'Updated';
+    return he ? 'ללא שינוי' : 'Unchanged';
+}
+
 /** Whether the last crawl changed the page, with the dates behind it on hover. */
 function ChangeCell({ row, he }: { row: CrawledPageRow; he: boolean }) {
     const { crawl_status: status, changed_at: changedAt, crawled_at: crawledAt } = row.data;
     if (!status) {
         return <span className="meta" title={he ? 'נסחב לפני שנרשם מצב עדכון' : 'Captured before changes were recorded'}>—</span>;
     }
-    const label = status === 'new'
-        ? (he ? 'חדש' : 'New')
-        : status === 'updated'
-            ? (he ? 'עודכן' : 'Updated')
-            : (he ? 'ללא שינוי' : 'Unchanged');
     const changed = formatDate(changedAt, he);
     const crawled = formatDate(crawledAt, he);
     const title = [
         changed ? `${he ? 'שינוי אחרון בתוכן' : 'Content last changed'}: ${changed}` : '',
         crawled ? `${he ? 'נסחב' : 'Crawled'}: ${crawled}` : '',
     ].filter(Boolean).join('\n');
-    return <span className={`pill ${status === 'unchanged' ? '' : 'ok'}`} title={title || undefined}>{label}</span>;
+    return <span className={`pill ${status === 'unchanged' ? '' : 'ok'}`} title={title || undefined}>{statusLabel(status, he)}</span>;
 }
 
 /** The operator's own decision about the page, which outlasts re-crawls. */
@@ -73,29 +70,43 @@ function CurationBadge({ row, he }: { row: CrawledPageRow; he: boolean }) {
         : <span className="pill">{he ? 'נערך ידנית' : 'Edited by hand'}</span>;
 }
 
+function sectionLabel(row: CrawledPageRow, he: boolean): string {
+    const url = row.data.url || '';
+    const number = sectionNumber(url);
+    if (!number) return '';
+    if (url.includes('#page=')) return he ? `עמוד ${number}` : `Page ${number}`;
+    if (url.includes('#sheet-')) return he ? `גיליון ${number}` : `Sheet ${number}`;
+    return he ? `חלק ${number}` : `Part ${number}`;
+}
+
 export function PageResultsTable({ rows, emptyLabel, loadText, onCurate }: PageResultsTableProps) {
     const { lang } = useI18n();
     const he = lang === 'he';
     const [page, setPage] = useState(0);
     const [filter, setFilter] = useState<SourceFilter>('all');
+    const [query, setQuery] = useState('');
+    const [sort, setSort] = useState<PageSort>('source');
+    const [expanded, setExpanded] = useState<Set<string>>(new Set());
     const [preview, setPreview] = useState<CrawledPageRow | null>(null);
     const [previewError, setPreviewError] = useState('');
     const [editing, setEditing] = useState<{ title: string; markdown: string } | null>(null);
     const [working, setWorking] = useState<string | null>(null);
     const pageSize = 50;
 
-    const pdfCount = useMemo(() => rows.filter(isPdf).length, [rows]);
+    const pdfRows = useMemo(() => rows.filter(isPdfRow), [rows]);
+    const pdfFiles = useMemo(() => new Set(pdfRows.map(documentKey)).size, [pdfRows]);
     const removedCount = useMemo(() => rows.filter(isRemoved).length, [rows]);
     const filteredRows = useMemo(() => {
-        if (filter === 'pdf') return rows.filter(isPdf);
-        if (filter === 'site') return rows.filter((row) => !isPdf(row));
+        if (filter === 'pdf') return pdfRows;
+        if (filter === 'site') return rows.filter((row) => !isPdfRow(row));
         if (filter === 'removed') return rows.filter(isRemoved);
         return rows;
-    }, [rows, filter]);
-    const pageCount = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+    }, [rows, pdfRows, filter]);
+    const items = useMemo(() => buildPageList(filteredRows, { query, sort, locale: he ? 'he' : 'en' }), [filteredRows, query, sort, he]);
+    const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
     const currentPage = Math.min(page, pageCount - 1);
     const start = currentPage * pageSize;
-    const visibleRows = useMemo(() => filteredRows.slice(start, start + pageSize), [filteredRows, start]);
+    const visibleItems = useMemo(() => items.slice(start, start + pageSize), [items, start]);
 
     const openPreview = async (row: CrawledPageRow) => {
         setPreviewError('');
@@ -138,34 +149,148 @@ export function PageResultsTable({ rows, emptyLabel, loadText, onCurate }: PageR
         setPage(0);
     };
 
+    const toggle = (key: string) => setExpanded((current) => {
+        const next = new Set(current);
+        if (next.has(key)) next.delete(key); else next.add(key);
+        return next;
+    });
+
     if (!rows.length) {
         return <div className="empty-state">{emptyLabel || (he ? 'לא נקלטו עמודים עדיין.' : 'No pages captured yet.')}</div>;
     }
 
-    const filters: { key: SourceFilter; label: string; count: number }[] = [
-        { key: 'all', label: he ? 'הכל' : 'All', count: rows.length },
-        { key: 'site', label: he ? 'דפי אתר' : 'Site pages', count: rows.length - pdfCount },
-        { key: 'pdf', label: 'PDF', count: pdfCount },
-        ...(removedCount ? [{ key: 'removed' as const, label: he ? 'הוסרו' : 'Removed', count: removedCount }] : []),
+    const filters: { key: SourceFilter; label: string; count: string }[] = [
+        { key: 'all', label: he ? 'הכל' : 'All', count: String(rows.length) },
+        { key: 'site', label: he ? 'דפי אתר' : 'Site pages', count: String(rows.length - pdfRows.length) },
+        { key: 'pdf', label: 'PDF', count: he ? `${pdfFiles} קבצים, ${pdfRows.length} חלקים` : `${pdfFiles} files, ${pdfRows.length} parts` },
+        ...(removedCount ? [{ key: 'removed' as const, label: he ? 'הוסרו' : 'Removed', count: String(removedCount) }] : []),
     ];
+
+    const renderPage = (row: CrawledPageRow, nested: boolean) => {
+        const item = row.data;
+        const removed = isRemoved(row);
+        const section = nested ? sectionLabel(row, he) : '';
+        return (
+            <tr key={`${row.vendor}|${item.url}`} className={nested ? 'page-child-row' : undefined} style={removed ? { opacity: 0.6 } : undefined}>
+                <td>
+                    <strong>{section ? `${section} · ` : ''}{item.title || (he ? 'ללא כותרת' : 'Untitled')}</strong>
+                    <div className="meta">{row.vendor} <CurationBadge row={row} he={he} /></div>
+                </td>
+                <td><span className="pill">{sourceLabel(row, he)}</span></td>
+                <td><ChangeCell row={row} he={he} /></td>
+                <td style={{ textAlign: 'center' }}>{item.word_count}</td>
+                <td style={{ textAlign: 'center' }}>{item.tables || 0}</td>
+                <td style={{ textAlign: 'center' }}>{item.images?.length || 0}</td>
+                <td style={{ direction: 'ltr', maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {/* An uploaded file has no web address to open; its name says where it came from. */}
+                    {item.url.startsWith('upload://')
+                        ? <bdi title={item.url}>{item.source_file || item.url}</bdi>
+                        : <a href={item.url} target="_blank" rel="noopener noreferrer">{item.url}</a>}
+                </td>
+                <td>
+                    <div className="inline" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                        <button className="btn ghost btn-xs" onClick={() => openPreview(row)}>
+                            {onCurate ? (he ? 'צפייה ועריכה' : 'View & edit') : (he ? 'הצג טקסט' : 'View text')}
+                        </button>
+                        {onCurate && (removed ? (
+                            <button className="btn ghost btn-xs" disabled={working !== null} onClick={() => { void run(row, 'restore'); }}>
+                                {he ? 'שחזר' : 'Restore'}
+                            </button>
+                        ) : (
+                            <button
+                                className="btn ghost btn-xs"
+                                disabled={working !== null}
+                                aria-label={he ? `הסר מהחיפוש: ${item.title || item.url}` : `Remove from search: ${item.title || item.url}`}
+                                title={he ? 'הסר מהחיפוש' : 'Remove from search'}
+                                onClick={() => { void run(row, 'remove'); }}
+                            >
+                                <Icon name="trash" size={14} />
+                            </button>
+                        ))}
+                    </div>
+                </td>
+            </tr>
+        );
+    };
+
+    const renderDocument = (doc: PageDocument) => {
+        const open = expanded.has(doc.key) || Boolean(query.trim());
+        const parts = doc.rows.length;
+        return [
+            <tr key={`doc|${doc.key}`} className="page-group-row">
+                <td>
+                    <button
+                        type="button"
+                        className="page-group-toggle"
+                        aria-expanded={open}
+                        aria-label={open ? (he ? `סגור את ${doc.name}` : `Collapse ${doc.name}`) : (he ? `פתח את ${doc.name}` : `Expand ${doc.name}`)}
+                        onClick={() => toggle(doc.key)}
+                    >
+                        <span className={`page-group-chevron ${open ? 'open' : ''}`} aria-hidden="true">›</span>
+                        <Icon name="file" size={15} />
+                        <strong><bdi>{doc.name}</bdi></strong>
+                    </button>
+                    <div className="meta">
+                        {doc.vendor} · {he ? `${parts} חלקים` : `${parts} parts`}
+                        {doc.removed ? <> · <span className="pill danger-pill">{he ? `${doc.removed} הוסרו` : `${doc.removed} removed`}</span></> : null}
+                    </div>
+                </td>
+                <td><span className="pill">{doc.kind === 'pdf' ? 'PDF' : (he ? 'קובץ' : 'File')}</span></td>
+                <td>{doc.status ? <span className={`pill ${doc.status === 'unchanged' ? '' : 'ok'}`}>{statusLabel(doc.status, he)}</span> : <span className="meta">—</span>}</td>
+                <td style={{ textAlign: 'center' }}>{doc.words.toLocaleString()}</td>
+                <td style={{ textAlign: 'center' }}>{doc.tables}</td>
+                <td style={{ textAlign: 'center' }}>{doc.images}</td>
+                <td style={{ direction: 'ltr', maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {doc.key.startsWith('upload://')
+                        ? <bdi title={doc.key}>{doc.name}</bdi>
+                        : <a href={doc.key} target="_blank" rel="noopener noreferrer">{doc.key}</a>}
+                </td>
+                <td>
+                    <button className="btn ghost btn-xs" onClick={() => toggle(doc.key)}>
+                        {open ? (he ? 'סגור' : 'Close') : (he ? `הצג ${parts} חלקים` : `Show ${parts} parts`)}
+                    </button>
+                </td>
+            </tr>,
+            ...(open ? doc.rows.map((row) => renderPage(row, true)) : []),
+        ];
+    };
 
     return (
         <>
-            <div className="inline" role="group" aria-label={he ? 'סינון לפי מקור' : 'Filter by source'} style={{ gap: 6, marginBottom: 10 }}>
-                {filters.map((item) => (
-                    <button
-                        key={item.key}
-                        type="button"
-                        className={`btn btn-xs ${filter === item.key ? '' : 'ghost'}`}
-                        aria-pressed={filter === item.key}
-                        onClick={() => chooseFilter(item.key)}
-                    >
-                        {item.label} (<bdi>{item.count}</bdi>)
-                    </button>
-                ))}
+            <div className="inline" style={{ gap: 8, marginBottom: 10, justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                <div className="inline" role="group" aria-label={he ? 'סינון לפי מקור' : 'Filter by source'} style={{ gap: 6 }}>
+                    {filters.map((item) => (
+                        <button
+                            key={item.key}
+                            type="button"
+                            className={`btn btn-xs ${filter === item.key ? '' : 'ghost'}`}
+                            aria-pressed={filter === item.key}
+                            onClick={() => chooseFilter(item.key)}
+                        >
+                            {item.label} (<bdi>{item.count}</bdi>)
+                        </button>
+                    ))}
+                </div>
+                <div className="inline" style={{ gap: 8 }}>
+                    <input
+                        className="input"
+                        style={{ maxWidth: 240 }}
+                        type="search"
+                        aria-label={he ? 'חיפוש עמוד או קובץ' : 'Find a page or file'}
+                        placeholder={he ? 'חיפוש לפי כותרת, קובץ או כתובת...' : 'Find by title, file or address...'}
+                        value={query}
+                        onChange={(e) => { setQuery(e.target.value); setPage(0); }}
+                    />
+                    <select className="select" style={{ maxWidth: 220 }} aria-label={he ? 'מיון' : 'Sort'} value={sort}
+                            onChange={(e) => { setSort(e.target.value as PageSort); setPage(0); }}>
+                        <option value="source">{he ? 'לפי מקור וכותרת' : 'By source and title'}</option>
+                        <option value="changed">{he ? 'חדשים ועודכנו קודם' : 'New and updated first'}</option>
+                        <option value="words">{he ? 'הכי ארוכים קודם' : 'Longest first'}</option>
+                    </select>
+                </div>
             </div>
-            {!filteredRows.length ? (
-                <div className="empty-state">{he ? 'אין עמודים מהסוג הזה.' : 'No pages of this kind.'}</div>
+            {!items.length ? (
+                <div className="empty-state">{query.trim() ? (he ? 'לא נמצאו עמודים שמתאימים לחיפוש.' : 'No pages match.') : (he ? 'אין עמודים מהסוג הזה.' : 'No pages of this kind.')}</div>
             ) : (
                 <div className="table-wrap">
                     <table className="table">
@@ -182,51 +307,7 @@ export function PageResultsTable({ rows, emptyLabel, loadText, onCurate }: PageR
                             </tr>
                         </thead>
                         <tbody>
-                            {visibleRows.map((row) => {
-                                const item = row.data;
-                                const removed = isRemoved(row);
-                                return (
-                                    <tr key={`${row.vendor}|${item.url}`} style={removed ? { opacity: 0.6 } : undefined}>
-                                        <td>
-                                            <strong>{item.title || (he ? 'ללא כותרת' : 'Untitled')}</strong>
-                                            <div className="meta">{row.vendor} <CurationBadge row={row} he={he} /></div>
-                                        </td>
-                                        <td><span className="pill">{sourceLabel(row, he)}</span></td>
-                                        <td><ChangeCell row={row} he={he} /></td>
-                                        <td style={{ textAlign: 'center' }}>{item.word_count}</td>
-                                        <td style={{ textAlign: 'center' }}>{item.tables || 0}</td>
-                                        <td style={{ textAlign: 'center' }}>{item.images?.length || 0}</td>
-                                        <td style={{ direction: 'ltr', maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                            {/* An uploaded file has no web address to open; its name says where it came from. */}
-                                            {item.url.startsWith('upload://')
-                                                ? <bdi title={item.url}>{item.source_file || item.url}</bdi>
-                                                : <a href={item.url} target="_blank" rel="noopener noreferrer">{item.url}</a>}
-                                        </td>
-                                        <td>
-                                            <div className="inline" style={{ gap: 6, flexWrap: 'nowrap' }}>
-                                                <button className="btn ghost btn-xs" onClick={() => openPreview(row)}>
-                                                    {onCurate ? (he ? 'צפייה ועריכה' : 'View & edit') : (he ? 'הצג טקסט' : 'View text')}
-                                                </button>
-                                                {onCurate && (removed ? (
-                                                    <button className="btn ghost btn-xs" disabled={working !== null} onClick={() => { void run(row, 'restore'); }}>
-                                                        {he ? 'שחזר' : 'Restore'}
-                                                    </button>
-                                                ) : (
-                                                    <button
-                                                        className="btn ghost btn-xs"
-                                                        disabled={working !== null}
-                                                        aria-label={he ? `הסר מהחיפוש: ${item.title || item.url}` : `Remove from search: ${item.title || item.url}`}
-                                                        title={he ? 'הסר מהחיפוש' : 'Remove from search'}
-                                                        onClick={() => { void run(row, 'remove'); }}
-                                                    >
-                                                        <Icon name="trash" size={14} />
-                                                    </button>
-                                                ))}
-                                            </div>
-                                        </td>
-                                    </tr>
-                                );
-                            })}
+                            {visibleItems.flatMap((item) => (item.type === 'document' ? renderDocument(item.doc) : [renderPage(item.row, false)]))}
                         </tbody>
                     </table>
                 </div>
@@ -234,7 +315,7 @@ export function PageResultsTable({ rows, emptyLabel, loadText, onCurate }: PageR
             {pageCount > 1 && (
                 <nav className="inline" aria-label={he ? 'עמודי תוכן' : 'Content pages'} style={{ justifyContent: 'space-between', marginTop: 12 }}>
                     <button className="btn ghost btn-xs" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>{he ? 'הקודם' : 'Previous'}</button>
-                    <span role="status">{start + 1}–{Math.min(start + pageSize, filteredRows.length)} {he ? 'מתוך' : 'of'} {filteredRows.length}</span>
+                    <span role="status">{start + 1}–{Math.min(start + pageSize, items.length)} {he ? 'מתוך' : 'of'} {items.length}</span>
                     <button className="btn ghost btn-xs" disabled={currentPage === pageCount - 1} onClick={() => setPage(currentPage + 1)}>{he ? 'הבא' : 'Next'}</button>
                 </nav>
             )}

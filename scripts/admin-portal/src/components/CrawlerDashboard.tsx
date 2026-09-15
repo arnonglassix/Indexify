@@ -125,14 +125,21 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
         setSelectedVendors([]);
         setProductVendor('all');
         listsLoadedAt.current = 0;
+        pagesLoaded.current = false;
     }, [companyId]);
 
     const listsLoadedAt = useRef(0);
     const runningRef = useRef(false);
+    // Whether the page list has been fetched since the company opened. The first refresh
+    // can run before the sources are known to include a content source; the pages are
+    // then fetched on the next poll instead of waiting out the idle interval.
+    const pagesLoaded = useRef(false);
 
     /** `reload === true` fetches the lists now; the polling hook passes an AbortSignal. */
     const refreshRuntime = useCallback(async (reload?: boolean | AbortSignal) => {
-        const loadLists = reload === true || runningRef.current || Date.now() - listsLoadedAt.current > IDLE_LISTS_MS;
+        const pagesMissing = hasContentSourceRef.current && !pagesLoaded.current;
+        const loadLists = reload === true || runningRef.current || pagesMissing || Date.now() - listsLoadedAt.current > IDLE_LISTS_MS;
+        if (loadLists && hasContentSourceRef.current) pagesLoaded.current = true;
         const [state, logs, live, livePages] = await Promise.all([
             api.loadCrawlerRunState(keys, companyId),
             api.loadCrawlerLogs(keys, companyId, 220),
