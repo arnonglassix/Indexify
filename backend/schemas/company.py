@@ -57,6 +57,7 @@ class CompanyFeatureFlags(BaseModel):
     glassix_mcp_enabled: bool = True
     auth_crawling_enabled: bool = True
     auto_healing_enabled: bool = True
+    drift_alert_pct: float = 30.0
 
 
 class CompanyCrawlSchedule(BaseModel):

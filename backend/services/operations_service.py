@@ -2,6 +2,7 @@
 import time
 from ..core.config import settings
 from ..core.database import db_manager
+from . import crawl_drift
 from .catalog_storage import active_manifest, publication_pending
 from .search_quality import summary
 
@@ -42,6 +43,9 @@ def overview(company_id=''):
             if not indexes: alerts.append({'message': 'לא הוגדרו אינדקסים', 'action': 'indexes'})
             if phase == 'interrupted' or schedule.get('last_run_status') in {'error', 'failed', 'crawl_failed', 'ingest_failed'}:
                 alerts.append({'message': 'הסחיבה האחרונה דורשת טיפול', 'action': 'crawl'})
+            hold = crawl_drift.public_hold(cid)
+            if hold:
+                alerts.append({'message': 'הסחיבה האחרונה החזירה הרבה פחות מהגרסה שבחיפוש, והפרסום ממתין לאישור', 'action': 'held'})
             published_at = manifest.get('published_at') or schedule.get('last_ingest_at')
             if not published_at or time.time() - published_at > 7*86400:
                 alerts.append({'message': 'הקטלוג טרם פורסם או לא עודכן בשבוע האחרון', 'action': 'crawl'})
@@ -57,7 +61,7 @@ def overview(company_id=''):
                           'last_crawl_status': schedule.get('last_run_status'), 'index_count': len(indexes),
                           'backup_at': latest.get('created_at') if latest else None,
                           'backup_verified': bool(latest and latest.get('verified_at')),
-                          'search': metrics, 'alerts': alerts})
+                          'search': metrics, 'alerts': alerts, 'publish_hold': hold})
         except Exception:
             items.append({'company_id': cid, 'name': company['name'], 'status': 'unavailable',
                           'alerts': [{'message': 'נתוני החברה אינם זמינים כרגע', 'action': 'refresh'}]})

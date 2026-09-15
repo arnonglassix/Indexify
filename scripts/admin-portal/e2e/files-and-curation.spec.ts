@@ -22,6 +22,8 @@ async function fixture(page: Page) {
         curation: [] as { kind: string; key: string; action: string }[],
         removed: new Set<string>(),
         recentJobs: [] as Record<string, unknown>[],
+        hold: null as Record<string, unknown> | null,
+        holdActions: [] as string[],
         pages: [
             pageRow('https://fixture.invalid/help/install', 'התקנה', 'dom'),
             pageRow('https://fixture.invalid/manual.pdf#page=3', 'מדריך - מבוא', 'pdf'),
@@ -46,7 +48,14 @@ async function fixture(page: Page) {
         if (path.endsWith('/automation')) {
             return reply({ ok: true, company_id: companyId, phase: null, error: null, collected_products: 0, searchable_products: 3, catalog_available: true,
                 queue: { position: null, pending: [], pending_count: 0 }, crawler_running: false, schedule,
-                indexes: { total: state.indexes.length, enabled: state.indexes.length, healthy: 0, failed: 0, indexes: state.indexes }, recent_jobs: state.recentJobs });
+                indexes: { total: state.indexes.length, enabled: state.indexes.length, healthy: 0, failed: 0, indexes: state.indexes }, recent_jobs: state.recentJobs,
+                publish_hold: state.hold });
+        }
+        const held = /\/automation\/held\/(publish|discard)$/.exec(path);
+        if (held && request.method() === 'POST') {
+            state.holdActions.push(held[1]);
+            state.hold = null;
+            return reply({ ok: true });
         }
         if (path === '/api/vendors') return reply({ ok: true, vendors: state.indexes });
         if (path === '/api/v1/index-templates') return reply({ ok: true, templates: [] });
@@ -170,5 +179,21 @@ test('a crawled page is removed and restored, and the overview says what the las
     await removedFilter.click();
     await page.getByRole('button', { name: 'שחזר', exact: true }).click();
     await expect.poll(() => state.curation.map((item) => item.action)).toEqual(['remove', 'restore']);
+    expect(pageErrors).toEqual([]);
+});
+
+test('a crawl that came back much weaker waits on the overview for approval', async ({ page }) => {
+    const { state, pageErrors } = await fixture(page);
+    state.hold = { company_id: companyId, version: 'run-2', threshold_pct: 30, held_at: 1788700400,
+        findings: [{ vendor: 'מחירון', metric: 'products', before: 120, after: 40, drop_pct: 66.7 }] };
+    await login(page);
+
+    const card = page.getByTestId('publish-hold');
+    await expect(card).toContainText('הסחיבה האחרונה ממתינה לאישור');
+    await expect(card.getByRole('row').nth(1)).toContainText('מחירון');
+    await expect(card).toContainText('66.7%');
+    await card.getByRole('button', { name: 'דחה והשאר את החיפוש' }).click();
+    await expect.poll(() => state.holdActions).toEqual(['discard']);
+    await expect(card).toBeHidden();
     expect(pageErrors).toEqual([]);
 });

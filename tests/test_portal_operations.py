@@ -254,3 +254,63 @@ def test_operations_reports_unavailable_database_without_fake_zero(portal, monke
     assert [r['company_id'] for r in data['items']] == ['alpha']
     assert data['items'][0]['searchable_products'] is None
     assert any(a['action'] == 'refresh' for a in data['items'][0]['alerts'])
+
+
+def grant(portal, role, **access):
+    portal.users.update_user('alpha', portal.records[role].user_id, CompanyUserUpdate(**access))
+
+
+def test_session_reports_actions_and_owners_keep_full_access(portal):
+    from backend.services.permissions import ACTIONS
+    login(portal, 'viewer')
+    assert portal.client.get('/v1/auth/session').json()['user']['actions'] == []
+    login(portal, 'catalog_editor')
+    user = portal.client.get('/v1/auth/session').json()['user']
+    assert user['actions'] == list(ACTIONS) and user['sources'] is None
+    grant(portal, 'owner', permissions=[], sources=['Somewhere'])
+    owner = portal.users.get_user('alpha', portal.records['owner'].user_id)
+    assert owner.actions == list(ACTIONS) and owner.sources is None
+
+
+def test_unknown_permission_is_refused(portal):
+    csrf = login(portal)
+    editor = portal.records['catalog_editor']
+    response = portal.client.put(f'/v1/admin/companies/alpha/users/{editor.user_id}', headers=csrf, json={'permissions': ['fly']})
+    assert response.status_code == 422
+
+
+def test_user_permissions_narrow_and_widen_the_role(portal):
+    grant(portal, 'catalog_editor', permissions=['curate'])
+    csrf = login(portal, 'catalog_editor')
+    assert portal.client.post('/api/vendors', headers=csrf, json={'vendors': [{'name': 'editor', 'start_urls': ['https://fixture.invalid/']}]}).status_code == 403
+    assert portal.client.get('/v1/admin/companies/alpha/search-quality').status_code == 403
+    grant(portal, 'viewer', permissions=['quality'])
+    csrf = login(portal, 'viewer')
+    assert portal.client.get('/v1/admin/companies/alpha/search-quality').status_code == 200
+    assert portal.client.post('/v1/admin/companies/alpha/automation/held/publish', headers=csrf).status_code == 403
+    # Back to the role's own actions.
+    grant(portal, 'catalog_editor', permissions=None)
+    csrf = login(portal, 'catalog_editor')
+    assert portal.client.post('/v1/admin/companies/alpha/automation/held/discard', headers=csrf).status_code == 404
+
+
+def test_sources_limit_what_an_editor_may_change(portal):
+    portal.indexes.save_indexes('alpha', [{'name': 'Mine', 'start_urls': ['https://fixture.invalid/mine']},
+                                          {'name': 'Theirs', 'start_urls': ['https://fixture.invalid/theirs']}])
+    grant(portal, 'catalog_editor', sources=['Mine'])
+    csrf = login(portal, 'catalog_editor')
+    rows = portal.client.get('/api/vendors').json()['vendors']
+    edited = lambda name: [dict(row, max_pages=50) if row['name'] == name else row for row in rows]
+    assert portal.client.post('/api/vendors', headers=csrf, json={'vendors': edited('Mine')}).status_code == 200
+    rows = portal.client.get('/api/vendors').json()['vendors']
+    assert portal.client.post('/api/vendors', headers=csrf, json={'vendors': edited('Theirs')}).status_code == 403
+    assert portal.client.post('/api/vendors', headers=csrf, json={'vendors': [r for r in rows if r['name'] == 'Mine']}).status_code == 403
+    assert portal.indexes.get_indexes('alpha')[1]['max_pages'] != 50
+    # Company-wide actions are out of reach of a user limited to some sources.
+    assert portal.client.post('/v1/admin/companies/alpha/crawl-schedule/trigger', headers=csrf).status_code == 403
+    assert portal.client.post('/v1/admin/companies/alpha/automation/held/publish', headers=csrf).status_code == 403
+    assert portal.client.post('/api/run', headers=csrf, json={'vendors': ['Theirs']}).status_code == 403
+    assert portal.client.post('/v1/admin/curation', headers=csrf, json={'kind': 'page', 'key': 'https://fixture.invalid/p', 'action': 'remove', 'vendor': 'Theirs'}).status_code == 403
+    assert portal.client.post('/v1/admin/curation', headers=csrf, json={'kind': 'page', 'key': 'https://fixture.invalid/p', 'action': 'remove'}).status_code == 403
+    assert portal.client.post('/v1/admin/uploads?index=Theirs&filename=a.csv', headers=csrf, content=b'a,b\n1,2\n').status_code == 403
+    assert portal.client.post('/v1/admin/ai/calibrate', headers=csrf, json={'vendor_name': 'Theirs'}).status_code == 403

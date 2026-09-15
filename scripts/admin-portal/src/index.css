@@ -128,6 +128,43 @@ body {
   text-decoration: underline;
 }
 
+/* A crawl held for approval stands out from the ordinary status cards. */
+.publish-hold {
+  border-inline-start: 4px solid var(--warn, #d97706);
+}
+.publish-hold-actions {
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+/* Per-user permissions in the user dialog. */
+.access-fieldset {
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 12px;
+  padding: 10px 14px 12px;
+  margin: 0;
+}
+.access-fieldset legend {
+  padding: 0 6px;
+}
+.access-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 6px 14px;
+  margin-top: 8px;
+}
+/* A long label wraps its text, never the checkbox away from it. */
+.access-fieldset label.inline {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+.access-fieldset label.inline input {
+  flex: none;
+  margin-top: 3px;
+}
+
 /* ===== TOPBAR (Light Pastel Glass) ===== */
 .topbar {
   display: flex;

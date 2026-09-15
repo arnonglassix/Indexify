@@ -7,6 +7,7 @@ const phases: Record<string, [string, string]> = {
     publishing: ['מפרסם קטלוג', 'Publishing catalog'],
     interrupted: ['הריצה נקטעה', 'Interrupted'],
     quality_failed: ['בדיקת האיכות נכשלה', 'Quality check failed'],
+    publish_held: ['ממתין לאישור פרסום', 'Waiting for publish approval'],
     failed: ['הריצה נכשלה', 'Failed'],
     completed: ['הושלם', 'Completed'],
     success: ['הושלם', 'Completed'],

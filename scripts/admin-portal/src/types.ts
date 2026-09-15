@@ -116,7 +116,15 @@ export interface CompanyUser {
     created_at: number;
     updated_at: number;
     last_login_at?: number;
+    /** The user's own actions and sources; null means the role's actions and every source. */
+    permissions?: UserAction[] | null;
+    sources?: string[] | null;
+    /** What the user may actually do once the role is applied. */
+    actions?: UserAction[];
 }
+
+/** Something a company user may be allowed to change (see backend/services/permissions.py). */
+export type UserAction = 'curate' | 'upload' | 'crawl' | 'sources' | 'publish' | 'quality';
 
 export interface CompanyUserCreatePayload {
     email: string;
@@ -124,6 +132,26 @@ export interface CompanyUserCreatePayload {
     password: string;
     role: 'owner' | 'admin' | 'catalog_editor' | 'viewer';
     active: boolean;
+    permissions?: UserAction[] | null;
+    sources?: string[] | null;
+}
+
+/** What fell in a crawl that was held instead of published. */
+export interface PublishHoldFinding {
+    vendor: string;
+    metric: 'products' | 'pages' | 'coverage';
+    before: number;
+    after: number;
+    drop_pct: number;
+}
+
+export interface PublishHold {
+    company_id: string;
+    job_id?: string | null;
+    version: string;
+    findings: PublishHoldFinding[];
+    threshold_pct: number;
+    held_at: number;
 }
 
 export interface ApiKeys {
@@ -312,6 +340,7 @@ export interface AutomationStatus {
     last_collected_at?: number | null;
     active_catalog_version?: string | null;
     catalog_available?: boolean;
+    publish_hold?: PublishHold | null;
     quality?: {
         catalog_coverage_pct?: number;
         products_total?: number;

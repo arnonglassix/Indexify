@@ -495,10 +495,17 @@ export default function App() {
 
   const renderTab = () => {
     const role = userSession?.user.role;
-    const permitted: TabId[] = role === 'viewer' ? ['companyOperations', 'companySearch'] : role === 'catalog_editor' ? ['companyOperations', 'companySearch', 'companyIndexes', 'searchQuality'] : COMPANY_TABS;
+    // Owners, admins and key-based access see every screen; other users see the
+    // screens their own permissions reach.
+    const buildTabs: TabId[] = ['companyIndexes', 'contentSources', 'vendorSources', 'smartAiCrawler'];
+    const permitted: TabId[] = !role || role === 'owner' || role === 'admin' ? COMPANY_TABS : [
+      'companyOperations', 'companySearch',
+      ...(api.canAny('sources') || api.canAny('upload') || api.canAny('crawl') ? buildTabs : []),
+      ...(api.canAny('quality') ? ['searchQuality' as TabId] : []),
+    ];
     if (userSession && (!permitted.includes(tab) || (tab === 'companyBackups' && role !== 'owner'))) return <p role="status">{lang === 'he' ? 'המסך אינו זמין לתפקיד שלך. בחרו מסך מהתפריט.' : 'This screen is not available for your role. Choose a screen from the menu.'}</p>;
     const openOperation = (cid: string, action: string) => {
-      const targets: Record<string, TabId> = { indexes: 'companyIndexes', crawl: role === 'catalog_editor' ? 'companyIndexes' : 'crawlerDashboard', backups: 'companyBackups', quality: 'searchQuality', search: 'companySearch' };
+      const targets: Record<string, TabId> = { indexes: 'companyIndexes', crawl: role === 'catalog_editor' ? 'companyIndexes' : 'crawlerDashboard', backups: 'companyBackups', quality: 'searchQuality', search: 'companySearch', held: 'companyOperations' };
       void handleOpenWorkspace(cid, targets[action] || 'companyOperations');
     };
     // A screen for a kind of data the company does not keep (reached by an old link

@@ -129,6 +129,9 @@ class Principal:
     user_id: str = ""
     user_role: str = ""
     actor: str = ""
+    # A company user's actions, and the sources they are limited to (None: every source).
+    actions: Tuple[str, ...] = ()
+    sources: Optional[Tuple[str, ...]] = None
 
     @property
     def is_operator(self) -> bool:
@@ -157,7 +160,8 @@ def authenticate(headers: Any, company_id: str = "", *, allow_anonymous: bool = 
         if cid and cid != user.company_id:
             raise HTTPException(status_code=403, detail='Company scope does not match user session')
         role = 'company_admin' if user.role.value in {'owner', 'admin'} else user.role.value
-        return Principal(role, user.company_id, user.user_id, user.role.value, f'{user.full_name} ({user.email})')
+        return Principal(role, user.company_id, user.user_id, user.role.value, f'{user.full_name} ({user.email})',
+                         tuple(user.actions), None if user.sources is None else tuple(user.sources))
     super_key = str(headers.get("x-super-admin-key") or "").strip()
     admin_key = str(headers.get("x-company-admin-key") or "").strip()
     api_keys = [str(headers.get(name) or "").strip() for name in ("x-company-api-key", "x-api-key")]
@@ -256,7 +260,7 @@ async def authorize_management(request: Request) -> Principal:
             if isinstance(body, dict) and body.get('admin_keys') is not None:
                 raise HTTPException(403, 'Shared administrator keys require operator access')
     if principal.role in {'viewer', 'catalog_editor'}:
-        authorize_user_capability(request, principal)
+        await authorize_user_capability(request, principal, cid)
     elif principal.role not in {"super_admin", "company_admin"}:
         raise HTTPException(status_code=403, detail="Administrator credentials are required")
 
@@ -282,22 +286,24 @@ async def authorize_management(request: Request) -> Principal:
     return principal
 
 
-def authorize_user_capability(request: Request, principal: Principal) -> None:
-    """Default deny for user roles; raw secrets and global management stay private."""
+async def authorize_user_capability(request: Request, principal: Principal, company_id: str = "") -> None:
+    """Default deny for user roles; raw secrets and global management stay private.
+    Beyond reading, a user may do what their actions allow, on the sources they have."""
     path = request.url.path
     read_paths = {'/v1/admin/companies', '/api/v1/companies', '/v1/admin/company/workspace',
                   '/api/v1/companies/workspace', '/v1/admin/operations'}
     suffixes = ('/automation', '/features', '/learning', '/operations')
     if request.method == 'GET' and (path in read_paths or (path.startswith('/v1/admin/companies/') and path.endswith(suffixes))):
         return
-    if principal.role == 'catalog_editor':
-        editor_paths = {'/api/vendors', '/api/v1/vendors', '/api/vendors/save', '/api/v1/vendors/save',
-                        '/api/v1/company-indexes', '/api/v1/index-templates', '/api/v1/vendors/test-scrape', '/v1/catalogs/ingest',
-                        '/v1/admin/ai/pre-crawl-probe', '/v1/admin/ai/apply-recipe'}
-        if path in editor_paths or path.startswith(('/v1/admin/uploads', '/v1/admin/curation')) or (path.startswith('/v1/admin/companies/') and (
-                path.endswith(('/crawl-schedule', '/crawl-schedule/trigger', '/automation/cancel', '/learning', '/ingest'))
-                or '/search-quality' in path)):
+    from ..services import permissions
+    action = permissions.action_for(request.method, path)
+    if action and action in principal.actions:
+        if await permissions.request_allowed(request, action, principal.sources, company_id or principal.company_id):
             return
+        raise HTTPException(status_code=403, detail='Your access does not cover this source')
+    # Anyone who may change something may see the company's sources.
+    if request.method == 'GET' and path in permissions.CONFIG_READS and principal.actions:
+        return
     raise HTTPException(status_code=403, detail='Your role does not permit this action')
 
 

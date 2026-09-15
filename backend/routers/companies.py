@@ -187,6 +187,31 @@ def cancel_company_automation(company_id: str):
     return automation_service.cancel(company_id)
 
 
+@router.post("/v1/admin/companies/{company_id}/automation/held/publish")
+def publish_held_crawl(company_id: str):
+    """Publishes a crawl that was held because it came back much weaker."""
+    from ..services.automation_service import automation_service
+    try:
+        result = automation_service.publish_held(company_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    if not result.get("ok"):
+        raise HTTPException(status_code=400, detail=str(result.get("error") or "Publishing failed"))
+    return {"ok": True, "ingested": result.get("ingested"), "changes": result.get("changes")}
+
+
+@router.post("/v1/admin/companies/{company_id}/automation/held/discard")
+def discard_held_crawl(company_id: str):
+    """Discards a held crawl; search keeps the catalog it has."""
+    from ..services.automation_service import automation_service
+    try:
+        return automation_service.discard_held(company_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
 
 
 async def _do_ingest(request: Request, company_id: str) -> Dict[str, Any]:

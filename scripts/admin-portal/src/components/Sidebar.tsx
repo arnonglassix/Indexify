@@ -1,5 +1,6 @@
 import { preloadScreen } from '../screens';
 import { Icon } from './icons';
+import * as api from '../api';
 import type { Company, TabId } from '../types';
 import { useI18n } from '../i18n';
 
@@ -23,8 +24,10 @@ export function Sidebar({ activeTab, onSetTab, activeCompany, onCloseWorkspace, 
     const hasCompany = !!activeCompany;
     const { t, lang } = useI18n();
     const he = lang === 'he';
-    const canEdit = userRole !== 'viewer';
     const canAdmin = !userRole || ['owner', 'admin'].includes(userRole);
+    // A user sees the screens their own permissions reach, not just their role's.
+    const canBuild = canAdmin || api.canAny('sources') || api.canAny('upload') || api.canAny('crawl');
+    const canQuality = canAdmin || api.canAny('quality');
     const dataTypes = activeCompany?.data_types?.length ? activeCompany.data_types : ['catalog', 'content'];
     const usesCatalog = dataTypes.includes('catalog');
     const usesContent = dataTypes.includes('content');
@@ -64,7 +67,7 @@ export function Sidebar({ activeTab, onSetTab, activeCompany, onCloseWorkspace, 
                         {canAdmin && btn('companyOverview', 'overview', t.tabCompanyOverview)}
                     </div>
 
-                    {canEdit && <div className="sidebar-section">
+                    {canBuild && <div className="sidebar-section">
                         <div className="sidebar-section-title">{buildTitle}</div>
                         {usesCatalog && btn('companyIndexes', 'indexes', t.tabIndexes, INDEX_TABS)}
                         {usesContent && btn('contentSources', 'link', he ? 'מקורות ידע' : 'Content sources')}
@@ -74,7 +77,7 @@ export function Sidebar({ activeTab, onSetTab, activeCompany, onCloseWorkspace, 
                     <div className="sidebar-section">
                         <div className="sidebar-section-title">{he ? 'שימוש בקטלוג' : 'Use catalog'}</div>
                         {btn('companySearch', 'search', t.tabSearch, COMPANY_SEARCH_TABS)}
-                        {canEdit && btn('searchQuality', 'clipboard', he ? 'איכות החיפוש' : 'Search quality')}
+                        {canQuality && btn('searchQuality', 'clipboard', he ? 'איכות החיפוש' : 'Search quality')}
                         {canAdmin && btn('glassixMcp', 'chat', t.tabGlassix, GLASSIX_TABS)}
                     </div>
 

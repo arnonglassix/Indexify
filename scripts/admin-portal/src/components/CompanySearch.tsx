@@ -163,13 +163,13 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
         const productBlock = products.length ? (
             <div className="section" style={{ marginTop: 14 }}>
                 <div className="label">{label} · {he ? 'מוצרים' : 'Products'} ({products.length})</div>
-                <ProductResultsTable rows={toTableRows(products)} showScore onCurate={curateProduct} />
+                <ProductResultsTable rows={toTableRows(products)} showScore onCurate={api.canAny('curate') ? curateProduct : undefined} />
             </div>
         ) : null;
         const pageBlock = pages.length ? (
             <div className="section" style={{ marginTop: 14 }}>
                 <div className="label">{label} · {he ? 'דפי מידע' : 'Pages'} ({pages.length})</div>
-                <PageMatchesTable rows={pages} query={searchedQuery} showScore onCurate={curatePage} loadText={loadPageText} />
+                <PageMatchesTable rows={pages} query={searchedQuery} showScore onCurate={api.canAny('curate') ? curatePage : undefined} loadText={loadPageText} />
             </div>
         ) : null;
         const pagesFirst = pages.length > 0 && (!products.length || (pages[0].score ?? 0) >= (products[0].score ?? 0));

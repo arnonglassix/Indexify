@@ -1,6 +1,6 @@
 import { errorMessage } from '../errors';
 import React, { useState, useEffect, useCallback } from 'react';
-import type { Company, ApiKeys, CompanyUser } from '../types';
+import type { Company, ApiKeys, CompanyUser, UserAction } from '../types';
 import * as api from '../api';
 import { Icon } from './icons';
 import { useI18n } from '../i18n';
@@ -54,6 +54,20 @@ const ROLE_DEFINITIONS = [
     },
 ];
 
+// What a user may be allowed to change; matches backend/services/permissions.py.
+const ACTION_DEFINITIONS: { id: UserAction; he: string; en: string }[] = [
+    { id: 'curate', he: 'עריכה והסרה של דפים ומוצרים', en: 'Edit and remove pages and products' },
+    { id: 'upload', he: 'העלאת קבצים', en: 'Upload files' },
+    { id: 'crawl', he: 'הפעלה ועצירה של סחיבה', en: 'Start and stop crawls' },
+    { id: 'sources', he: 'הגדרת מקורות, אינדקסים וכיול', en: 'Set up sources, indexes and calibration' },
+    { id: 'publish', he: 'פרסום לחיפוש ואישור סחיבה מעוכבת', en: 'Publish to search and approve held crawls' },
+    { id: 'quality', he: 'בדיקות איכות החיפוש', en: 'Search quality checks' },
+];
+const ALL_ACTIONS = ACTION_DEFINITIONS.map((item) => item.id);
+const ROLE_ACTIONS: Record<CompanyUser['role'], UserAction[]> = {
+    owner: ALL_ACTIONS, admin: ALL_ACTIONS, catalog_editor: ALL_ACTIONS, viewer: [],
+};
+
 export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToast }) => {
     const { t, lang, dir } = useI18n();
     const [users, setUsers] = useState<CompanyUser[]>([]);
@@ -67,6 +81,34 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
     const [password, setPassword] = useState('');
     const [role, setRole] = useState<'owner' | 'admin' | 'catalog_editor' | 'viewer'>('catalog_editor');
     const [saving, setSaving] = useState(false);
+    // Per-user access: the role's actions or the user's own, and optionally only some sources.
+    const [customActions, setCustomActions] = useState(false);
+    const [actions, setActions] = useState<UserAction[]>(ALL_ACTIONS);
+    const [limitSources, setLimitSources] = useState(false);
+    const [sources, setSources] = useState<string[]>([]);
+    const [sourceNames, setSourceNames] = useState<string[] | null>(null);
+    const he = lang === 'he';
+
+    useEffect(() => {
+        if (!showModal) return;
+        setSourceNames(null);
+        api.loadVendorDefinitions(keys, company.company_id)
+            .then((data) => setSourceNames(((data.vendors || []) as { name?: string }[]).map((row) => String(row.name || '')).filter(Boolean)))
+            .catch(() => setSourceNames([]));
+    }, [showModal, keys, company.company_id]);
+
+    const openForm = (user: CompanyUser | null) => {
+        setEditingUser(user);
+        setEmail(user?.email || '');
+        setFullName(user?.full_name || '');
+        setPassword('');
+        setRole(user?.role || 'catalog_editor');
+        setCustomActions(!!user?.permissions);
+        setActions(user?.permissions || (user ? ROLE_ACTIONS[user.role] : ALL_ACTIONS));
+        setLimitSources(!!user?.sources);
+        setSources(user?.sources || []);
+        setShowModal(true);
+    };
 
     // Search filter
     const [searchQuery, setSearchQuery] = useState('');
@@ -92,9 +134,15 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
             return;
         }
         setSaving(true);
+        // Owners and admins always have full access, so nothing of their own is kept.
+        const fullAccess = role === 'owner' || role === 'admin';
+        const access = {
+            permissions: fullAccess || !customActions ? null : actions,
+            sources: fullAccess || !limitSources ? null : sources,
+        };
         try {
             if (editingUser) await api.updateCompanyUser(keys, company.company_id, editingUser.user_id, {
-                full_name: fullName.trim(), role, ...(password ? { password } : {}),
+                full_name: fullName.trim(), role, ...access, ...(password ? { password } : {}),
             });
             else await api.createCompanyUser(keys, company.company_id, {
                 email: email.trim(),
@@ -102,6 +150,7 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
                 password,
                 role,
                 active: true,
+                ...access,
             });
             onToast(lang === 'he' ? `פרטי המשתמש ${email} נשמרו` : `User ${email} saved`, 'success');
             setShowModal(false);
@@ -110,6 +159,9 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
             setFullName('');
             setPassword('');
             setRole('catalog_editor');
+            setCustomActions(false);
+            setLimitSources(false);
+            setSources([]);
             await loadUsers();
         } catch (err: unknown) {
             alert(`Error: ${errorMessage(err)}`);
@@ -151,6 +203,15 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
             u.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
             u.full_name.toLowerCase().includes(searchQuery.toLowerCase())
     );
+
+    // A user's own permissions and sources, in a word, under their role.
+    const accessSummary = (u: CompanyUser) => {
+        if (u.role === 'owner' || u.role === 'admin') return null;
+        const parts: string[] = [];
+        if (u.permissions) parts.push(he ? `הרשאות מותאמות: ${u.permissions.length}` : `Custom permissions: ${u.permissions.length}`);
+        if (u.sources) parts.push(he ? `מוגבל ל-${u.sources.length} מקורות` : `Limited to ${u.sources.length} sources`);
+        return parts.length ? <div className="meta">{parts.join(' · ')}</div> : null;
+    };
 
     return (
         <div style={{ direction: dir, padding: '10px 0' }}>
@@ -200,7 +261,7 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
                 </div>
 
                 <div style={{ display: 'flex', gap: '10px' }}>
-                    <button className="btn" onClick={() => { setEditingUser(null); setEmail(''); setFullName(''); setPassword(''); setRole('catalog_editor'); setShowModal(true); }}>
+                    <button className="btn" onClick={() => openForm(null)}>
                         {t.addUserBtn}
                     </button>
                     <button className="btn ghost" onClick={loadUsers} disabled={loading}>
@@ -297,6 +358,7 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
                                                     <span>{rInfo.icon}</span>
                                                     <span>{lang === 'he' ? rInfo.nameHe : rInfo.nameEn}</span>
                                                 </span>
+                                                {accessSummary(u)}
                                             </td>
                                             <td>
                                                 <span className={`cc-status ${u.active ? 'active' : 'inactive'}`}>
@@ -311,7 +373,7 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
                                             </td>
                                             <td>
                                                 <div style={{ display: 'flex', gap: '6px' }}>
-                                                    <button className="btn ghost btn-xs" onClick={() => { setEditingUser(u); setEmail(u.email); setFullName(u.full_name); setPassword(''); setRole(u.role); setShowModal(true); }}>{lang === 'he' ? 'עריכת הרשאות וסיסמה' : 'Edit role and password'}</button>
+                                                    <button className="btn ghost btn-xs" onClick={() => openForm(u)}>{lang === 'he' ? 'עריכת הרשאות וסיסמה' : 'Edit role and password'}</button>
                                                     <button
                                                         className="btn ghost btn-xs"
                                                         onClick={() => handleToggleActive(u)}
@@ -414,6 +476,61 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
                                         <option value="viewer">{t.roleViewer}</option>
                                     </select>
                                 </div>
+
+                                {role !== 'owner' && role !== 'admin' && (
+                                    <fieldset className="access-fieldset" style={{ marginBottom: '18px' }}>
+                                        <legend className="label">{he ? 'מה המשתמש יכול לשנות' : 'What this user may change'}</legend>
+                                        <label className="inline">
+                                            <input
+                                                type="checkbox"
+                                                checked={customActions}
+                                                onChange={(e) => { setCustomActions(e.target.checked); if (e.target.checked) setActions(ROLE_ACTIONS[role]); }}
+                                            />
+                                            {he ? 'הרשאות מותאמות למשתמש, במקום ברירת המחדל של התפקיד' : 'Custom permissions, instead of the role defaults'}
+                                        </label>
+                                        <div className="access-grid">
+                                            {ACTION_DEFINITIONS.map((item) => (
+                                                <label key={item.id} className="inline">
+                                                    <input
+                                                        type="checkbox"
+                                                        disabled={!customActions}
+                                                        checked={(customActions ? actions : ROLE_ACTIONS[role]).includes(item.id)}
+                                                        onChange={(e) => setActions((prev) => e.target.checked ? [...prev, item.id] : prev.filter((id) => id !== item.id))}
+                                                    />
+                                                    {he ? item.he : item.en}
+                                                </label>
+                                            ))}
+                                        </div>
+                                        <label className="inline" style={{ marginTop: 12 }}>
+                                            <input type="checkbox" checked={limitSources} onChange={(e) => setLimitSources(e.target.checked)} />
+                                            {he ? 'הגבל למקורות ואינדקסים מסוימים' : 'Limit to some sources and indexes'}
+                                        </label>
+                                        {limitSources && sourceNames === null && (
+                                            <div className="meta" role="status">{he ? 'טוען את מקורות החברה…' : 'Loading the company sources…'}</div>
+                                        )}
+                                        {limitSources && sourceNames !== null && (sourceNames.length ? (
+                                            <div className="access-grid">
+                                                {sourceNames.map((name) => (
+                                                    <label key={name} className="inline">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={sources.includes(name)}
+                                                            onChange={(e) => setSources((prev) => e.target.checked ? [...prev, name] : prev.filter((item) => item !== name))}
+                                                        />
+                                                        <bdi>{name}</bdi>
+                                                    </label>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <div className="meta">{he ? 'אין עדיין מקורות או אינדקסים בחברה.' : 'The company has no sources or indexes yet.'}</div>
+                                        ))}
+                                        {limitSources && (
+                                            <div className="meta" style={{ marginTop: 6 }}>{he
+                                                ? 'משתמש שמוגבל למקורות לא יכול לסחוב את כל החברה או לאשר פרסום.'
+                                                : 'A user limited to some sources cannot crawl the whole company or approve publishing.'}</div>
+                                        )}
+                                    </fieldset>
+                                )}
 
                                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
                                     <button type="button" className="btn ghost" onClick={() => setShowModal(false)}>

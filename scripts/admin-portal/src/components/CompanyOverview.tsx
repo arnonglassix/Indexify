@@ -6,6 +6,7 @@ import { useI18n } from '../i18n';
 import { CompanyCrawlScheduler } from './CompanyCrawlScheduler';
 import * as api from '../api';
 import { phaseLabel, formatTime } from '../automation';
+import { PublishHoldCard } from './PublishHoldCard';
 
 interface CompanyOverviewProps {
     company: Company;
@@ -54,6 +55,9 @@ const EVENT_LABELS: Record<string, [string, string]> = {
     calibration_notes_checked: ['הערות הכיול נבדקו', 'Calibration notes checked'],
     search_quality_checked: ['איכות החיפוש נבדקה', 'Search quality checked'],
     search_quality_dropped: ['איכות החיפוש ירדה', 'Search quality dropped'],
+    publish_held: ['הפרסום עוכב לאישור', 'Held for approval'],
+    publish_approved: ['הפרסום אושר', 'Publish approved'],
+    publish_discarded: ['הסחיבה נדחתה', 'Crawl discarded'],
 };
 
 function indexChipLabel(item: string | CompanyIndex): string {
@@ -146,6 +150,17 @@ export function CompanyOverview({ company, role, keys, onToast, onOpenIndexes, o
 
             {statusError ? (
                 <p role="alert" className="status-error">{String(statusError)}</p>
+            ) : null}
+
+            {automation?.publish_hold ? (
+                <PublishHoldCard
+                    hold={automation.publish_hold}
+                    companyId={company.company_id}
+                    keys={emptyKeys}
+                    onToast={onToast}
+                    onDone={async () => setAutomation(await api.loadCompanyAutomation(emptyKeys, company.company_id))}
+                    onCrawlAgain={handleCrawlNow}
+                />
             ) : null}
 
             <div className="kpi-train">

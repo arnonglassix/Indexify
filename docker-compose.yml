@@ -35,9 +35,14 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.7-flash}
       AUTO_HEAL_ENABLED: ${AUTO_HEAL_ENABLED:-true}
+      # Pushing catalogs to the Glassix knowledge base (pipeline/glassix.py): the API
+      # token needs the user name too, so all four are required for a push to work.
       GLASSIX_WORKSPACE: ${GLASSIX_WORKSPACE:-}
       GLASSIX_API_KEY: ${GLASSIX_API_KEY:-}
       GLASSIX_API_SECRET: ${GLASSIX_API_SECRET:-}
+      GLASSIX_USER_NAME: ${GLASSIX_USER_NAME:-}
+      GLASSIX_LANG: ${GLASSIX_LANG:-en-US}
+      GLASSIX_CATEGORY_MAP: ${GLASSIX_CATEGORY_MAP:-}
     depends_on:
       pgvector:
         condition: service_healthy

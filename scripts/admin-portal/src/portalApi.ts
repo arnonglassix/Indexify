@@ -8,6 +8,7 @@ export interface OperationCompany {
     last_crawl_at?: number; next_crawl_at?: number; last_crawl_status?: string;
     index_count?: number; backup_at?: number; backup_verified?: boolean; search?: SearchMetrics;
     alerts: { message: string; action: string }[];
+    publish_hold?: import('./types').PublishHold | null;
 }
 export interface OperationReport { at: number; database_available: boolean; items: OperationCompany[] }
 export interface QualityCase { id: string; query: string; expected: string }

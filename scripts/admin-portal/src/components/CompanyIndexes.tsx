@@ -424,7 +424,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                         </select>
                     </div>
                     <div style={{ alignSelf: 'end' }}>
-                        <button className="btn" onClick={runProbe} disabled={probing}>{probing ? '...' : (lang === 'he' ? 'כייל ושמור' : 'Calibrate & save')}</button>
+                        <button className="btn" onClick={runProbe} disabled={probing || !api.canAny('sources')}>{probing ? '...' : (lang === 'he' ? 'כייל ושמור' : 'Calibrate & save')}</button>
                     </div>
                 </div>
             </div>
@@ -457,6 +457,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                                             <input
                                                 type="checkbox"
                                                 checked={item.enabled !== false}
+                                                disabled={!api.can('sources', item.name)}
                                                 onChange={(e) => { e.stopPropagation(); toggleEnabled(index, e.target.checked); }}
                                                 onClick={(e) => e.stopPropagation()}
                                             />
@@ -464,16 +465,16 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                                         <td>{(item.start_urls || []).length}</td>
                                         <td>{item.last_run_status || 'idle'}</td>
                                         <td>
-                                            <button
+                                            {api.can('sources', item.name) ? <button
                                                 className="btn ghost btn-xs"
                                                 style={{ whiteSpace: 'nowrap' }}
                                                 disabled={recalibrating !== null}
                                                 title={lang === 'he' ? 'כיול מחדש, עם הערה חופשית על מה שלא נסחב' : 'Re-calibrate, with a free-text note on what the crawl missed'}
                                                 onClick={(e) => { e.stopPropagation(); recalibrateIndex(index); }}
-                                            >{recalibrating === index ? '...' : (lang === 'he' ? 'כייל מחדש' : 'Re-calibrate')}</button>
+                                            >{recalibrating === index ? '...' : (lang === 'he' ? 'כייל מחדש' : 'Re-calibrate')}</button> : null}
                                         </td>
                                         <td>
-                                            <button
+                                            {api.can('upload', item.name) && <button
                                                 className="btn ghost btn-xs"
                                                 // One line like "Re-calibrate": the icon sits beside the text, never above it.
                                                 style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 5 }}
@@ -484,7 +485,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                                             >
                                                 <Icon name="upload" size={13} />
                                                 {lang === 'he' ? 'הוסף קבצים' : 'Add files'}
-                                            </button>
+                                            </button>}
                                         </td>
                                     </tr>
                                 ))}
@@ -497,8 +498,8 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                     <div className="inline" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
                         <div className="label">{lang === 'he' ? (isContent ? 'עריכת מקור ידע' : 'עריכת אינדקס') : (isContent ? 'Content source editor' : 'Index editor')}</div>
                         <div className="inline" style={{ gap: 6 }}>
-                            <button className="btn ghost btn-xs" onClick={addBlank}>{lang === 'he' ? '+ חדש' : '+ New'}</button>
-                            <button className="btn danger btn-xs" onClick={removeSelected} disabled={selectedIndex < 0}>{t.btnDelete}</button>
+                            <button className="btn ghost btn-xs" onClick={addBlank} disabled={!api.canAny('sources')}>{lang === 'he' ? '+ חדש' : '+ New'}</button>
+                            <button className="btn danger btn-xs" onClick={removeSelected} disabled={selectedIndex < 0 || !api.can('sources', indexes[selectedIndex]?.name)}>{t.btnDelete}</button>
                         </div>
                     </div>
                     <div className="section">
@@ -603,8 +604,8 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                             : 'When a site asks to slow down (429 or Cloudflare 1015) the crawl always backs off, and after repeated refusals it stops, keeps its place, and leaves the existing data in place.'}</div>
                     </div>
                     <div className="inline" style={{ marginTop: 14, gap: 8 }}>
-                        <button className="btn" onClick={saveEditor} disabled={saving || loading}>{saving ? '...' : t.btnSave}</button>
-                        <button className="btn ghost" onClick={crawlNow} disabled={triggering || saving || !indexes.some((item) => item.enabled !== false)}>{triggering ? '...' : t.indexesCrawlNow}</button>
+                        <button className="btn" onClick={saveEditor} disabled={saving || loading || !(selectedIndex >= 0 ? api.can('sources', indexes[selectedIndex]?.name) : api.canAny('sources'))}>{saving ? '...' : t.btnSave}</button>
+                        {api.can('crawl') && <button className="btn ghost" onClick={crawlNow} disabled={triggering || saving || !indexes.some((item) => item.enabled !== false)}>{triggering ? '...' : t.indexesCrawlNow}</button>}
                     </div>
                 </div>
             </div>
@@ -613,7 +614,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                 <div className="label">{t.optionDirectUploadTitle}</div>
                 <p style={{ color: 'var(--muted)', fontSize: 13 }}>{t.optionDirectUploadDesc}</p>
                 <textarea className="input" rows={4} value={jsonInput} onChange={(e) => setJsonInput(e.target.value)} placeholder={t.directUploadPlaceholder} style={{ direction: 'ltr', marginTop: 8 }} />
-                <button className="btn" onClick={ingestJson} disabled={ingesting || !jsonInput.trim()} style={{ marginTop: 12 }}>{ingesting ? '...' : t.optionDirectUploadBtn}</button>
+                <button className="btn" onClick={ingestJson} disabled={ingesting || !jsonInput.trim() || !api.can('publish')} style={{ marginTop: 12 }}>{ingesting ? '...' : t.optionDirectUploadBtn}</button>
             </div>
         </div>
     );

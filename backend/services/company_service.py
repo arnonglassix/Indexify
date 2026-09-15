@@ -321,6 +321,9 @@ class CompanyService:
             "glassix_mcp_enabled": True,
             "auth_crawling_enabled": True,
             "auto_healing_enabled": True,
+            # A crawl that collects this many percent less than search has is held
+            # for approval instead of published; 0 turns the check off.
+            "drift_alert_pct": 30,
         }
         if os.path.exists(f_path):
             try:

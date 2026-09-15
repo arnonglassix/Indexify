@@ -44,6 +44,28 @@ def verify_password(password: str, hashed: str, salt: str, iterations: int = PBK
     return hmac.compare_digest(test_hash, hashed)
 
 
+def user_record(user_doc: Dict[str, Any]) -> CompanyUserRecord:
+    """A stored user as the API shows it, with the actions the role leaves them."""
+    from .permissions import FULL_ACCESS_ROLES, effective_actions, effective_sources
+
+    role = UserRole(user_doc.get("role", "viewer"))
+    own = role.value not in FULL_ACCESS_ROLES
+    return CompanyUserRecord(
+        user_id=user_doc["user_id"],
+        company_id=user_doc["company_id"],
+        email=user_doc["email"],
+        full_name=user_doc["full_name"],
+        role=role,
+        active=user_doc.get("active", True),
+        created_at=user_doc.get("created_at", 0),
+        updated_at=user_doc.get("updated_at", 0),
+        last_login_at=user_doc.get("last_login_at"),
+        permissions=user_doc.get("permissions") if own else None,
+        sources=effective_sources(role, user_doc.get("sources")),
+        actions=effective_actions(role, user_doc.get("permissions")),
+    )
+
+
 class CompanyUserService:
     def __init__(self, base_dir: str = "") -> None:
         self.base_dir = base_dir or os.path.join(str(settings.STATE_ROOT), "companies_users")
@@ -111,41 +133,14 @@ class CompanyUserService:
         cid = self._normalize_id(company_id)
         with self._lock:
             users_map = self._load_tenant_users(cid)
-            res = []
-            for u in users_map.values():
-                res.append(
-                    CompanyUserRecord(
-                        user_id=u["user_id"],
-                        company_id=u["company_id"],
-                        email=u["email"],
-                        full_name=u["full_name"],
-                        role=UserRole(u.get("role", "viewer")),
-                        active=u.get("active", True),
-                        created_at=u.get("created_at", 0),
-                        updated_at=u.get("updated_at", 0),
-                        last_login_at=u.get("last_login_at"),
-                    )
-                )
-            return sorted(res, key=lambda x: x.created_at)
+            return sorted((user_record(u) for u in users_map.values()), key=lambda x: x.created_at)
 
     def get_user(self, company_id: str, user_id: str) -> Optional[CompanyUserRecord]:
         cid = self._normalize_id(company_id)
         with self._lock:
             users_map = self._load_tenant_users(cid)
             u = users_map.get(user_id)
-            if not u:
-                return None
-            return CompanyUserRecord(
-                user_id=u["user_id"],
-                company_id=u["company_id"],
-                email=u["email"],
-                full_name=u["full_name"],
-                role=UserRole(u.get("role", "viewer")),
-                active=u.get("active", True),
-                created_at=u.get("created_at", 0),
-                updated_at=u.get("updated_at", 0),
-                last_login_at=u.get("last_login_at"),
-            )
+            return user_record(u) if u else None
 
     def create_user(self, company_id: str, payload: CompanyUserCreate) -> CompanyUserRecord:
         cid = self._normalize_id(company_id)
@@ -180,20 +175,12 @@ class CompanyUserService:
                 "created_at": now,
                 "updated_at": now,
                 "last_login_at": None,
+                "permissions": payload.permissions,
+                "sources": payload.sources,
             }
             users_map[uid] = user_doc
             self._save_tenant_users(cid)
-
-            return CompanyUserRecord(
-                user_id=uid,
-                company_id=cid,
-                email=email_clean,
-                full_name=user_doc["full_name"],
-                role=payload.role,
-                active=payload.active,
-                created_at=now,
-                updated_at=now,
-            )
+            return user_record(user_doc)
 
     def update_user(self, company_id: str, user_id: str, payload: CompanyUserUpdate) -> CompanyUserRecord:
         cid = self._normalize_id(company_id)
@@ -210,6 +197,11 @@ class CompanyUserService:
                 user_doc["role"] = payload.role.value
             if payload.active is not None:
                 user_doc["active"] = payload.active
+            # Sent as null, these return the user to the role's actions and every source.
+            if "permissions" in payload.model_fields_set:
+                user_doc["permissions"] = payload.permissions
+            if "sources" in payload.model_fields_set:
+                user_doc["sources"] = payload.sources
             if payload.password:
                 pwd_hash, salt = hash_password(payload.password)
                 user_doc["password_hash"] = pwd_hash
@@ -220,18 +212,7 @@ class CompanyUserService:
             self._save_tenant_users(cid)
             from .session_service import revoke_user
             revoke_user(cid, user_id)
-
-            return CompanyUserRecord(
-                user_id=user_id,
-                company_id=cid,
-                email=user_doc["email"],
-                full_name=user_doc["full_name"],
-                role=UserRole(user_doc["role"]),
-                active=user_doc["active"],
-                created_at=user_doc["created_at"],
-                updated_at=now,
-                last_login_at=user_doc.get("last_login_at"),
-            )
+            return user_record(user_doc)
 
     def delete_user(self, company_id: str, user_id: str) -> bool:
         cid = self._normalize_id(company_id)
@@ -264,17 +245,7 @@ class CompanyUserService:
                             user_doc['password_iterations'] = PBKDF2_ITERATIONS
                         user_doc["last_login_at"] = int(time.time())
                         self._save_tenant_users(cid)
-                        return CompanyUserRecord(
-                            user_id=user_doc["user_id"],
-                            company_id=cid,
-                            email=email_clean,
-                            full_name=user_doc["full_name"],
-                            role=UserRole(user_doc.get("role", "viewer")),
-                            active=True,
-                            created_at=user_doc["created_at"],
-                            updated_at=user_doc["updated_at"],
-                            last_login_at=user_doc["last_login_at"],
-                        )
+                        return user_record(user_doc)
             return None
 
 

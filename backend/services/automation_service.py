@@ -610,6 +610,64 @@ class AutomationService:
             self.append_job(cid, {"event": "ingest_failed", "error": str(ingest.get("error"))})
         return ingest
 
+    def _hold_if_weaker(self, cid: str, job_id: Optional[str], staging_root: Optional[str],
+                        quality: Dict[str, Any], features: Dict[str, Any]) -> bool:
+        """Holds a clean crawl that collected clearly less than search has now -- the
+        usual sign that a site changed its layout -- instead of publishing it."""
+        from . import crawl_drift
+        from .catalog_quality import measure_company
+        from .index_service import index_service
+
+        threshold = crawl_drift.drop_threshold(features)
+        if threshold <= 0 or not staging_root:
+            return False
+        try:
+            if Path(staging_root).resolve() == Path(settings.OUT_ROOT).resolve():
+                return False  # no separate run to keep aside
+            previous = measure_company(cid, out_root=str(settings.OUT_ROOT), vendor_names=index_service.enabled_names(cid))
+            findings = crawl_drift.compare(previous, quality, threshold_pct=threshold)
+        except Exception as exc:
+            logger.warning("Could not compare the crawl of %s with its published catalog: %s", cid, exc)
+            return False
+        if not findings:
+            return False
+        crawl_drift.save_hold(cid, job_id=job_id, run_root=staging_root, findings=findings, threshold_pct=threshold)
+        self.append_job(cid, {"event": "publish_held", "job_id": job_id, "findings": findings})
+        return True
+
+    def publish_held(self, company_id: str) -> Dict[str, Any]:
+        """Publishes a held run once a person has looked at what fell and approved it."""
+        from . import crawl_drift
+        from .configuration_history import actor_context
+
+        cid = _company_id(company_id)
+        hold = crawl_drift.get_hold(cid)
+        if not hold:
+            raise LookupError("No crawl is waiting for approval")
+        if self._running_company == cid:
+            raise RuntimeError("A crawl of this company is running; wait for it to finish")
+        run_root = str(hold.get("run_root") or "")
+        if not run_root or not Path(run_root).is_dir():
+            crawl_drift.clear_hold(cid, remove_run=False)
+            raise LookupError("The held crawl is no longer available; crawl again")
+        result = self.ingest_now(cid, out_root=run_root)
+        if result.get("ok") and int(result.get("ingested") or 0) > 0:
+            crawl_drift.clear_hold(cid, remove_run=False)
+            self.append_job(cid, {"event": "publish_approved", "job_id": hold.get("job_id"), "by": actor_context.get()})
+        return result
+
+    def discard_held(self, company_id: str) -> Dict[str, Any]:
+        """Drops a held run; search keeps the catalog it already has."""
+        from . import crawl_drift
+        from .configuration_history import actor_context
+
+        cid = _company_id(company_id)
+        hold = crawl_drift.clear_hold(cid, remove_run=True)
+        if not hold:
+            raise LookupError("No crawl is waiting for approval")
+        self.append_job(cid, {"event": "publish_discarded", "job_id": hold.get("job_id"), "by": actor_context.get()})
+        return {"ok": True, "discarded": hold.get("version")}
+
     def _db_product_count(self, cid: str) -> Optional[int]:
         """Rows already in the DB for a company, or None if the DB is unreachable."""
         from ..core.database import db_manager
@@ -862,6 +920,8 @@ class AutomationService:
             schedule_update["last_run_status"] = "quality_failed"
             self.append_job(cid, {"event": "quality_failed", "job_id": job_id,
                                   "error": "Catalog coverage is below 60% or an enabled index is empty; previous catalog retained"})
+        elif self._hold_if_weaker(cid, job_id, staging_root, quality, features):
+            schedule_update["last_run_status"] = "publish_held"
         else:
             self._set_phase("publishing")
             self.append_job(cid, {"event": "ingesting", "job_id": job_id, "coverage": quality.get("catalog_coverage_pct")})
@@ -871,6 +931,9 @@ class AutomationService:
                 schedule_update["last_ingest_at"] = now
                 schedule_update["last_run_status"] = "mcp_ready"
                 index_service.mark_run(cid, status="mcp_ready")
+                # A good publish supersedes an older run that was held for review.
+                from . import crawl_drift
+                crawl_drift.clear_hold(cid, remove_run=True)
                 self.append_job(cid, {
                     "event": "ready", "job_id": job_id,
                     "ingested": ingest.get("ingested"), "coverage": quality.get("catalog_coverage_pct"),
@@ -1101,6 +1164,10 @@ class AutomationService:
             phase = "queued"
         elif publication_pending(settings.OUT_ROOT, cid):
             phase = "publishing"
+        from . import crawl_drift
+        hold = crawl_drift.public_hold(cid)
+        if hold and phase is None:
+            phase = "publish_held"
         # "Searchable" = rows actually in the DB; fall back to the published
         # manifest count only when the DB is unreachable.
         db_count = self._db_product_count(cid)
@@ -1130,6 +1197,8 @@ class AutomationService:
             "mcp_ready_at": sched.get("mcp_ready_at"),
             "last_ingest_at": sched.get("last_ingest_at"),
             "quality": quality,
+            # A crawl kept out of search because it came back much weaker.
+            "publish_hold": hold,
         }
 
 

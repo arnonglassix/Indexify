@@ -14,6 +14,7 @@ import type {
     AiProvider,
     CompanyUser,
     CompanyUserCreatePayload,
+    UserAction,
 } from './types';
 
 export interface PortalSession { user: CompanyUser; csrf: string; expires_at: number }
@@ -24,9 +25,34 @@ export function setPortalSession(session: PortalSession | null) {
     portalSession = session;
     clearRequestCache();
 }
-export function hasCatalogAccess() { return !!portalSession && portalSession.user.role !== 'viewer'; }
+export function hasCatalogAccess() { return !!portalSession && userActions(portalSession.user).length > 0; }
 export function isUserSession() { return portalSession !== null; }
 export function userRole() { return portalSession?.user.role; }
+
+const ALL_ACTIONS: UserAction[] = ['curate', 'upload', 'crawl', 'sources', 'publish', 'quality'];
+function userActions(user: CompanyUser): UserAction[] {
+    // A session from before per-user permissions carries no actions: fall back to the role.
+    return user.actions ?? (user.role === 'viewer' ? [] : ALL_ACTIONS);
+}
+
+/** Whether the signed-in user may take this action -- on the named source, or, without
+ *  one, across the whole company. Operator and company-key access is not a user session
+ *  and may do everything. The server enforces the same rules either way. */
+export function can(action: UserAction, source?: string): boolean {
+    if (!portalSession) return true;
+    const { user } = portalSession;
+    if (!userActions(user).includes(action)) return false;
+    if (!user.sources) return true;
+    const wanted = (source ?? '').trim().toLowerCase();
+    return !!wanted && user.sources.some((name) => name.toLowerCase() === wanted);
+}
+
+/** Whether the user may take the action on at least one source. */
+export function canAny(action: UserAction): boolean {
+    if (!portalSession) return true;
+    const { user } = portalSession;
+    return userActions(user).includes(action) && (!user.sources || user.sources.length > 0);
+}
 
 function buildHeaders(keys: ApiKeys, companyId?: string): Record<string, string> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -1060,6 +1086,22 @@ export async function loadCompanyAutomation(
 
 export async function cancelCompanyAutomation(keys: ApiKeys, companyId: string): Promise<{ ok: boolean; status: string }> {
     const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}/automation/cancel`, {
+        method: 'POST', headers: buildHeaders(keys, companyId),
+    });
+    return handleResponse(resp);
+}
+
+/** Publishes a crawl that was held because it came back much weaker. */
+export async function publishHeldCrawl(keys: ApiKeys, companyId: string): Promise<{ ok: boolean; ingested?: number }> {
+    const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}/automation/held/publish`, {
+        method: 'POST', headers: buildHeaders(keys, companyId),
+    });
+    return handleResponse(resp);
+}
+
+/** Discards a held crawl; search keeps what it has. */
+export async function discardHeldCrawl(keys: ApiKeys, companyId: string): Promise<{ ok: boolean; discarded?: string }> {
+    const resp = await fetch(`/v1/admin/companies/${encodeURIComponent(companyId)}/automation/held/discard`, {
         method: 'POST', headers: buildHeaders(keys, companyId),
     });
     return handleResponse(resp);
