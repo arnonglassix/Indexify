@@ -46,8 +46,12 @@ def is_presentation_url(url):
 
 def is_presentation_response(response):
     """Recognize export/download endpoints without a presentation filename."""
-    if response.headers.get('Content-Type', '').split(';')[0].lower() in MIME_TYPES:
+    mime = response.headers.get('Content-Type', '').split(';')[0].strip().lower()
+    if mime in MIME_TYPES:
         return True
+    # A web page is never a presentation; only sniff bodies a server did not label as one.
+    if mime in {'text/html', 'application/xhtml+xml'}:
+        return False
     data = response.content or b''
     if isinstance(data, bytes) and data.startswith(b'PK') and len(data) <= MAX_BYTES:
         from io import BytesIO

@@ -1342,7 +1342,7 @@ class SearchService:
             allowed = doc_types_for(company_service.company_data_types(company_id))
             if len(allowed) == 1:
                 if doc_type and doc_type not in {allowed[0], 'media', 'page'}:
-                    return SearchResponse(query=q)
+                    doc_type = allowed[0]
                 from .index_service import index_service
                 source_names = [i['name'] for i in index_service.get_indexes(company_id)
                                 if i['kind'] in company_service.company_data_types(company_id)]

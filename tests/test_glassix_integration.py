@@ -1,6 +1,8 @@
 ﻿import time
 
-from pipeline.glassix import GlassixApiError, GlassixClient, _upsert_content
+import pytest
+
+from pipeline.glassix import GlassixApiError, GlassixClient, RateLimitedGlassixError, _upsert_content
 
 
 class FakeResponse:
@@ -46,7 +48,9 @@ def test_upsert_recreates_when_missing_remote():
     assert fp_to_checksum["fp"] == "abc"
 
 
-def test_request_retries_on_429(monkeypatch):
+def test_a_429_is_raised_for_the_caller_to_wait_out_not_retried_at_once(monkeypatch):
+    # Glassix counts its limit per minute, so retrying within seconds only spends more
+    # of the same minute; the push waits for the next window and resends (glassix_kb).
     client = GlassixClient("ws", "k", "s", "u")
     client._token = "token"
     client._token_expiry_epoch = time.time() + 3600
@@ -55,13 +59,10 @@ def test_request_retries_on_429(monkeypatch):
 
     def fake_request(method, url, headers, json=None, params=None, timeout=60):
         calls["count"] += 1
-        if calls["count"] == 1:
-            return FakeResponse(429, "rate limit")
-        return FakeResponse(200, "ok", payload={"ok": True})
+        return FakeResponse(429, "rate limit")
 
     monkeypatch.setattr(client._session, "request", fake_request)
 
-    response = client._request("GET", "/test")
-    assert response.status_code == 200
-    assert calls["count"] == 2
-
+    with pytest.raises(RateLimitedGlassixError):
+        client._request("GET", "/test")
+    assert calls["count"] == 1
