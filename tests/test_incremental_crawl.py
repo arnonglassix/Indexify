@@ -82,3 +82,16 @@ def test_atomic_checkpoint_failure_retains_previous_queue(tmp_path, monkeypatch)
     with pytest.raises(OSError):
         save_checkpoint(str(checkpoint), {"queue": ["new"]})
     assert json.loads(checkpoint.read_text())["queue"] == ["previous"]
+
+
+def test_a_page_cache_entry_cut_short_reads_as_missing(tmp_path):
+    from types import SimpleNamespace
+
+    from pipeline.crawler.page_cache import PageCache
+
+    cache = PageCache(str(tmp_path), SimpleNamespace(start_urls=["https://x.test"]))
+    cache.save("https://x.test/a", "<html>a</html>", {"url": "https://x.test/a"}, [], {}, rendered=False)
+    assert cache.get("https://x.test/a")["row"] == {"url": "https://x.test/a"}
+    path = cache.path("https://x.test/a")
+    path.write_text(path.read_text(encoding="utf-8")[:20], encoding="utf-8")
+    assert cache.get("https://x.test/a") == {}

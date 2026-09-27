@@ -25,6 +25,8 @@ class PageCache:
     def path(self, url: str) -> Path:
         return self.folder / (hashlib.sha256(url.encode()).hexdigest() + ".json")
 
+    # Entries are written without an fsync: an entry lost or cut short by a crash reads
+    # as missing, and the page is simply fetched and parsed again.
     def get(self, url: str) -> Dict[str, Any]:
         try:
             row = json.loads(self.path(url).read_text(encoding="utf-8"))
@@ -54,7 +56,7 @@ class PageCache:
             "url": url, "recipe": self.recipe_fingerprint, "digest": self.digest(html),
             "row": row, "links": links, "rendered": rendered, "media": media or [],
             "etag": headers.get("ETag"), "last_modified": headers.get("Last-Modified"),
-        })
+        }, durable=False)
 
     # A PDF is never fetched through the page path, so its sections are remembered
     # under their own key: section url -> the change stamp of that section.
@@ -73,7 +75,7 @@ class PageCache:
         save_checkpoint(str(self.path(key)), {
             "url": key,
             "sections": {row["url"]: {key_: row.get(key_) for key_ in CHANGE_FIELDS} for row in rows},
-        })
+        }, durable=False)
 
 
 # Stamped on every captured page: whether this crawl found it new, updated or

@@ -81,7 +81,10 @@ def load_checkpoint(path: str) -> Dict[str, Any]:
     return read_json(path)
 
 
-def save_checkpoint(path: str, checkpoint: Dict[str, Any]) -> None:
+def save_checkpoint(path: str, checkpoint: Dict[str, Any], *, durable: bool = True) -> None:
+    """Atomically replaces `path`. `durable` also flushes it to disk first, for state a
+    crawl resumes from; a cache that is rebuilt when unreadable skips that per-file
+    fsync, which cost the most on a mounted Windows volume."""
     import tempfile
 
     parent = os.path.dirname(path) or "."
@@ -90,9 +93,10 @@ def save_checkpoint(path: str, checkpoint: Dict[str, Any]) -> None:
     try:
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=parent, delete=False) as handle:
             temporary = handle.name
-            json.dump(checkpoint, handle, ensure_ascii=False, indent=2)
-            handle.flush()
-            os.fsync(handle.fileno())
+            json.dump(checkpoint, handle, ensure_ascii=False, indent=2 if durable else None)
+            if durable:
+                handle.flush()
+                os.fsync(handle.fileno())
         os.replace(temporary, path)
     finally:
         if temporary and os.path.exists(temporary):
