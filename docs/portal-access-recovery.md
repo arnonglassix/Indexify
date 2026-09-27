@@ -43,3 +43,8 @@ Coverage: `tests/docker-local-session.test.cjs` verifies host/origin/method/head
 Actual verification: the in-app browser displayed Gamida, BUG and Electra with their indexes after session recovery. The user then explicitly confirmed that all three companies also appeared in Chrome after opening the updated portal URL. Chrome UI was not directly inspected by the agent (the Chrome connector was unavailable). Initial stale-key error flashes are suppressed while local recovery is pending; screens mount after recovery completes.
 
 Final regression run: all 12 selected browser tests passed with a clean exit, including the delayed recovery/loading-screen assertions, fresh/stale credentials, reloads and denied recovery on desktop/mobile. The production build, ESLint and host-helper security tests passed. The backend bootstrap enablement, loopback and administrator role policies were not changed.
+
+
+## Portal HTTP 404 is separate from sign-in (2026-09-16)
+
+A recurring `{"detail":"Not Found"}` on `/portal/` was caused by the generated entry point being renamed externally in the checkout, while company authentication/APIs remained healthy. Serving a separately published local runtime through the existing `PORTAL_DIST_HOST` override resolved that failure; the launcher and all six company checks passed with no changes to authentication. See `portal-static-recovery.md` before rotating keys or changing sessions for this symptom.

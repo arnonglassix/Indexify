@@ -238,6 +238,10 @@ def test_a_content_site_fetches_pdfs_it_links_to_on_another_host():
     catalog_cfg = SiteConfig(name="shop", start_urls=["https://www.garmin.co.il/"], allowed_hosts=["www.garmin.co.il"])
     downloads = set()
     _enqueue_discovered_links([MANUAL], catalog_cfg, depth=0, queue=[], seen=set(), enqueued=set(), catalog_links=set(), download_links=downloads)
+    assert downloads == {MANUAL}
+    catalog_cfg.crawl_content_types = ['pages']
+    downloads = set()
+    _enqueue_discovered_links([MANUAL], catalog_cfg, depth=0, queue=[], seen=set(), enqueued=set(), catalog_links=set(), download_links=downloads)
     assert downloads == set()
 
 

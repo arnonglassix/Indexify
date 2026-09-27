@@ -7,7 +7,7 @@ import type { CompanyIndex } from '../src/types';
 const companyId = 'portal_fixture';
 const company = { company_id: companyId, name: 'חברת בדיקת פורטל', vendors: [], active: true, domain_type: 'general' };
 
-interface UploadRecord { file_id: string; filename: string; index_name: string; index_kind: string; format: string; size: number; uploaded_at: number; status: string; rows: number }
+interface UploadRecord { file_id: string; filename: string; index_name: string; index_kind: string; format: string; size: number; uploaded_at: number; status: string; rows: number; presentation?: boolean }
 
 function pageRow(url: string, title: string, source: string, words = 120) {
     return { vendor: 'מדריכים', data: { url, title, word_count: words, tables: 0, lang: 'he', source, content_hash: url, crawl_status: 'new', changed_at: 1788700000, crawled_at: 1788700000 } };
@@ -19,6 +19,13 @@ async function fixture(page: Page) {
         uploads: [] as UploadRecord[],
         mappings: [] as Record<string, string>[],
         published: 0,
+        mediaEnabled: false,
+        mediaVerified: false,
+        mediaTestError: '',
+        mediaTestCalls: 0,
+        crawlSummary: undefined as undefined | { pages_crawled: number; downloads: number; downloads_completed: number; downloads_failed: number; fetch_failures: number; finish_reason: string },
+        mediaAction: '',
+        presentationRetry: false,
         curation: [] as { kind: string; key: string; action: string }[],
         removed: new Set<string>(),
         recentJobs: [] as Record<string, unknown>[],
@@ -41,8 +48,33 @@ async function fixture(page: Page) {
         if (!/^\/(v1|api|health)(\/|$)/.test(url.pathname)) return route.continue();
         const reply = (data: unknown, status = 200) => route.fulfill({ status, json: data });
         const headers = request.headers();
-        if (headers['x-company-admin-key'] !== 'fixture-admin' || headers['x-company-id'] !== companyId) return reply({ detail: 'מפתח חברה לא תקין' }, 401);
+        if (headers['x-company-admin-key'] !== 'fixture-admin' || (headers['x-company-id'] !== companyId && url.pathname !== '/v1/admin/company/workspace')) return reply({ detail: 'מפתח חברה לא תקין' }, 401);
         const path = url.pathname;
+        if (path === `/v1/media/companies/${companyId}`) return reply({
+            config: { model: 'gemini-3.8-flash', daily_images: 200, daily_video_minutes: 60, verified: state.mediaVerified, has_key: true },
+            usage: { images: 1, seconds: 20 },
+            sources: state.indexes.map(i => ({ name: i.name, storage_name: i.name.replaceAll(' ', '_'), kind: i.kind, media_enabled: state.mediaEnabled, crawl_content_types: i.crawl_content_types || ['pages', 'pdf', 'documents', 'images', 'videos', 'presentations'], crawl_summary: state.crawlSummary })),
+            presentations: state.uploads.filter(u => u.presentation).map(u => ({ id: u.file_id, index: u.index_name, title: u.filename, status: 'waiting_renderer', error: 'ממתין לרכיב המרת המצגות',
+                slides: [{ slide_id: '256', slide_number: 1, title: 'החלפת מסנן', text: 'טקסט השקופית', notes: 'החלף את המסנן אחת לשלושה חודשים', preview_ready: true,
+                    kind: 'image', source_url: '', url: `/v1/presentations/companies/${companyId}/${u.file_id}/slides/256`, requires_auth: true }] })),
+            items: [{ id: 'a'.repeat(40), kind: 'video', status: state.mediaAction === 'exclude' ? 'excluded' : 'ready', error: '',
+                refs: [{ media_id: 'a'.repeat(40), index: state.indexes[0]?.name, kind: 'video', title: 'החלפת מסנן', source_url: 'https://fixture.invalid/help', url: 'https://www.youtube.com/watch?v=abcdefghijk', requires_auth: false }],
+                result: { segments: [{ original_text: 'Disconnect power', hebrew_text: 'נתק את החשמל לפני החלפת המסנן', visual_description: 'פתיחת מכסה', uncertainties: '', start_seconds: 12, end_seconds: 20 }] } }],
+        });
+        if (path === '/v1/admin/media/test') {
+            state.mediaTestCalls++;
+            if (state.mediaTestError) return reply({ detail: state.mediaTestError }, 400);
+            state.mediaVerified = true; return reply({ ok: true });
+        }
+        if (path.startsWith('/v1/admin/presentations/') && path.endsWith('/retry')) { state.presentationRetry = true; return reply({ ok: true }); }
+        if (path.startsWith(`/v1/presentations/companies/${companyId}/`)) return route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64') });
+        if (path === '/v1/admin/media/config') return reply({ ok: true });
+        if (path === '/v1/admin/media/crawl-scope') {
+            state.indexes.find(i => i.name === url.searchParams.get('index'))!.crawl_content_types = request.postDataJSON().content_types;
+            return reply({ ok: true });
+        }
+        if (path === '/v1/admin/media/index') { state.mediaEnabled = request.postDataJSON().enabled; return reply({ ok: true }); }
+        if (path.startsWith('/v1/admin/media/') && path.endsWith('/action')) { state.mediaAction = request.postDataJSON().operation; return reply({ ok: true }); }
         if (path === '/v1/admin/companies') return reply({ items: [company], role: 'company_admin' });
         if (path === '/v1/admin/company/workspace') return reply({ company, role: 'company_admin' });
         const schedule = { company_id: companyId, schedule_enabled: false, trigger_type: 'daily', time_of_day: '02:00', mode: 'crawl-sync', last_run_status: 'idle' };
@@ -95,10 +127,11 @@ async function fixture(page: Page) {
             const filename = url.searchParams.get('filename') || '';
             const index = state.indexes.find((item) => item.name === url.searchParams.get('index'));
             const catalog = index?.kind !== 'content';
+            const presentation = /\.(pptx|ppsx|ppt|odp)$/i.test(filename);
             const upload: UploadRecord = { file_id: `f${state.uploads.length + 1}`, filename, index_name: index?.name || '', index_kind: catalog ? 'catalog' : 'content',
-                format: filename.split('.').pop() || '', size: request.postDataBuffer()?.length || 0, uploaded_at: 1788700300, status: catalog ? 'needs_mapping' : 'ready', rows: catalog ? 2 : 3 };
+                format: filename.split('.').pop() || '', size: request.postDataBuffer()?.length || 0, uploaded_at: 1788700300, status: catalog && !presentation ? 'needs_mapping' : 'ready', rows: presentation ? 0 : catalog ? 2 : 3, presentation };
             state.uploads.push(upload);
-            if (!catalog) return reply({ ok: true, upload });
+            if (!catalog || presentation) return reply({ ok: true, upload });
             return reply({ ok: true, upload, preview: {
                 columns: ['מק"ט', 'שם מוצר', 'צבע'], mapping: { 'מק"ט': 'sku', 'שם מוצר': 'product_name', 'צבע': 'specs' },
                 sample: [['L-1', 'מנעול', 'אדום'], ['L-2', 'ציר', 'שחור']], rows: 2,
@@ -126,6 +159,31 @@ async function login(page: Page) {
     await expect(dialog).toBeHidden();
     await expect(page).toHaveURL(/company\/portal_fixture\/overview/);
 }
+
+test('source rows fit their card without horizontal scrolling', async ({ page }, testInfo) => {
+    const { state, pageErrors } = await fixture(page);
+    state.indexes = [
+        { name: 'קונסיסט מוצרים ומדריכים', kind: 'content', start_urls: ['https://fixture.invalid/help/'], enabled: true, last_run_status: 'triggered_running' } as CompanyIndex,
+        { name: 'אינדקס מוצרים וציוד מקצועי', kind: 'catalog', start_urls: ['https://fixture.invalid/shop/'], enabled: true, last_run_status: 'triggered_running' } as CompanyIndex,
+    ];
+    await login(page);
+    for (const section of ['מקורות ידע', 'אינדקסים']) {
+        await page.locator('.sidebar').getByRole('button', { name: section, exact: true }).click();
+        const card = page.getByTestId('source-list-card');
+        await expect(card.getByText('בסחיבה', { exact: true })).toBeVisible();
+        await expect(card.getByRole('button', { name: 'הוסף קבצים' })).toBeVisible();
+        const fits = await card.locator('.index-table-wrap').evaluate(element => {
+            const bounds = element.getBoundingClientRect();
+            return element.scrollWidth <= element.clientWidth + 1 && Array.from(element.querySelectorAll('th, td, button')).every(cell => {
+                const box = cell.getBoundingClientRect();
+                return box.left >= bounds.left - 1 && box.right <= bounds.right + 1 && cell.scrollWidth <= cell.clientWidth + 1;
+            });
+        });
+        expect(fits).toBe(true);
+        await card.locator('.index-table-wrap').screenshot({ path: testInfo.outputPath(`${section}.png`) });
+    }
+    expect(pageErrors).toEqual([]);
+});
 
 test('files are uploaded into a content source, and a spreadsheet is mapped into an index', async ({ page }) => {
     const { state, pageErrors } = await fixture(page);
@@ -160,6 +218,30 @@ test('files are uploaded into a content source, and a spreadsheet is mapped into
     await expect.poll(() => state.mappings.length).toBe(1);
     expect(state.mappings[0]).toEqual({ 'מק"ט': 'sku', 'שם מוצר': 'product_name', 'צבע': 'ignore' });
     await expect.poll(() => state.published).toBe(2);
+    expect(pageErrors).toEqual([]);
+});
+
+test('presentation upload keeps notes and protected slide preview without creating products', async ({ page }) => {
+    const { state, pageErrors } = await fixture(page);
+    state.indexes = [{ name: 'מחירון', kind: 'catalog', start_urls: [], enabled: true } as CompanyIndex];
+    await login(page);
+    await page.locator('.sidebar').getByRole('button', { name: 'אינדקסים', exact: true }).click();
+    await page.getByRole('button', { name: 'הוסף קבצים' }).click();
+    const dialog = page.getByRole('dialog', { name: 'הוספת קבצים: מחירון' });
+    await dialog.locator('input[type="file"]').setInputFiles({ name: 'guide.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer: Buffer.from('isolated backend fixture') });
+    await expect(dialog.locator('.upload-item.done')).toContainText('המצגת נשמרה');
+    expect(state.mappings).toEqual([]);
+    expect(state.uploads[0].rows).toBe(0);
+    await dialog.getByRole('button', { name: 'סגירה' }).click();
+    await expect(page.getByRole('button', { name: 'תמונות, סרטונים ומצגות', exact: true })).toHaveCount(0);
+    await page.locator('.sidebar').getByRole('button', { name: 'סחיבה חיה', exact: true }).click();
+    await page.getByRole('row').filter({ hasText: 'guide.pptx' }).getByRole('button', { name: 'צפייה בפרטים' }).click();
+    const decks = page.getByRole('dialog', { name: 'guide.pptx', exact: true });
+    await expect(decks.getByText('החלף את המסנן אחת לשלושה חודשים', { exact: true })).toBeVisible();
+    await decks.getByRole('button', { name: 'צפייה בשקופית 1', exact: true }).click();
+    await expect(decks.getByRole('img', { name: 'החלפת מסנן' })).toBeVisible();
+    await decks.getByRole('button', { name: 'נסה שוב להכין את המצגת' }).click();
+    await expect.poll(() => state.presentationRetry).toBe(true);
     expect(pageErrors).toEqual([]);
 });
 
@@ -239,5 +321,76 @@ test('a crawl that came back much weaker waits on the overview for approval', as
     await card.getByRole('button', { name: 'דחה והשאר את החיפוש' }).click();
     await expect.poll(() => state.holdActions).toEqual(['discard']);
     await expect(card).toBeHidden();
+    expect(pageErrors).toEqual([]);
+});
+
+
+test('catalog PDF documents remain visible when filtering by the configured source name', async ({ page }) => {
+    const { state, pageErrors } = await fixture(page);
+    state.indexes = [{ name: 'garmin manuals', kind: 'catalog', start_urls: ['https://fixture.invalid/manuals/'], enabled: true, crawl_content_types: ['pdf'] } as CompanyIndex];
+    state.pages = [2, 8].map(n => ({ ...pageRow(`https://fixture.invalid/device.pdf#page=${n}`, `מדריך Garmin ${n}`, 'pdf'), vendor: 'garmin_manuals' }));
+    state.crawlSummary = { pages_crawled: 121, downloads: 2, downloads_completed: 1, downloads_failed: 1, fetch_failures: 0, finish_reason: 'queue_exhausted' };
+    await login(page);
+    await page.locator('.sidebar').getByRole('button', { name: 'סחיבה חיה', exact: true }).click();
+    const content = page.getByRole('region', { name: 'תוכן שנאסף בסחיבה' });
+    const filter = content.getByRole('combobox').first();
+    await filter.selectOption({ label: 'garmin manuals' });
+    await expect(filter.getByRole('option', { name: 'garmin_manuals', exact: true })).toHaveCount(0);
+    await expect(content.getByRole('row').filter({ hasText: 'device.pdf' })).toBeVisible();
+    await expect(content.getByRole('status')).toContainText('האיסוף אינו מלא');
+    await expect(content.getByRole('status')).toContainText('1 הורדות נכשלו');
+    expect(pageErrors).toEqual([]);
+});
+
+test('media knowledge enables after connection test and exposes timed citations and exclusion', async ({ page }, testInfo) => {
+    const { state, pageErrors } = await fixture(page);
+    state.indexes = [{ name: 'מדריכים', kind: 'content', start_urls: ['https://fixture.invalid/help/'], enabled: true } as CompanyIndex];
+    await login(page);
+    await page.locator('.sidebar').getByRole('button', { name: 'סחיבה חיה', exact: true }).click();
+    const content = page.getByRole('region', { name: 'תוכן שנאסף בסחיבה' });
+    await page.locator('summary').filter({ hasText: 'מה לכלול בסחיבה' }).click();
+    const choices = page.getByRole('group', { name: 'מדריכים', exact: true });
+    await choices.getByRole('checkbox', { name: 'תמונות', exact: true }).uncheck();
+    await expect(page.getByRole('button', { name: 'הפעל זחלן', exact: true })).toBeDisabled();
+    await choices.getByRole('button', { name: 'שמור בחירה' }).click();
+    await expect.poll(() => state.indexes[0].crawl_content_types?.includes('images')).toBe(false);
+    expect(state.indexes[0].crawl_content_types).toContain('pdf');
+    await expect(page.getByRole('button', { name: 'הפעל זחלן', exact: true })).toBeEnabled();
+    await page.screenshot({ path: testInfo.outputPath('crawl-inclusion.png'), fullPage: true });
+    await choices.getByText('פענוח חזותי וחיבור Gemini', { exact: true }).click();
+    const panel = page.getByRole('region', { name: 'פענוח חזותי בסחיבה' });
+    const toggle = panel.getByRole('checkbox', { name: 'הבנת תמונות וסרטונים באינדקס זה' });
+    await expect(toggle).toBeDisabled();
+    // The connection action must be reachable without opening advanced settings.
+    state.mediaTestError = 'המודל עמוס זמנית';
+    await panel.getByRole('button', { name: 'בדוק חיבור ופענוח' }).click();
+    await expect(panel.getByRole('alert')).toContainText('המודל עמוס זמנית');
+    await expect(toggle).toBeDisabled();
+    expect(state.mediaEnabled).toBe(false);
+    state.mediaTestError = '';
+    await panel.getByRole('button', { name: 'בדוק חיבור ופענוח' }).click();
+    await expect(toggle).toBeEnabled();
+    await expect(panel.getByText('החיבור מאומת. ניתן להפעיל את הפענוח במקור זה.', { exact: true })).toBeVisible();
+    expect(state.mediaTestCalls).toBe(2);
+    await panel.getByText('הגדרות פענוח ומכסה לחברה', { exact: true }).click();
+    await panel.getByLabel('מודל', { exact: true }).fill('gemini-edited');
+    await expect(panel.getByRole('button', { name: 'בדוק חיבור ופענוח' })).toBeDisabled();
+    await expect(panel.getByText('יש לשמור את השינויים בהגדרות לפני בדיקת החיבור.', { exact: true })).toBeVisible();
+    await panel.getByLabel('מודל', { exact: true }).fill('gemini-3.8-flash');
+    await panel.getByText('הגדרות פענוח ומכסה לחברה', { exact: true }).click();
+    expect(await panel.evaluate(el => {
+        const box = el.getBoundingClientRect();
+        return box.left >= 0 && box.right <= window.innerWidth && el.scrollWidth <= el.clientWidth + 1;
+    })).toBe(true);
+    await panel.screenshot({ path: testInfo.outputPath('media-connection.png') });
+    await toggle.check();
+    await expect.poll(() => state.mediaEnabled).toBe(true);
+    await content.getByRole('row').filter({ hasText: 'החלפת מסנן' }).getByRole('button', { name: 'צפייה בפרטים' }).click();
+    const preview = page.getByRole('dialog', { name: 'החלפת מסנן', exact: true });
+    await expect(preview.getByText('נתק את החשמל לפני החלפת המסנן', { exact: true })).toBeVisible();
+    await expect(preview.getByRole('link', { name: 'צפייה בסרטון · 0:12' })).toHaveAttribute('href', 'https://www.youtube.com/watch?v=abcdefghijk&t=12');
+    await preview.getByRole('button', { name: 'החרג', exact: true }).click();
+    await expect.poll(() => state.mediaAction).toBe('exclude');
+    await expect(preview.getByText('הוחרג', { exact: true })).toBeVisible();
     expect(pageErrors).toEqual([]);
 });

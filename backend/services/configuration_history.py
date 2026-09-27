@@ -54,7 +54,7 @@ def snapshot(service, domain, cid):
         row = service.get_company_crawl_schedule(cid)
     elif domain == 'features':
         row = service.get_company_features(cid)
-    elif domain == 'glassix':
+    elif domain in {'glassix', 'media'}:
         row = service.get_config(cid)
     else:
         row = service.get_company_ai_config(cid).model_dump(mode='json')
@@ -97,6 +97,9 @@ def adapter(domain):
     if domain == 'glassix':
         from .glassix_kb import glassix_kb
         return glassix_kb
+    if domain == 'media':
+        from .media_service import media_settings
+        return media_settings
     if domain == 'curation':
         from .curation_service import curation_history
         return curation_history
@@ -150,7 +153,7 @@ def restore(cid, revision_id, target, expected_hash):
             elif domain == 'schedule': service.save_company_crawl_schedule(cid, value)
             elif domain == 'curation': service.replace(cid, value)
             # The stored revision holds the key and secret, so they come back exactly.
-            elif domain == 'glassix': service.save_config(cid, value, keep_secrets=False)
+            elif domain in {'glassix', 'media'}: service.save_config(cid, value, keep_secrets=False)
             elif domain == 'features':
                 # Features are booleans; supply explicit false for flags introduced later.
                 current = service.get_company_features(cid)

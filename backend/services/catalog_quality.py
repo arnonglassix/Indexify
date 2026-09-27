@@ -174,6 +174,9 @@ def _measure_vendor(
         path = vendor_products_path(out_root, company_id, vendor_name)
     rows, malformed = read_catalog(path)
     stats = measure_rows(rows)
+    presentations = load_jsonl(path.with_name('presentations.jsonl')) if path.with_name('presentations.jsonl').exists() else []
+    if not rows and presentations:
+        stats.update(needs_heal=False, presentation_sources=len(presentations))
     stats["vendor"] = vendor_name
     stats["malformed_lines"] = malformed
     if malformed:
@@ -258,7 +261,7 @@ def measure_company(
     page_paths = {name: root / name / "pages.jsonl" for name in names}
     fingerprint = (cid, str(out_root), tuple(names), tuple(
         (_stamp(product_paths[name]), _stamp(product_paths[name].with_name("report.json")),
-         _stamp(page_paths[name]))
+         _stamp(page_paths[name]), _stamp(product_paths[name].with_name('presentations.jsonl')))
         for name in names))
     with _measure_cache_lock:
         cached = _measure_cache.get(cid)
@@ -296,7 +299,7 @@ def measure_company(
     weak = [item["vendor"] for item in indexes if item.get("needs_heal")]
     rolled["weak_vendors"] = weak
     catalog_indexes = [item for item in indexes if item.get("kind") not in {"content", "not_crawled"}]
-    if not catalog_indexes:
+    if not catalog_indexes or (not all_rows and all(item.get('presentation_sources') for item in catalog_indexes)):
         # Content-only company: there is no catalog to judge, so the catalog gate
         # must not reject it.
         rolled["needs_heal"] = bool(weak)

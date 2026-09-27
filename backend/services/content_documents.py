@@ -190,6 +190,7 @@ def rows_for_page(page: Dict[str, Any], *, company_id: str, vendor: str) -> List
             "product_name": title or url,
             "description": chunk["text"],
             "url": url,
+            'citations': page.get('citations') or [],
             "raw_data": {
                 "heading": chunk["heading"],
                 "markdown": chunk["text"],
@@ -198,12 +199,19 @@ def rows_for_page(page: Dict[str, Any], *, company_id: str, vendor: str) -> List
                 "content_hash": page.get("content_hash") or "",
                 "word_count": page.get("word_count") or 0,
                 "chunk": position,
+                'citations': page.get('citations') or [],
+                'presentation_id': page.get('presentation_id'),
+                'source_kind': page.get('source_kind'),
+                'source': page.get('source'),
+                'links': page.get('links') or [],
             },
         })
     return rows
 
 
 def _section_key(row: Dict[str, Any]) -> Tuple[str, str]:
+    if (row.get('raw_data') or {}).get('presentation_id'):
+        return str(row.get('company_id') or ''), str(row['doc_id'])
     return str(row.get("company_id") or ""), " ".join(str(row.get("description") or "").split())
 
 
@@ -271,6 +279,11 @@ def collect_page_rows(out_root: str | Path, company_id: Optional[str] = None, *,
         except OSError as exc:
             logger.error("Failed reading %s: %s", path, exc)
             errors.append(f"{vendor}/pages.jsonl: {exc}")
+    if cid:
+        from .presentation_service import pages as presentation_pages
+        for vendor, page in presentation_pages(cid, out_root):
+            if curate is None or curate(page) is not None:
+                rows.extend(rows_for_page(page, company_id=cid, vendor=vendor))
     if dedupe:
         rows, dropped = drop_repeated_sections(rows)
         if dropped:

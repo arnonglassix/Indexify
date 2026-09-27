@@ -16,7 +16,7 @@ from ..config import SiteConfig
 USER_AGENT = "CatalogCrawler/1.0 (+contact: crawlerbot@holycrawler.com)"
 DEFAULT_HEADERS = {"User-Agent": USER_AGENT, "Accept-Language": "en-US,en;q=0.9"}
 
-DOWNLOAD_EXTS = (".pdf", ".zip", ".rar", ".7z", ".xlsx", ".xls", ".csv")
+DOWNLOAD_EXTS = (".pdf", ".zip", ".rar", ".7z", ".xlsx", ".xls", ".csv", ".pptx", ".ppt", ".ppsx", ".odp")
 BINARY_MIME_HINTS = ("application/pdf", "application/zip", "application/octet-stream")
 
 STATIC_ASSET_EXTS = (

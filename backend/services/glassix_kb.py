@@ -128,6 +128,10 @@ def explain(exc: Exception) -> str:
         if exc.status_code == 404:
             return "הכתובת לא נמצאה ב-Glassix (404). בדקו את שם ה-Workspace."
         return f"Glassix החזיר שגיאה {exc.status_code}: {message}"
+    # requests raises its JSON decoding error as a RequestException too; it is not a
+    # connection problem, so it must not be reported as one.
+    if isinstance(exc, ValueError):
+        return f"Glassix החזיר תשובה שלא ניתן לקרוא: {str(exc)[:150]}"
     if isinstance(exc, requests.RequestException):
         return "לא ניתן להתחבר ל-Glassix. בדקו את שם ה-Workspace ואת החיבור לרשת."
     return str(exc)[:300] or exc.__class__.__name__
@@ -209,7 +213,30 @@ def published_documents(company_id: str, include_pages: bool) -> Tuple[List[Dict
             page = by_url.setdefault(str(row["url"]), {"vendor": str(row["vendor"]), "url": str(row["url"]),
                                                        "title": str(row.get("product_name") or row["url"]), "parts": []})
             page["parts"].append(str(row.get("description") or ""))
+            for citation in row.get('citations', []):
+                if citation.get('slide_number'):
+                    page['parts'].append(f"שקופית: {citation['slide_number']} · " + ('הערות מרצה' if citation.get('content_part') == 'speaker_notes' else 'תוכן השקופית'))
+                if citation.get('source_url', '').startswith(('https://', 'http://')):
+                    page['parts'].append('מקור: ' + citation['source_url'])
+                if citation.get('requires_auth'):
+                    page['parts'].append('צפייה בשקופית זמינה למשתמשים מורשים ב־Indexify')
+            from .media_service import safe_url
+            page['parts'].extend('קישור מהשקופית: ' + safe_url(url) for url in (row.get('raw_data') or {}).get('links', []) if safe_url(url))
         pages = list(by_url.values())
+        from .media_service import search_rows
+        for row in search_rows(cid):
+            references = []
+            for citation in row.get('citations', []):
+                if citation.get('source_url', '').startswith(('http://', 'https://')):
+                    references.append('מקור: ' + citation['source_url'])
+                if citation.get('link_url', '').startswith(('http://', 'https://')):
+                    references.append('קישור מהמקור: ' + citation['link_url'])
+                if not citation.get('requires_auth') and citation.get('url', '').startswith(('http://', 'https://')):
+                    references.append('צפייה במדיה: ' + citation['url'])
+                else:
+                    references.append('המדיה זמינה למשתמשים מורשים ב־Indexify')
+            pages.append({'vendor': row['vendor'], 'url': row['doc_id'], 'title': row['product_name'],
+                          'parts': [row['description'], '\n'.join(dict.fromkeys(references))]})
     return products, pages
 
 
@@ -379,18 +406,27 @@ class GlassixKnowledgeBase:
                 title, text = build_snippet(product["vendor"], product, lang)
                 name = str(product.get("product_name") or product.get("title") or "").strip() or title
                 documents.append((product["vendor"], fingerprint(product["vendor"], str(product.get("url") or product.get("doc_id") or "")), name, text))
+            media_bases = set()
             for page in pages:
                 body = plain_text("\n\n".join(page["parts"]))
                 heading = page["title"].strip()
                 text = "\n\n".join(part for part in [
-                    body if body.startswith(heading) else f"{heading}\n\n{body}".strip(), f"קישור: {page['url']}"] if part)
-                documents.append((page["vendor"], fingerprint("page", page["vendor"], page["url"]), heading or page["url"], text))
+                    body if body.startswith(heading) else f"{heading}\n\n{body}".strip(),
+                    '' if page['url'].startswith(('media:', 'presentation:')) else f"קישור: {page['url']}"] if part)
+                base = fingerprint("page", page["vendor"], page["url"])
+                if page['url'].startswith(('media:', 'presentation:')):
+                    media_bases.add(base)
+                documents.append((page["vendor"], base, heading or page["url"], text))
             # Every snippet to send, known up front so progress can be shown as a share.
             work: List[Tuple[str, str, str, str]] = []
+            current_media = set()
+            previous_media = state.setdefault('media_payloads', {})
             for vendor, base, title, text in documents:
                 chunks = chunk_text(text)
                 for part, chunk in enumerate(chunks, 1):
                     key = base if len(chunks) == 1 else fingerprint(base, str(part - 1))
+                    if base in media_bases:
+                        current_media.add(key)
                     work.append((vendor, key, title if len(chunks) == 1 else f"{title} ({part}/{len(chunks)})", chunk))
 
             status.update(stage="pushing", total=len(work), products=len(products), pages=len(pages))
@@ -406,6 +442,8 @@ class GlassixKnowledgeBase:
                     checksum = content_checksum(payload["title"], payload["fullText"], payload["categoryId"], payload["languageCode"])
                     try:
                         status[self._send(client, state, key, payload, checksum, status, company_id)] += 1
+                        if key in current_media:
+                            previous_media[key] = {field: payload[field] for field in ('type', 'title', 'languageCode', 'categoryId')}
                     except Exception as exc:
                         status["failed"] += 1
                         if len(status["errors"]) < MAX_ERRORS:
@@ -414,6 +452,20 @@ class GlassixKnowledgeBase:
                 if position % PROGRESS_EVERY == 0:
                     save_sync_state(state_path, state)
                     self._write_status(company_id, status)
+            # Only media snippets owned by this feature are retired. Existing catalog
+            # synchronization and the operator's independently authored snippets are untouched.
+            for key in set(previous_media) - current_media:
+                payload = {**previous_media[key], 'fullText': 'מקור מדיה זה אינו זמין עוד.',
+                           'isAvailableToAiBot': False, 'isAvailableToAgentSuggestions': False}
+                try:
+                    import hashlib
+                    checksum = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+                    self._send(client, state, key, payload, checksum, status, company_id)
+                    del previous_media[key]
+                except Exception as exc:
+                    status['failed'] += 1
+                    if len(status['errors']) < MAX_ERRORS:
+                        status['errors'].append(explain(exc))
             status["state"] = "done_with_errors" if status["failed"] else "done"
         except Exception as exc:
             status.update(state="failed", error=explain(exc))

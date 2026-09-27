@@ -687,7 +687,7 @@ class AutomationService:
         try:
             with db_manager.get_connection() as conn:
                 with conn.cursor() as cur:
-                    cur.execute("SELECT count(*) AS n FROM products WHERE company_id = %s", (cid,))
+                    cur.execute("SELECT count(*) AS n FROM products WHERE company_id = %s AND doc_type <> 'media' AND (raw_data->'raw_data'->>'presentation_id') IS NULL AND COALESCE(raw_data->'raw_data'->>'source', '') <> 'presentation_pending'", (cid,))
                     row = cur.fetchone()
             if row is None:
                 return 0

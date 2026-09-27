@@ -325,3 +325,23 @@ def test_sources_limit_what_an_editor_may_change(portal):
     assert portal.client.post('/v1/admin/curation', headers=csrf, json={'kind': 'page', 'key': 'https://fixture.invalid/p', 'action': 'remove'}).status_code == 403
     assert portal.client.post('/v1/admin/uploads?index=Theirs&filename=a.csv', headers=csrf, content=b'a,b\n1,2\n').status_code == 403
     assert portal.client.post('/v1/admin/ai/calibrate', headers=csrf, json={'vendor_name': 'Theirs'}).status_code == 403
+
+
+def test_crawl_inclusion_choices_preserve_tenant_source_and_csrf_permissions(portal):
+    portal.indexes.save_indexes('alpha', [{'name': 'Mine', 'start_urls': ['https://fixture.invalid/mine']},
+                                          {'name': 'Theirs', 'start_urls': ['https://fixture.invalid/theirs']}])
+    grant(portal, 'catalog_editor', sources=['Mine'])
+    csrf = login(portal, 'catalog_editor')
+    body = {'content_types': ['pdf', 'presentations']}
+    endpoint = '/v1/admin/media/crawl-scope?index='
+    assert portal.client.put(endpoint + 'Mine', json=body).status_code == 403
+    assert portal.client.put(endpoint + 'Theirs', headers=csrf, json=body).status_code == 403
+    assert portal.client.put(endpoint + 'Mine&company_id=beta', headers=csrf, json=body).status_code == 403
+    saved = portal.client.put(endpoint + 'Mine', headers=csrf, json=body)
+    assert saved.status_code == 200, saved.text
+    indexes = portal.indexes.get_indexes('alpha')
+    assert indexes[0]['crawl_content_types'] == ['pdf', 'presentations']
+    assert 'images' in indexes[1]['crawl_content_types']
+    inventory = portal.client.get('/v1/media/companies/alpha').json()
+    assert [r['name'] for r in inventory['sources']] == ['Mine']
+    assert inventory['sources'][0]['crawl_content_types'] == ['pdf', 'presentations']

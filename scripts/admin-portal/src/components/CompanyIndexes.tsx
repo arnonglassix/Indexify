@@ -3,7 +3,12 @@ import type { ApiKeys, Company, CompanyIndex } from '../types';
 import * as api from '../api';
 import { useI18n } from '../i18n';
 import { Icon } from './icons';
+
 import { FileUploadDialog } from './FileUploadDialog';
+import { CrawlTypeChoices } from './CrawlTypeChoices';
+import { CRAWL_TYPES } from '../crawlContentTypes';
+
+const sourceRunStatusHe: Record<string, string> = { idle: 'ממתין', triggered_running: 'בסחיבה', running: 'בסחיבה', queued: 'בתור', success: 'הושלם', completed: 'הושלם', failed: 'נכשל', error: 'שגיאה', paused: 'מושהה' };
 
 interface CompanyIndexesProps {
     company: Company;
@@ -30,6 +35,7 @@ interface EditorState {
     requestDelaySec: number;
     maxRequestsPerMinute: number;
     respectRobots: boolean;
+    contentTypes: string[];
 }
 
 // Where polite mode starts; matches POLITE_DEFAULTS in pipeline/crawler/politeness.py.
@@ -58,6 +64,7 @@ function toEditor(v: CompanyIndex | null, kind: 'catalog' | 'content' = 'catalog
         requestDelaySec: Number(v?.request_delay_sec || 0),
         maxRequestsPerMinute: Number(v?.max_requests_per_minute || 0),
         respectRobots: Boolean(v?.respect_robots),
+        contentTypes: v?.crawl_content_types || [...CRAWL_TYPES],
     };
 }
 
@@ -167,6 +174,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
             request_delay_sec: editor.requestDelaySec,
             max_requests_per_minute: editor.maxRequestsPerMinute,
             respect_robots: editor.respectRobots,
+            crawl_content_types: editor.contentTypes,
             kind,
             ...(kind === 'content' ? {
                 scope: editor.scope,
@@ -430,17 +438,18 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
             </div>
 
             <div className="form-grid indexes-grid">
-                <div className="card">
+                <div className="card" data-testid="source-list-card">
                     <div className="inline" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
                         <div className="label">{lang === 'he' ? (isContent ? 'מקורות הידע של החברה' : 'אינדקסי החברה') : (isContent ? 'Company content sources' : 'Company indexes')}</div>
                         <input className="input" style={{ maxWidth: 220 }} placeholder={lang === 'he' ? 'סינון...' : 'Filter...'} value={filter} onChange={(e) => setFilter(e.target.value)} />
                     </div>
-                    <div style={{ overflowX: 'auto', maxHeight: 520 }}>
-                        <table>
+                    <div className="index-table-wrap">
+                        <table className="index-table">
+                            <colgroup><col style={{ width: '22%' }} /><col style={{ width: '10%' }} /><col style={{ width: '14%' }} /><col style={{ width: '18%' }} /><col style={{ width: '18%' }} /><col style={{ width: '18%' }} /></colgroup>
                             <thead>
                                 <tr>
                                     <th>{lang === 'he' ? 'שם' : 'Name'}</th>
-                                    <th>{t.indexesEnabled}</th>
+                                    <th title={t.indexesEnabled}>{lang === 'he' ? 'פעיל' : 'Active'}</th>
                                     <th>{lang === 'he' ? 'כתובות' : 'URLs'}</th>
                                     <th>{lang === 'he' ? 'סטטוס' : 'Status'}</th>
                                     <th>{lang === 'he' ? 'כיול' : 'Calibrate'}</th>
@@ -456,6 +465,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                                         <td>
                                             <input
                                                 type="checkbox"
+                                                aria-label={`${t.indexesEnabled}: ${item.name}`}
                                                 checked={item.enabled !== false}
                                                 disabled={!api.can('sources', item.name)}
                                                 onChange={(e) => { e.stopPropagation(); toggleEnabled(index, e.target.checked); }}
@@ -463,11 +473,10 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                                             />
                                         </td>
                                         <td>{(item.start_urls || []).length}</td>
-                                        <td>{item.last_run_status || 'idle'}</td>
+                                        <td>{lang === 'he' ? (sourceRunStatusHe[item.last_run_status || 'idle'] || item.last_run_status?.replaceAll('_', ' ')) : (item.last_run_status || 'idle').replaceAll('_', ' ')}</td>
                                         <td>
                                             {api.can('sources', item.name) ? <button
                                                 className="btn ghost btn-xs"
-                                                style={{ whiteSpace: 'nowrap' }}
                                                 disabled={recalibrating !== null}
                                                 title={lang === 'he' ? 'כיול מחדש, עם הערה חופשית על מה שלא נסחב' : 'Re-calibrate, with a free-text note on what the crawl missed'}
                                                 onClick={(e) => { e.stopPropagation(); recalibrateIndex(index); }}
@@ -476,8 +485,6 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                                         <td>
                                             {api.can('upload', item.name) && <button
                                                 className="btn ghost btn-xs"
-                                                // One line like "Re-calibrate": the icon sits beside the text, never above it.
-                                                style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 5 }}
                                                 title={isContent
                                                     ? (lang === 'he' ? 'הוספת PDF, Word, Excel או CSV למקור הידע' : 'Add PDF, Word, Excel or CSV files to this source')
                                                     : (lang === 'he' ? 'הוספת מוצרים מקובץ Excel או CSV' : 'Add products from an Excel or CSV file')}
@@ -514,6 +521,11 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                         <div className="label">Hosts</div>
                         <textarea className="input" aria-label="Hosts" rows={3} value={editor.allowedHosts} onChange={(e) => setEditor({ ...editor, allowedHosts: e.target.value })} style={{ direction: 'ltr' }} />
                     </div>
+                    <fieldset className="access-fieldset section" disabled={!api.can('sources', editor.name)}>
+                        <legend>{lang === 'he' ? 'מה לכלול בסחיבה' : 'What to include in the crawl'}</legend>
+                        <CrawlTypeChoices value={editor.contentTypes} onChange={contentTypes => setEditor({ ...editor, contentTypes })} />
+                        <p className="meta">{lang === 'he' ? 'נשמר עם הגדרות המקור וחל בסחיבות הבאות. פענוח חזותי דורש חיבור פעיל.' : 'Saved with this source for future crawls. Visual processing requires a working connection.'}</p>
+                    </fieldset>
                     <div className="inline" style={{ marginTop: 10 }}>
                         <input type="checkbox" checked={editor.enabled} onChange={(e) => setEditor({ ...editor, enabled: e.target.checked })} id="idx-enabled" />
                         <label htmlFor="idx-enabled">{t.indexesNightly}</label>

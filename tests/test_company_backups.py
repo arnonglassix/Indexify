@@ -91,11 +91,37 @@ def test_data_archive_contains_active_catalog_and_database(backups, tmp_path, mo
         archive.writestr('database/products.jsonl', data)
         files['database/products.jsonl'] = hashlib.sha256(data).hexdigest()
     monkeypatch.setattr(backups, '_database', database)
+    from backend.services import media_service as media
+    from backend.services.catalog_storage import atomic_json
+    atomic_json(media.root('alpha') / 'config.json', {**media.DEFAULTS, 'api_key': 'fixture-media-key'})
+    with media.database('alpha') as db:
+        db.execute('INSERT INTO usage VALUES(?,?,?)', ('2026-09-16', 2, 12))
+    preview = media.root('alpha') / 'previews'
+    preview.mkdir(); (preview / 'fixture.jpg').write_bytes(b'fixture-preview')
+    scratch = settings.STATE_ROOT / 'media_tmp' / 'alpha'
+    scratch.mkdir(parents=True); (scratch / 'temporary.mp4').write_bytes(b'not-in-backup')
+    presentation = settings.STATE_ROOT / 'presentations/alpha/deck/version'
+    presentation.mkdir(parents=True)
+    (presentation / 'render.pdf').write_bytes(b'fixture-slide-preview')
+    (presentation / 'render.pdf.tmp').write_bytes(b'unfinished conversion')
+    atomic_json(presentation.parent / 'state.json', {'active': {'slides': [{'notes': 'fixture speaker note'}]}})
     result = backups.create('alpha', 'data')
     assert result['database_included']
     with ZipFile(backups.resolve(result['backup_id'])) as archive:
         assert b'published' in archive.read('out_catalogs/companies/alpha/Vendor/products.jsonl')
         assert b'db-only' in archive.read('database/products.jsonl')
+        assert b'fixture-media-key' in archive.read('state/media/alpha/config.json')
+        assert archive.read('state/media/alpha/previews/fixture.jpg') == b'fixture-preview'
+        assert not any('media_tmp' in name for name in archive.namelist())
+        assert archive.read('state/presentations/alpha/deck/version/render.pdf') == b'fixture-slide-preview'
+        assert not any(name.endswith('.tmp') for name in archive.namelist())
+        assert b'fixture speaker note' in archive.read('state/presentations/alpha/deck/state.json')
+        snapshot = json.loads(archive.read('state/media/alpha/export.json'))
+        media.restore_export(snapshot, tmp_path / 'media-staging.sqlite3')
+        assert snapshot['usage'][0]['images'] == 2
+    restored = tmp_path / 'presentation-restore'
+    restore(backups.resolve(result['backup_id']), restored)
+    assert (restored / 'state/presentations/alpha/deck/version/render.pdf').is_file()
 
 
 def test_database_failure_never_publishes_partial_backup(backups, monkeypatch):

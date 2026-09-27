@@ -14,6 +14,8 @@ import requests
 from tqdm import tqdm
 
 from ..config import SiteConfig
+from .collection import includes, download_kind
+from .document_links import pdf_only, document_landing
 from ..storage import load_checkpoint, load_jsonl, log_event, remove_checkpoint, save_checkpoint, write_json, write_jsonl, write_jsonl_fresh
 from .fetch import (
     PLAYWRIGHT_AVAILABLE,
@@ -78,6 +80,8 @@ class CrawlResult:
     pages_thin: int = 0
     page_words: int = 0
     boilerplate_blocks_removed: int = 0
+    downloads_completed: int = 0
+    downloads_failed: int = 0
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -85,6 +89,8 @@ class CrawlResult:
             "pages_crawled": self.pages_crawled,
             "catalog_pages": self.catalog_pages,
             "downloads": self.downloads,
+            "downloads_completed": self.downloads_completed,
+            "downloads_failed": self.downloads_failed,
             "products_total": self.products_total,
             "products_new": self.products_new,
             "resumed": self.resumed,
@@ -99,7 +105,7 @@ class CrawlResult:
             "fetch_failures": self.fetch_failures,
             "finish_reason": self.finish_reason,
             "kind": self.kind,
-            # Meaningful only for a content source; a catalog run reports zeros.
+            # Documents can also belong to catalog indexes.
             "pages_captured": self.pages_captured,
             "pages_thin": self.pages_thin,
             "page_words": self.page_words,
@@ -187,14 +193,24 @@ def _enqueue_discovered_links(
         normalized = canonicalize_url(link)
         if normalized in seen or normalized in enqueued:
             continue
+        from .presentations import is_presentation_url
+        if is_presentation_url(normalized):
+            enqueued.add(normalized)
+            download_links.add(normalized)
+            continue
         if not same_host(normalized, cfg.allowed_hosts):
             # A content site often keeps its manuals on a document host of its own
             # (garmin.co.il links to PDFs on www8.garmin.com). Fetch the document the
             # site links to; never crawl that host.
-            if (str(getattr(cfg, "kind", "catalog")).lower() == "content"
-                    and normalized.lower().split("?", 1)[0].endswith(".pdf")):
+            if _is_pdf_url(normalized) and includes(cfg, 'pdf'):
                 enqueued.add(normalized)
                 download_links.add(normalized)
+            elif (pdf_only(cfg) and depth == 0 and document_landing(normalized)
+                  and not any(p.lower() in normalized.lower() for p in (cfg.exclude_url_patterns or []))):
+                # One linked landing page, never the external host's HTML tree.
+                # Its outgoing PDF links still go through bounded public fetching.
+                enqueued.add(normalized)
+                queue.append((normalized, depth + 1))
             continue
         enqueued.add(normalized)
         if is_download_link(normalized):
@@ -268,6 +284,7 @@ def crawl_site(
     products_path = os.path.join(site_dir, "products.jsonl")
     catalog_entries_path = os.path.join(site_dir, "catalog_entries.jsonl")
     pages_path = os.path.join(site_dir, "pages.jsonl")
+    media_path = os.path.join(site_dir, "media.jsonl")
     report_path = os.path.join(site_dir, "report.json")
     page_cache = PageCache(site_dir, cfg)
     pages_reused = pages_changed = http_not_modified = fetch_failures = 0
@@ -294,6 +311,7 @@ def crawl_site(
     catalog_links: Set[str] = set()
     download_links: Set[str] = set()
     downloaded_urls: Set[str] = set()
+    download_attempts: Set[str] = set()
 
     if resume and os.path.exists(products_path):
         for row in load_jsonl(products_path):
@@ -323,6 +341,9 @@ def crawl_site(
                     captured_page_urls.add(canonicalize_url(existing_url.split("#", 1)[0]))
     if not resume and os.path.exists(pages_path):
         write_jsonl_fresh(pages_path, [])
+    if not resume:
+        write_jsonl_fresh(media_path, [])
+        write_jsonl_fresh(os.path.join(site_dir, 'presentations.jsonl'), [])
 
     pages_crawled = 0
     resumed = False
@@ -367,7 +388,20 @@ def crawl_site(
 
     def pdf_rows(url: str, saved_path: Optional[str]) -> List[Dict[str, Any]]:
         """A downloaded PDF's text as content pages; empty for anything else."""
-        if not is_content or not saved_path or not str(saved_path).lower().endswith(".pdf") or url in captured_page_urls:
+        if saved_path and not includes(cfg, download_kind(str(saved_path))):
+            return []
+        media_rows = []
+        if saved_path and str(saved_path).lower().endswith(('.pdf', '.docx')):
+            from pathlib import Path
+            from .media import document_media
+            try:
+                media_rows = document_media(Path(saved_path), url)
+                for media_row in media_rows:
+                    media_row['local_path'] = os.path.relpath(saved_path, site_dir)
+                write_jsonl(media_path, media_rows)
+            except Exception:
+                logging.warning('Document media discovery failed vendor=%s', cfg.name)
+        if not saved_path or not str(saved_path).lower().endswith(".pdf") or url in captured_page_urls:
             return []
         # Marked before reading, so a PDF that fails is not fetched again in this run;
         # a later resume rebuilds this set from the stored pages and tries it again.
@@ -377,6 +411,13 @@ def crawl_site(
         except Exception as exc:
             logging.warning("pdf text extraction failed %s: %s", url, exc)
             return []
+        if not documents and media_rows:
+            # Keep scanned sources in the published crawl so the asynchronous
+            # visual worker can read them. The filename is the only text here.
+            from .readable import ReadablePage
+            title = Path(saved_path).stem
+            documents = [ReadablePage(url=url, title=title, markdown=title,
+                word_count=len(title.split()), lang='', source='pdf', media=media_rows)]
         if documents:
             logging.info("vendor=%s kept %d sections from pdf %s", cfg.name, len(documents), url)
         previous = page_cache.previous_sections(url)
@@ -385,13 +426,37 @@ def crawl_site(
         page_cache.remember_sections(url, rows)
         return rows
 
-    def needs_download(url: str) -> bool:
+    def needs_download(url: str, content_kind=None) -> bool:
         """A file still to fetch. For a content source a PDF is done only once its
         sections are stored, not when the file is: a crawl resumed from a run that
         downloaded the PDF without reading it would otherwise never read it."""
+        if not includes(cfg, content_kind or download_kind(url)):
+            return False
         if url not in downloaded_urls:
             return True
-        return is_content and _is_pdf_url(url) and url not in captured_page_urls
+        return _is_pdf_url(url) and url not in captured_page_urls
+
+    def capture_presentation(url):
+        from pathlib import Path
+        from . import presentations
+        from .readable import ReadablePage
+        if url in downloaded_urls or not includes(cfg, 'presentations'):
+            return
+        descriptor = {'url': (presentations.google_slides(url) or (url,))[0],
+                      'title': Path(urllib.parse.urlsplit(url).path).name or cfg.name}
+        try:
+            path = presentations.fetch(url, downloads_dir)
+            descriptor['local_path'] = os.path.relpath(path, site_dir)
+            descriptor['title'] = presentations.document_title(path, cfg.name if presentations.google_slides(url) else descriptor['title'])
+        except Exception:
+            descriptor['error'] = 'המצגת אינה זמינה לייבוא ציבורי, חסומה לייצוא או אינה תקינה'
+        write_jsonl(os.path.join(site_dir, 'presentations.jsonl'), [descriptor])
+        # A factual source label permits publication of this asynchronous source;
+        # it is not interpreted slide content and is excluded from product counts.
+        page = ReadablePage(url=descriptor['url'], title=descriptor['title'], markdown=descriptor['title'],
+                            word_count=len(descriptor['title'].split()), lang='', source='presentation_pending')
+        write_jsonl(pages_path, [stamp_change(page.to_row(), None, int(time.time()))])
+        downloaded_urls.add(url)
 
     # A content source asks the site for its own index before following any links.
     # Link-following finds only what the navigation exposes and costs a request per
@@ -478,7 +543,8 @@ def crawl_site(
                 continue
             seen.add(url)
 
-            if depth > cfg.max_depth or not same_host(url, cfg.allowed_hosts):
+            linked_document = pdf_only(cfg) and depth == 1 and document_landing(url)
+            if depth > cfg.max_depth or (not same_host(url, cfg.allowed_hosts) and not linked_document):
                 continue
             if (respect_robots or not ignore_robots) and (not robots.allowed(session, url)):
                 continue
@@ -511,10 +577,34 @@ def crawl_site(
                     _advance(progress, pages_crawled, len(queue), cfg.max_pages)
                     continue
 
+            from .media import youtube_url, IMAGE_EXTENSIONS, VIDEO_EXTENSIONS
+            from pathlib import Path
+            from .presentations import is_presentation_url
+            if is_presentation_url(url):
+                capture_presentation(url)
+                pages_crawled += 1
+                continue
+            media_ext = Path(urllib.parse.urlsplit(url).path).suffix.lower()
+            if youtube_url(url) or media_ext in IMAGE_EXTENSIONS | VIDEO_EXTENSIONS:
+                if not includes(cfg, 'images' if media_ext in IMAGE_EXTENSIONS else 'videos'):
+                    pages_crawled += 1
+                    continue
+                write_jsonl(media_path, [{'url': youtube_url(url) or url, 'source_url': url, 'title': cfg.name,
+                    'kind': 'image' if media_ext in IMAGE_EXTENSIONS else 'video',
+                    'provider': 'youtube' if youtube_url(url) else 'direct'}])
+                if is_content:
+                    from .readable import ReadablePage
+                    document = ReadablePage(url=url, title=cfg.name, markdown=cfg.name,
+                                            word_count=len(cfg.name.split()), lang='', source='media')
+                    page_rows.append(stamp_change(document.to_row(), None, int(time.time())))
+                    pages_captured += 1
+                pages_crawled += 1
+                continue
             if is_download_link(url):
                 download_links.add(url)
                 if needs_download(url):
                     throttle.before_request()
+                    download_attempts.add(url)
                     saved = download_file(session, url, downloads_dir)
                     if saved:
                         downloaded_urls.add(url)
@@ -579,6 +669,11 @@ def crawl_site(
                         break
                     requests_pages_seen += 1
                     content_type = (response.headers.get("Content-Type") or "").lower()
+                    from .presentations import is_presentation_response
+                    if response.status_code == 200 and is_presentation_response(response):
+                        capture_presentation(url)
+                        pages_crawled += 1
+                        continue
                     if response.status_code == 304:
                         if not cached or not headers:
                             raise ValueError("Server returned 304 without a cached page")
@@ -620,8 +715,14 @@ def crawl_site(
                         _advance(progress, pages_crawled, len(queue), cfg.max_pages)
                         continue
                     if any(mime in content_type for mime in BINARY_MIME_HINTS):
+                        content_kind = 'pdf' if 'pdf' in content_type else 'documents'
+                        if not includes(cfg, content_kind):
+                            download_links.discard(url)
+                            pages_crawled += 1
+                            continue
                         download_links.add(url)
-                        if needs_download(url):
+                        if needs_download(url, content_kind):
+                            download_attempts.add(url)
                             saved = download_file(session, url, downloads_dir)
                             if saved:
                                 downloaded_urls.add(url)
@@ -716,6 +817,10 @@ def crawl_site(
             cache_matches = bool(cached) and (
                 not_modified or (cached.get("digest") == page_cache.digest(html)
                                  and bool(cached.get("rendered")) == fetched_by_playwright))
+            from .media import discover_media
+            captured_media = list(cached.get('media') or []) if not_modified else discover_media(html, url)
+            captured_media = [m for m in captured_media if includes(cfg, 'images' if m['kind'] == 'image' else 'videos')]
+            write_jsonl(media_path, captured_media)
             if cache_matches:
                 pages_reused += 1
             else:
@@ -727,18 +832,26 @@ def crawl_site(
                     file.write(html)
 
             content_row = None
-            if is_content:
+            if is_content and (includes(cfg, 'pages') or captured_media):
                 # A content source keeps the page itself. Product extraction, catalog
                 # detection and their keyword heuristics do not apply here.
                 if url not in captured_page_urls:
                     previous = cached.get("row") if isinstance(cached.get("row"), dict) else None
-                    if not_modified and previous and previous.get("markdown"):
+                    if not includes(cfg, 'pages'):
+                        from .readable import ReadablePage
+                        label = captured_media[0].get('title') or cfg.name
+                        content_row = ReadablePage(url=url, title=label, markdown=label, word_count=len(label.split()), lang='', source='media').to_row()
+                    elif not_modified and previous and previous.get("markdown"):
                         # The server says nothing changed and sends no body to read;
                         # the page is what the previous crawl kept.
                         content_row = dict(previous)
                     else:
-                        page = extract_readable(url, html, min_words=getattr(cfg, "min_words", 25))
+                        page = extract_readable(url, html, min_words=getattr(cfg, "min_words", 25), include_media=True)
                         content_row = page.to_row() if page is not None else None
+                    if content_row is not None:
+                        content_row['media'] = captured_media
+                        if not includes(cfg, 'images'):
+                            content_row['images'] = []
                     if content_row is None:
                         pages_thin += 1
                         logging.info("skip thin page vendor=%s url=%s", cfg.name, url)
@@ -809,7 +922,8 @@ def crawl_site(
                 cache_row = parsed_row
                 if is_content:
                     cache_row = content_row if content_row is not None else cached.get("row")
-                page_cache.save(url, html, cache_row, discovered_links, response_headers, rendered=fetched_by_playwright)
+                page_cache.save(url, html, cache_row, discovered_links, response_headers, rendered=fetched_by_playwright,
+                                media=captured_media)
             _enqueue_discovered_links(
                 discovered_links,
                 cfg,
@@ -866,6 +980,11 @@ def crawl_site(
                 _event(run_id, "crawl_stop_requested", vendor=cfg.name, pages_crawled=pages_crawled)
                 break
             if needs_download(link):
+                from .presentations import is_presentation_url
+                if is_presentation_url(link):
+                    capture_presentation(link)
+                    continue
+                download_attempts.add(link)
                 saved = download_file(session, link, downloads_dir)
                 if saved:
                     downloaded_urls.add(link)
@@ -919,7 +1038,7 @@ def crawl_site(
     catalog_coverage_pct = 0.0 if catalog_total <= 0 else ((catalog_total - catalog_missing) / catalog_total) * 100.0
 
     # Auto-Heal: 0 products or weak catalog-number coverage, if Gemini is configured
-    if not stopped and pages_crawled > 0 and (catalog_total == 0 or catalog_coverage_pct < 60.0):
+    if not is_content and not stopped and pages_crawled > 0 and (catalog_total == 0 or catalog_coverage_pct < 60.0):
         _auto_heal_vendor_if_needed(cfg, seen, html_dir)
 
     result = CrawlResult(
@@ -927,6 +1046,8 @@ def crawl_site(
         pages_crawled=pages_crawled,
         catalog_pages=len(catalog_links),
         downloads=len(download_links),
+        downloads_completed=len(downloaded_urls.intersection(download_links)),
+        downloads_failed=len(download_attempts - downloaded_urls),
         products_total=catalog_total,
         products_new=max(0, len(parsed_product_urls) - products_before),
         resumed=resumed,

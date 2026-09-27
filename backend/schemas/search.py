@@ -36,6 +36,8 @@ class ProductItem(BaseModel):
     matched_fields: Optional[List[str]] = None
     # "product" for a catalog row, "page" for a crawled content page.
     doc_type: str = "product"
+    media: List[Dict[str, Any]] = Field(default_factory=list)
+    citations: List[Dict[str, Any]] = Field(default_factory=list)
 
 
 class SearchResponse(BaseModel):

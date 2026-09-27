@@ -36,9 +36,11 @@ export interface CompanySecurityConfig {
 }
 
 export interface SearchResult {
+    media?: MediaCitation[];
+    citations?: MediaCitation[];
     doc_id?: string;
     /** 'page' is one passage of a content page; anything else is a catalog product. */
-    doc_type?: 'product' | 'page';
+    doc_type?: 'product' | 'page' | 'media';
     score: number;
     vendor: string;
     product_name: string;
@@ -245,6 +247,8 @@ export interface CompanyCrawlTriggerResponse {
 }
 
 export interface CompanyIndex {
+    media_enabled?: boolean;
+    crawl_content_types?: string[];
     name: string;
     start_urls: string[];
     allowed_hosts: string[];
@@ -350,3 +354,5 @@ export interface AutomationStatus {
         weak_vendors?: string[];
     };
 }
+
+export interface MediaCitation { media_id?: string; index?: string; source_kind?: string; kind: string; source_url: string; url: string; link_url?: string; title?: string; page?: number; paragraph?: number; start_seconds?: number; end_seconds?: number; method?: string; requires_auth: boolean; product_id?: string; presentation_id?: string; slide_number?: number; slide_id?: string; document_name?: string; content_part?: 'slide' | 'speaker_notes' | 'media' }

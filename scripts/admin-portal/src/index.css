@@ -220,6 +220,11 @@ body {
 .access-fieldset legend {
   padding: 0 6px;
 }
+.crawl-inclusion > summary { cursor: pointer; font-weight: 600; }
+.crawl-inclusion > .access-fieldset { margin-top: 12px; min-inline-size: 0; }
+.crawl-inclusion .access-fieldset > .btn,
+.crawl-inclusion .access-fieldset > details { margin-top: 12px; }
+.crawl-inclusion details > summary { cursor: pointer; }
 .access-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -1205,6 +1210,19 @@ code {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+/* Source actions stay in their row at every width, without sideways scrolling. */
+.index-table-wrap { max-height: 520px; overflow-y: auto; container-type: inline-size; }
+.index-table { table-layout: fixed; width: 100%; }
+.index-table th, .index-table td { padding: 10px 6px; overflow-wrap: anywhere; vertical-align: middle; }
+.index-table .btn { max-width: 100%; min-width: 0; padding: 6px; white-space: normal; overflow-wrap: normal; line-height: 1.35; gap: 4px; }
+.index-table td:nth-child(2), .index-table td:nth-child(3) { text-align: center; }
+.index-table .btn svg { display: inline; vertical-align: middle; margin-inline-end: 4px; }
+@container (max-width: 430px) {
+  .index-table th, .index-table td { padding: 8px 3px; font-size: 12px; }
+  .index-table .btn { padding: 6px 3px; font-size: 12px; }
+  .index-table .btn .hc-ico { display: none; }
+}
+
 .main, .main-content, .card, .form-grid > *, .crawler-grid > * { min-width: 0; }
 .inline { flex-wrap: wrap; }
 .btn, .topbar-btn, .chip, .topbar-company-name { overflow-wrap: anywhere; }
@@ -1518,3 +1536,7 @@ select option { background: #ffffff; color: var(--ink); }
 .operations-page form .label, .user-sign-in .label { display: grid; gap: 7px; margin-bottom: 16px; }
 .user-sign-in { max-width: 460px; margin: 70px auto; padding: 32px; }
 @media (max-width: 600px) { .ops-grid { grid-template-columns: 1fr; } .user-sign-in { margin: 24px 12px; padding: 20px; } .ops-alerts li { align-items: flex-start; flex-wrap: wrap; } }
+
+.media-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 16px; margin-top: 20px; }
+.media-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; margin: 16px 0; }
+.media-knowledge { overflow-wrap: anywhere; margin-bottom: 20px; }

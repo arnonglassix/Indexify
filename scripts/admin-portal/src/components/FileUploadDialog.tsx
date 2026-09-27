@@ -32,8 +32,8 @@ interface MappingStep {
 }
 
 const EXTENSIONS: Record<'catalog' | 'content', string[]> = {
-    content: ['.pdf', '.docx', '.xlsx', '.csv'],
-    catalog: ['.xlsx', '.csv'],
+    content: ['.pdf', '.docx', '.xlsx', '.csv', '.pptx', '.ppsx', '.ppt', '.odp', '.jpg', '.jpeg', '.png', '.webp', '.mp4', '.webm', '.mov'],
+    catalog: ['.xlsx', '.csv', '.pptx', '.ppsx', '.ppt', '.odp', '.jpg', '.jpeg', '.png', '.webp', '.mp4', '.webm', '.mov'],
 };
 const PARALLEL_UPLOADS = 2;
 
@@ -54,6 +54,7 @@ export function FileUploadDialog({ company, keys, indexName, kind, onClose, onTo
     const inputRef = useRef<HTMLInputElement>(null);
     const [items, setItems] = useState<QueueItem[]>([]);
     const [existing, setExisting] = useState<api.UploadMeta[]>([]);
+    const [productId, setProductId] = useState('');
     const [dragging, setDragging] = useState(false);
     const [mappingStep, setMappingStep] = useState<MappingStep | null>(null);
     const [mappingError, setMappingError] = useState('');
@@ -107,8 +108,8 @@ export function FileUploadDialog({ company, keys, indexName, kind, onClose, onTo
                     ? `סוג לא נתמך כאן. אפשר: ${accepted.join(', ')}`
                     : `Not supported here. Allowed: ${accepted.join(', ')}` };
             }
-            if (file.size > api.MAX_UPLOAD_BYTES) {
-                return { id, file, state: 'error', progress: 0, message: he ? 'הקובץ גדול מ-50MB' : 'File is larger than 50MB' };
+            if (file.size > (['.mp4', '.webm', '.mov'].includes(extensionOf(file.name)) ? 250_000_000 : ['.jpg', '.jpeg', '.png', '.webp'].includes(extensionOf(file.name)) ? 20_000_000 : api.MAX_UPLOAD_BYTES)) {
+                return { id, file, state: 'error', progress: 0, message: he ? 'הקובץ חורג מהמגבלה: תמונה 20MB, סרטון 250MB, מסמך 50MB' : 'Limit: image 20MB, video 250MB, document 50MB' };
             }
             return { id, file, state: 'waiting', progress: 0, message: '' };
         });
@@ -121,7 +122,7 @@ export function FileUploadDialog({ company, keys, indexName, kind, onClose, onTo
             const result = await api.uploadFile(keys, companyId, indexName, item.file, (fraction) => {
                 // Once the bytes are sent the server is converting the file.
                 update(item.id, fraction >= 1 ? { progress: 1, state: 'converting' } : { progress: fraction });
-            });
+            }, productId);
             const { upload, preview } = result;
             if (upload.status === 'failed') {
                 update(item.id, { state: 'error', progress: 1, upload, message: upload.error || '' });
@@ -129,16 +130,22 @@ export function FileUploadDialog({ company, keys, indexName, kind, onClose, onTo
                 update(item.id, { state: 'needs_mapping', progress: 1, upload, message: '' });
                 setMappingStep((current) => current ?? { upload, preview, mapping: { ...preview.mapping } });
             } else {
-                const summary = upload.index_kind === 'content'
+                const mediaOnly = Boolean(upload.media_kind || upload.media_only || upload.presentation);
+                const summary = upload.presentation
+                    ? (he ? 'המצגת נשמרה · הטקסט והערות המרצה יעובדו ברקע' : 'Presentation saved · text and speaker notes will be processed in the background')
+                    : mediaOnly
+                    ? (he ? 'נשמר · הפענוח יתחיל לאחר הפעלת הבנת תמונות וסרטונים באינדקס' : 'Saved · processing starts when media understanding is enabled for this index')
+                    : upload.index_kind === 'content'
                     ? (he ? `${upload.rows} עמודים` : `${upload.rows} pages`)
                     : (he ? `${upload.rows} מוצרים` : `${upload.rows} products`);
                 update(item.id, { state: 'done', progress: 1, upload, message: upload.replaced ? `${summary} · ${he ? 'הוחלף' : 'replaced'}` : summary });
-                setNeedsPublish(true);
+                if (!mediaOnly) setNeedsPublish(true);
+                else void refreshExisting();
             }
         } catch (err) {
             update(item.id, { state: 'error', message: err instanceof Error ? err.message : String(err) });
         }
-    }, [keys, companyId, indexName, he]);
+    }, [keys, companyId, indexName, he, productId, refreshExisting]);
 
     // Runs the queue: at most PARALLEL_UPLOADS files are sent at once.
     useEffect(() => {
@@ -324,7 +331,8 @@ export function FileUploadDialog({ company, keys, indexName, kind, onClose, onTo
                                     ? (he ? 'PDF, Word (DOCX), Excel (XLSX), CSV · אפשר כמה קבצים יחד · עד 50MB לקובץ' : 'PDF, Word (DOCX), Excel (XLSX), CSV · several at once · up to 50MB each')
                                     : (he ? 'Excel (XLSX) או CSV · שורה = מוצר · אפשר כמה קבצים יחד' : 'Excel (XLSX) or CSV · one row per product · several at once')}
                             </span>
-                            <input
+                            <label>{he ? 'שיוך מדיה למוצר (מזהה או מק״ט, רשות)' : 'Media product identifier or SKU (optional)'}<input className="input" value={productId} disabled={busy} onChange={e => setProductId(e.target.value)} /></label>
+                    <input
                                 ref={inputRef}
                                 type="file"
                                 multiple

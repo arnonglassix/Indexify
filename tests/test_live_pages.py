@@ -1,6 +1,7 @@
 """The crawl screen lists every captured page, marks PDFs, and fetches one page's text."""
 
 import json
+import pytest
 
 from backend.core.config import settings
 from backend.services.crawler_service import CrawlerService
@@ -59,3 +60,24 @@ def test_one_pages_text_is_fetched_for_its_own_company_only(tenants, monkeypatch
 
     other = client.get("/api/pages/text", params={"url": "https://beta.example/private"}, headers=ADMIN)
     assert other.status_code == 404
+
+
+@pytest.mark.parametrize('running,stopped,exit_code,expected', [
+    (False, True, -15, 'published.pdf'), (False, False, 1, 'published.pdf'),
+    (True, False, None, 'draft.pdf'), (False, False, 0, 'draft.pdf'),
+])
+def test_failed_or_stopped_draft_does_not_hide_published_pdf(tenants, monkeypatch, running, stopped, exit_code, expected):
+    from backend.schemas.crawler import CrawlerStatusResponse
+    client, _ = tenants
+    service = CrawlerService()
+    run_root = settings.OUT_ROOT / '_runs' / 'fixture'
+    draft = run_root / 'companies/alpha/garmin/pages.jsonl'
+    draft.parent.mkdir(parents=True)
+    draft.write_text(json.dumps(page('https://example.com/draft.pdf#page=1', source='pdf')) + '\n', encoding='utf-8')
+    write_pages('alpha', 'garmin', [page('https://example.com/published.pdf#page=2', source='pdf')])
+    monkeypatch.setattr(service, 'get_output_root', lambda cid: str(run_root))
+    monkeypatch.setattr(service, 'get_status', lambda **kw: CrawlerStatusResponse(running=running, stopped=stopped, last_exit_code=exit_code))
+    monkeypatch.setattr('backend.routers.crawler.crawler_service', service)
+    body = client.get('/api/pages/live', headers=ADMIN).json()
+    assert len(body['pages']) == 1 and expected in body['pages'][0]['data']['url']
+    assert draft.exists(), 'Interrupted draft remains available for recovery'

@@ -1,4 +1,23 @@
 services:
+  presentation-converter:
+    profiles: ["presentations"]
+    build:
+      context: ./scripts/presentation-converter
+    image: indexify-presentation-converter:local
+    depends_on:
+      holycow-backend:
+        condition: service_healthy
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    cpus: 1
+    pids_limit: 128
+    tmpfs: ["/tmp:rw,nosuid,size=512m"]
+    volumes:
+      - presentation_jobs:/jobs
+    restart: unless-stopped
   holycow-backend:
     build:
       context: .
@@ -6,7 +25,7 @@ services:
     image: holycow-backend:local
     command: ["uvicorn", "backend.app:app", "--host", "0.0.0.0", "--port", "8777"]
     ports:
-      - "8777:8777"
+      - "${INDEXIFY_BIND_HOST:-127.0.0.1}:8777:8777"
     environment:
       PYTHONPATH: /app
       POSTGRES_HOST: pgvector
@@ -19,6 +38,7 @@ services:
       CATALOG_OUT: /app/out_catalogs
       RETRIEVAL_COMPANIES_FILE: /app/state/retrieval_companies.json
       GLASSIX_STATE_ROOT: /app/state
+      PRESENTATION_JOBS_ROOT: /app/presentation_jobs
       COMPANY_INDEXES_DIR: /app/state/company_indexes
       COMPANY_JOBS_DIR: /app/state/company_jobs
       BACKUP_ROOT: /app/runtime_backups/companies
@@ -68,6 +88,7 @@ services:
       - ${STATE_ROOT_HOST:-holycow_state}:/app/state
       - ${BACKUP_ROOT_HOST:-./runtime_backups}:/app/runtime_backups
       - holycow_models:/app/models
+      - presentation_jobs:/app/presentation_jobs
       # The image still bakes the portal, so an image built elsewhere serves it on
       # its own. Mounting the host build over it means a portal change needs only
       # `npm run build` in scripts/admin-portal, not a rebuild of a 2.5 GB image --
@@ -95,7 +116,7 @@ services:
       dockerfile: Dockerfile
     image: holycow-admin-portal:local
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
       VITE_API_PROXY: http://holycow-backend:8777
     depends_on:
@@ -158,6 +179,7 @@ services:
     shm_size: "1gb"
 
 volumes:
+  presentation_jobs:
   pgvector_data:
   # Crawled catalogs and pages (out_catalogs) and runtime state.
   holycow_out:

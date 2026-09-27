@@ -47,12 +47,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         logger.warning("Operator key bootstrap skipped: %s", exc)
     from .services.automation_service import automation_service
     from .services.cloud_backup_service import cloud_backup_service
+    from .services import media_service
     if "pytest" not in sys.modules:
         cloud_backup_service.start()
         # The crawl/schedule worker is gated by DISABLE_AUTOMATION, but loading
         # existing catalogs into the DB is safe on any node and runs regardless.
         if not settings.DISABLE_AUTOMATION:
             automation_service.start()
+            media_service.start()
         try:
             promoted = automation_service.bootstrap_existing_catalogs()
             if promoted:
@@ -61,6 +63,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             logger.warning("Catalog bootstrap skipped: %s", exc)
     yield
     cloud_backup_service.stop()
+    media_service.stop()
     automation_service.stop()
     logger.info("Shutting down Indexify Backend & MCP Service...")
     db_manager.close()
@@ -116,6 +119,11 @@ app.include_router(websocket.router)
 app.include_router(mcp_router)
 app.include_router(ai_crawler.router, dependencies=[Depends(authorize_management)])
 app.include_router(uploads.router, dependencies=[Depends(authorize_management)])
+from .routers import media
+app.include_router(media.router)
+from .routers import presentations
+app.include_router(presentations.router)
+app.include_router(presentations.admin_router)
 app.include_router(curation.router, dependencies=[Depends(authorize_management)])
 app.include_router(glassix_kb.router, dependencies=[Depends(authorize_management)])
 app.include_router(users.router, dependencies=[Depends(authorize_management)])

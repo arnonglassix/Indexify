@@ -39,6 +39,7 @@ async function fixture(page: Page) {
             });
         }
         if (url.pathname === '/api/vendors') return reply({ ok: true, vendors: state.indexes });
+        if (url.pathname === `/v1/media/companies/${companyId}`) return reply({ items: [], presentations: [], sources: [], config: { verified: false }, usage: { images: 0, seconds: 0 } });
         if (url.pathname === '/api/vendors/save') { state.indexes = request.postDataJSON().vendors; return reply({ ok: true, vendors: state.indexes }); }
         if (url.pathname === '/api/v1/index-templates') return reply({ ok: true, templates: [] });
         if (url.pathname === '/api/run/state') return reply({ running: state.phase === 'crawling' });

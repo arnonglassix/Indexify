@@ -79,9 +79,11 @@ class BackupService:
                     observed[path] = (before.st_mtime_ns, before.st_size)
                     restore_map[name] = logical
 
-                def tree(directory, prefix, logical):
+                def tree(directory, prefix, logical, skip_temporary=False):
                     directory = Path(directory)
                     members = sorted(directory.rglob('*')) if directory.exists() else []
+                    if skip_temporary:
+                        members = [path for path in members if path.suffix != '.tmp']
                     for path in members:
                         if path.is_symlink():
                             raise BackupError('Linked files cannot be backed up')
@@ -99,6 +101,7 @@ class BackupService:
                     add(portal_name, _json(export_tenant(tenant)))
                     restore_map[portal_name] = 'Tenant search quality and configuration history; excludes browser sessions'
                     state_files = [
+                        (settings.STATE_ROOT / 'media' / tenant / 'config.json', f'media/{tenant}/config.json', 'Media configuration'),
                         (index_service.indexes_file(tenant), f'company_indexes/{tenant}.json', 'COMPANY_INDEXES_DIR'),
                         (Path(ai_gateway.base_dir) / f'{tenant}_ai.json', f'companies_ai/{tenant}_ai.json', 'AI gateway base directory'),
                         (Path(company_user_service.base_dir) / f'{tenant}_users.json', f'companies_users/{tenant}_users.json', 'User service base directory'),
@@ -123,6 +126,13 @@ class BackupService:
                     # Curl snippets duplicate secrets; the raw record already preserves company keys.
                     add(f'companies/{tenant}/endpoints.json', _json({'company_id': tenant, 'endpoints': endpoints['endpoints']}))
                     if mode == 'data':
+                        tree(settings.STATE_ROOT / 'presentations' / tenant,
+                             f'state/presentations/{tenant}', f'STATE_ROOT/presentations/{tenant}', skip_temporary=True)
+                        from .media_service import export_tenant as export_media
+                        add(f'state/media/{tenant}/export.json', _json(export_media(tenant)))
+                        restore_map[f'state/media/{tenant}/export.json'] = 'Media assets, queue and usage; import offline into tenant media.sqlite3; reset processing leases'
+                        tree(settings.STATE_ROOT / 'media' / tenant / 'previews',
+                             f'state/media/{tenant}/previews', f'STATE_ROOT/media/{tenant}/previews')
                         pointer = settings.OUT_ROOT / '_active' / f'{tenant}.json'
                         source(pointer, f'companies/{tenant}/original-active.json', 'Reference only; catalog materialized under companies/')
                         directory = active_company_dir(settings.OUT_ROOT, tenant)

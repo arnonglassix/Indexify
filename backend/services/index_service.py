@@ -38,7 +38,9 @@ def _bounded(kind, value: Any, low, high):
 
 
 def _recipe_signature(row: Dict[str, Any]) -> str:
+    from pipeline.crawler.collection import normalize
     payload = {
+        'crawl_content_types': normalize(row.get('crawl_content_types')),
         "start_urls": row.get("start_urls") or [],
         "custom_selectors": row.get("custom_selectors") or {},
         "product_keywords": row.get("product_keywords") or [],
@@ -68,6 +70,7 @@ class IndexService:
             "max_pages": 1200,
             "max_depth": 4,
             "enabled": True,
+            "media_enabled": False,
             "recipe": None,
             "custom_selectors": {},
             "product_keywords": [],
@@ -117,6 +120,9 @@ class IndexService:
         item["max_pages"] = int(raw.get("max_pages") or default_pages)
         item["max_depth"] = int(raw.get("max_depth") or 4)
         item["enabled"] = bool(raw.get("enabled", True)) if "enabled" in raw else True
+        item['media_enabled'] = bool(raw.get('media_enabled', False))
+        from pipeline.crawler.collection import normalize
+        item['crawl_content_types'] = normalize(raw.get('crawl_content_types'))
         item["recipe"] = raw.get("recipe")
         item["custom_selectors"] = raw.get("custom_selectors") if isinstance(raw.get("custom_selectors"), dict) else {}
         item["product_keywords"] = _as_list(raw.get("product_keywords"))
@@ -193,6 +199,10 @@ class IndexService:
             if isinstance(row, dict) and "needs_recrawl" in row and str(row.get("name") or "").strip()
         }
         normalized = [self.normalize_index(row) for row in records if isinstance(row, dict)]
+        if any(row.get('media_enabled') and not previous.get(row['name'].lower(), {}).get('media_enabled') for row in normalized):
+            from .media_service import config as media_config
+            if not media_config(cid).get('verified'):
+                raise ValueError('יש לבדוק את חיבור המדיה לפני ההפעלה')
         enabled_kinds = self._enabled_kinds(cid)
         for row in normalized:
             # Refuse only what is being added. An index of a kind the company has since
@@ -232,6 +242,7 @@ class IndexService:
                 "max_depth": int(row.get("max_depth") or 4),
                 "custom_selectors": row.get("custom_selectors") or {},
                 "product_keywords": row.get("product_keywords") or [],
+                "crawl_content_types": row.get('crawl_content_types'),
             }
             if row.get("polite_mode") or row.get("respect_robots") or row.get("request_delay_sec") or row.get("max_requests_per_minute"):
                 vendor_row.update({key: row.get(key) for key in ("polite_mode", "request_delay_sec", "max_requests_per_minute", "respect_robots")})

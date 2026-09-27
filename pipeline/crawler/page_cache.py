@@ -8,7 +8,8 @@ from typing import Any, Dict
 from ..storage import save_checkpoint
 
 
-_PARSER_REVISION = hashlib.sha256(Path(__file__).with_name("parse.py").read_bytes()).hexdigest()
+_PARSER_REVISION = hashlib.sha256(b''.join(Path(__file__).with_name(name).read_bytes()
+    for name in ('parse.py', 'readable.py', 'media.py'))).hexdigest()
 
 
 class PageCache:
@@ -16,7 +17,7 @@ class PageCache:
         self.folder = Path(site_dir) / "_page_cache"
         recipe = {key: getattr(cfg, key, None) for key in (
             "start_urls", "allowed_hosts", "custom_selectors", "product_keywords",
-            "catalog_keywords", "use_playwright", "js_fallback",
+            "catalog_keywords", "use_playwright", "js_fallback", "crawl_content_types",
         )}
         self.recipe_fingerprint = hashlib.sha256(json.dumps(
             {"parser": _PARSER_REVISION, "recipe": recipe}, sort_keys=True, default=str).encode()).hexdigest()
@@ -48,10 +49,10 @@ class PageCache:
             headers["If-Modified-Since"] = cached["last_modified"]
         return headers
 
-    def save(self, url: str, html: str, row: Any, links: list, headers: Any, *, rendered: bool) -> None:
+    def save(self, url: str, html: str, row: Any, links: list, headers: Any, *, rendered: bool, media=None) -> None:
         save_checkpoint(str(self.path(url)), {
             "url": url, "recipe": self.recipe_fingerprint, "digest": self.digest(html),
-            "row": row, "links": links, "rendered": rendered,
+            "row": row, "links": links, "rendered": rendered, "media": media or [],
             "etag": headers.get("ETag"), "last_modified": headers.get("Last-Modified"),
         })
 

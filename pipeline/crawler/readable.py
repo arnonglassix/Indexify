@@ -53,6 +53,7 @@ class ReadablePage:
     images: List[Dict[str, str]] = field(default_factory=list)
     tables: int = 0
     source: str = ""
+    media: List[Dict[str, Any]] = field(default_factory=list)
 
     @property
     def content_hash(self) -> str:
@@ -71,6 +72,7 @@ class ReadablePage:
             "tables": self.tables,
             "content_hash": self.content_hash,
             "source": self.source,
+            "media": self.media,
         }
 
 
@@ -360,7 +362,7 @@ def _document_title(soup: BeautifulSoup) -> str:
     return ""
 
 
-def extract_readable(url: str, html: str, *, min_words: int = 25) -> Optional[ReadablePage]:
+def extract_readable(url: str, html: str, *, min_words: int = 25, include_media: bool = False) -> Optional[ReadablePage]:
     """Returns the page as Markdown, or None when it carries too little text to be a
     document -- a pure navigation or redirect page. `min_words` is what separates a
     thin page from a real one; the caller counts what it skipped."""
@@ -368,6 +370,8 @@ def extract_readable(url: str, html: str, *, min_words: int = 25) -> Optional[Re
         return None
     soup = BeautifulSoup(html, "html.parser")
     document_title = _document_title(soup)
+    from .media import discover_media
+    media = discover_media(html, url) if include_media else []
 
     title, markdown, images, tables, source = "", "", [], 0, ""
     payload = embedded_payload(soup)
@@ -381,10 +385,12 @@ def extract_readable(url: str, html: str, *, min_words: int = 25) -> Optional[Re
         source = "dom"
 
     markdown = markdown.strip()
+    if not markdown and media:
+        markdown = document_title or 'מדיה'
     if not markdown:
         return None
     words = len(markdown.split())
-    if words < min_words:
+    if words < min_words and not media:
         return None
     return ReadablePage(
         url=url,
@@ -395,4 +401,5 @@ def extract_readable(url: str, html: str, *, min_words: int = 25) -> Optional[Re
         images=images,
         tables=tables,
         source=source,
+        media=media,
     )

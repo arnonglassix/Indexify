@@ -1,8 +1,10 @@
 # Local Docker startup and desktop shortcut
 
+For the 2026-09-27 launcher/security update and its current Docker Desktop blocker, read `security-startup-2026-09-27.md`. The launcher now checks and, when necessary, rebuilds/publishes the portal even with `-NoBuild`; Compose defaults the local API/portal bind to 127.0.0.1. A targeted, preserving socket recovery replaces unconditional cold-start cleanup. The latest live Docker engine did not become ready, so the September 16 live health result below must not be read as a current September 27 verification.
+
 Brand update on 2026-09-09: the product is now **Indexify**. Desktop **Indexify.lnk** starts the same verified launcher, with the same arguments, hidden window and project directory as the original **HOLYCOW Docker.lnk**. Both shortcuts remain available; **HOLYCOW HUB.lnk** remains untouched. Launcher messages now use Indexify. The final branding image was built and authenticated company access passed through the standard launcher. Internal Compose names and startup/storage paths are unchanged. See `indexify-brand.md`.
 
-The desktop shortcut **HOLYCOW Docker.lnk** starts this project through `start_holycow_docker.ps1 -NoBuild`. It starts Docker Desktop when necessary, reuses the installed backend/portal image, starts `pgvector` and `holycow-backend`, waits for Docker health checks, verifies database readiness and the portal, and opens `http://127.0.0.1:8777/portal/` in the default browser. Repeated clicks during startup are prevented by a per-project mutex. Normal desktop startup avoids rebuilding/downloading dependencies. Run the script without `-NoBuild` after code changes to build the updated application.
+The desktop shortcut **HOLYCOW Docker.lnk** starts this project through `start_holycow_docker.ps1 -NoBuild`. It starts Docker Desktop when necessary, reuses the installed backend image, builds/publishes the portal only when its local runtime is missing or stale, starts `pgvector` and `holycow-backend`, waits for Docker health checks, verifies database readiness and the portal, and opens `http://127.0.0.1:8777/portal/` in the default browser. Repeated clicks during startup are prevented by a per-project mutex. Normal desktop startup avoids rebuilding/downloading image dependencies. Run the script without `-NoBuild` when image dependencies change.
 
 The existing **HOLYCOW HUB.lnk** belongs to a separate project under Downloads and must not be replaced.
 
@@ -55,3 +57,43 @@ the application in, so an image built elsewhere runs standalone with no mounts.
 After changing the portal, run `npm run build` in `scripts/admin-portal`; the
 container serves `dist/` from the host. If that directory is missing the portal
 returns 404 until it is built.
+
+## Media runtime update (2026-09-16)
+
+The running `holycow-backend:local` now includes Pillow, pypdfium2 and bundled
+imageio-ffmpeg from `requirements-media.txt`. To avoid a cold browser/Python
+rebuild on this low-space machine, the local dependency image was built on the
+existing backend image and tagged for the existing Compose service. Both regular
+Dockerfiles include the same requirements for future clean builds. The earlier
+image is retained as `holycow-backend:pre-media-20260916`; application code and
+portal assets still come from the read-only host mounts described above.
+
+The backend was recreated with its existing named data/model volumes; PostgreSQL
+and persistent data were not replaced. Health, PostgreSQL readiness, authenticated
+listing of six companies, portal HTTP 200, new media inventory endpoints and all
+three media dependencies passed. All six companies select `gemini-3.8-flash` for
+media, with connection verification pending and existing indexes disabled. See
+`media-knowledge.md` for the real-provider video limitation and one-index pilot.
+The standard Windows launcher also passed with `-NoBuild -NoBrowser
+-NoErrorDialog`, including its authenticated local-session and company checks.
+
+Presentation preparation additionally mounts the `presentation_jobs` temporary
+queue volume into the backend. The optional `presentation-converter` service is
+under the `presentations` Compose profile and has no network access. It has not
+been installed: host free space is below the required 3GB. Use
+`scripts/install-presentations.ps1` once that requirement is met; normal launch
+continues without attempting to build LibreOffice. See `presentation-knowledge.md`.
+
+
+## Crawl UX refresh (2026-09-16)
+
+The source-selection/media-results backend update was loaded through the existing code mounts and a backend-only restart after verifying all six company crawls were idle. Authenticated inventory checks passed for all six companies and the portal returned HTTP 200. The portal was rebuilt after responsive table changes; no database volumes or company records were replaced.
+
+During browser checks, the generated `scripts/admin-portal/dist/index.html` was renamed externally to `index [conflicted 4].html`, causing HTTP 404 after an otherwise successful build. The entry point was restored by verifying every referenced asset exists and writing the same generated content to `index.html` with a fresh modification time. The conflicted copy was preserved. HTTP 200 and the full 14-case targeted browser run remained successful afterward. If this recurs, investigate the external file synchronization process; do not reset application data or weaken authentication.
+
+
+## Durable portal runtime after recurring 404 (2026-09-16)
+
+The temporary entry-point restoration above later failed again. The local `PORTAL_DIST_HOST` override now binds `%USERPROFILE%/IndexifyRuntime/portal` read-only, outside the synced checkout. A successful portal build publishes assets there and atomically replaces its entry point last through `scripts/admin-portal/scripts/publish-local.cjs`. Other hosts without the override retain the existing build/mount behavior. An earlier AppData candidate appeared empty inside Docker and is not used.
+
+The normal launcher passed unchanged with `-NoBuild -NoBrowser -NoErrorDialog`; all six companies, portal HTML/assets, database readiness and local administrator access were verified. Seven live portal checks remained HTTP 200 during a fresh build/publication. See `portal-static-recovery.md` for evidence, tests and recovery instructions. No persistent company/database volumes were replaced.

@@ -19,7 +19,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY requirements.txt .
+COPY requirements.txt requirements-media.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 # Avoid stale HTTP proxy caches while retaining apt's signature/hash checks.
 RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \

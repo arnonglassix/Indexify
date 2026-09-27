@@ -34,7 +34,7 @@ from .catalog_storage import _company_id, atomic_json
 logger = logging.getLogger("holycow.uploads")
 
 MAX_UPLOAD_BYTES = 50_000_000
-FORMATS_BY_KIND = {"content": ("pdf", "docx", "xlsx", "csv"), "catalog": ("xlsx", "csv")}
+FORMATS_BY_KIND = {"content": ("pdf", "docx", "xlsx", "csv", "pptx", "ppt", "odp"), "catalog": ("xlsx", "csv", "pptx", "ppt", "odp")}
 SAMPLE_ROWS = 5
 
 FIELD_LABELS = {
@@ -72,6 +72,8 @@ def field_options() -> List[Dict[str, str]]:
 def detect_format(filename: str, data: bytes) -> str:
     """By content, not only by name: a renamed file is read as what it really is."""
     extension = Path(filename or "").suffix.lower().lstrip(".")
+    if extension == 'ppt' and data.startswith(b'\xd0\xcf\x11\xe0'):
+        return 'ppt'
     if extension in {"doc", "xls", "xlsb"} or data.startswith(b"\xd0\xcf\x11\xe0"):
         target = "DOCX" if extension == "doc" else "XLSX"
         raise UploadError(f"קבצי Office ישנים (DOC/XLS) אינם נתמכים. שמרו את הקובץ כ-{target} ונסו שוב.", 415)
@@ -81,12 +83,20 @@ def detect_format(filename: str, data: bytes) -> str:
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
                 names = set(archive.namelist())
+                if sum(part.file_size for part in archive.infolist()) > 300_000_000:
+                    raise UploadError('הקובץ גדול מדי לאחר פריסה', 413)
         except zipfile.BadZipFile as exc:
             raise UploadError("הקובץ פגום", 400) from exc
         if "word/document.xml" in names:
             return "docx"
         if "xl/workbook.xml" in names:
             return "xlsx"
+        if 'ppt/presentation.xml' in names:
+            return 'pptx'
+        if 'mimetype' in names:
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                if archive.read('mimetype').strip() == b'application/vnd.oasis.opendocument.presentation':
+                    return 'odp'
         raise UploadError("סוג קובץ Office שאינו נתמך. אפשר להעלות PDF, DOCX, XLSX או CSV.", 415)
     if extension == "csv" and b"\x00" not in data[:4096]:
         return "csv"
@@ -162,7 +172,7 @@ def list_uploads(company_id: str, index_name: Optional[str] = None) -> List[Dict
     return sorted(items, key=lambda meta: meta.get("uploaded_at") or 0, reverse=True)
 
 
-def save_upload(company_id: str, index_name: str, filename: str, data: bytes) -> Dict[str, Any]:
+def save_upload(company_id: str, index_name: str, filename: str, data: bytes, product_id: str = '') -> Dict[str, Any]:
     """Stores a file and converts it. A content source's file is ready at once; a
     spreadsheet for a catalog index waits for its column mapping to be confirmed.
     Uploading a file with the same name into the same index replaces it."""
@@ -175,7 +185,7 @@ def save_upload(company_id: str, index_name: str, filename: str, data: bytes) ->
     kind = "content" if index.get("kind") == "content" else "catalog"
     file_format = detect_format(display, data)
     if file_format not in FORMATS_BY_KIND[kind]:
-        raise UploadError("לאינדקס מוצרים אפשר להעלות רק XLSX או CSV. מסמכי PDF ו-Word מתאימים למקור מידע.", 400)
+        raise UploadError("לאינדקס מוצרים אפשר להעלות XLSX, CSV ומצגות. מסמכי PDF ו-Word מתאימים למקור מידע.", 400)
 
     existing = next((meta for meta in list_uploads(company_id, index["name"])
                      if str(meta.get("filename") or "").lower() == display.lower()), None)
@@ -184,6 +194,25 @@ def save_upload(company_id: str, index_name: str, filename: str, data: bytes) ->
         # The name is part of the rows' addresses; keeping it lets a re-upload of the
         # same file compare as unchanged rather than arrive as all-new pages.
         display = existing["filename"]
+    if file_format in {'pptx', 'ppt', 'odp'}:
+        from pipeline.crawler.presentations import parse
+        from pipeline.crawler.documents import DocumentError
+        folder = uploads_root(company_id) / file_id
+        folder.mkdir(parents=True, exist_ok=True)
+        digest = hashlib.sha256(data).hexdigest()
+        original = folder / f'original-{digest}.{file_format}'
+        original.write_bytes(data)
+        try:
+            parse(original)  # validate before replacing the previous source pointer
+        except DocumentError as exc:
+            original.unlink(missing_ok=True)
+            raise UploadError(str(exc)) from exc
+        meta = {'file_id': file_id, 'filename': display, 'index_name': index['name'], 'index_kind': kind,
+                'format': file_format, 'original': original.name, 'size': len(data), 'sha256': digest,
+                'uploaded_at': int(time.time()), 'status': 'ready', 'rows': 0, 'presentation': True,
+                'error': None, 'replaced': existing is not None, 'product_id': product_id[:512]}
+        atomic_json(folder / 'meta.json', meta)
+        return meta
     folder = uploads_root(company_id) / file_id
     folder.mkdir(parents=True, exist_ok=True)
     for old in folder.glob("original.*"):
@@ -209,7 +238,50 @@ def save_upload(company_id: str, index_name: str, filename: str, data: bytes) ->
     except Exception as exc:  # a damaged file must never take the request down
         logger.exception("Converting upload %s for %s failed", display, company_id)
         meta.update(status="failed", error=f"ההמרה נכשלה: {exc}")
+    if file_format in {'pdf', 'docx'}:
+        from pipeline.crawler.media import document_media
+        try:
+            media = document_media(original, upload_url(meta), display)
+            for item in media:
+                item['local_path'] = original.name
+            (folder / 'media.jsonl').write_text(''.join(json.dumps(item, ensure_ascii=False) + '\n' for item in media), encoding='utf-8')
+            if media and meta.pop('no_text', False):
+                meta.update(status='ready', error=None, media_only=True)
+        except Exception:
+            logger.warning('Document media discovery failed for upload %s', file_id)
     atomic_json(folder / "meta.json", meta)
+    return meta
+
+
+def save_media_upload(company_id: str, index_name: str, filename: str, temporary: Path, product_id: str = '') -> Dict[str, Any]:
+    """Validate before atomic publication; the request streams to temporary storage."""
+    from . import media_provider
+    from pipeline.crawler.media import IMAGE_EXTENSIONS, VIDEO_EXTENSIONS
+    index = _find_index(company_id, index_name)
+    display = Path(filename.replace('\\', '/')).name.strip()
+    extension = Path(display).suffix.lower()
+    if extension not in IMAGE_EXTENSIONS | VIDEO_EXTENSIONS:
+        raise UploadError('פורמט מדיה לא נתמך')
+    kind = 'image' if extension in IMAGE_EXTENSIONS else 'video'
+    try:
+        info = media_provider.inspect_file(temporary, kind)
+    except media_provider.MediaError as exc:
+        raise UploadError(str(exc)) from exc
+    file_id = uuid.uuid4().hex
+    folder = uploads_root(company_id) / file_id
+    folder.mkdir(parents=True)
+    original = folder / f'original{extension}'
+    with temporary.open('rb') as handle:
+        digest = hashlib.file_digest(handle, 'sha256').hexdigest()
+    meta = {'file_id': file_id, 'filename': display, 'index_name': index['name'], 'index_kind': index['kind'],
+            'format': extension.lstrip('.'), 'size': temporary.stat().st_size, 'sha256': digest,
+            'uploaded_at': int(time.time()), 'status': 'ready', 'rows': 0, 'media_kind': kind, 'error': None,
+            'replaced': False, 'product_id': product_id[:512], **info}
+    shutil.move(str(temporary), original)
+    row = {'url': upload_url(meta), 'source_url': upload_url(meta), 'title': display, 'kind': kind,
+           'provider': 'upload', 'local_path': original.name, 'document_hash': digest, 'product_id': product_id[:512]}
+    (folder / 'media.jsonl').write_text(json.dumps(row, ensure_ascii=False) + '\n', encoding='utf-8')
+    atomic_json(folder / 'meta.json', meta)
     return meta
 
 
@@ -241,7 +313,7 @@ def _convert_content(folder: Path, meta: Dict[str, Any], original: Path, index: 
         rows.append(stamp_change(row, previous.get(row["url"]), now))
     if not rows:
         (folder / "pages.jsonl").unlink(missing_ok=True)
-        meta.update(status="failed", error="לא נמצא בקובץ טקסט שאפשר לחפש בו (אולי זה קובץ סרוק?)")
+        meta.update(status="failed", no_text=True, error="לא נמצא בקובץ טקסט שאפשר לחפש בו (אולי זה קובץ סרוק?)")
         return
     _write_jsonl(folder / "pages.jsonl", rows)
     counts = Counter(row["crawl_status"] for row in rows)
@@ -338,8 +410,11 @@ class UploadHistory:
         return sorted(({field: meta.get(field) for field in fields} for meta in list_uploads(company_id)),
                       key=lambda item: (str(item.get("index_name")), str(item.get("filename"))))
 
-    def save_upload(self, company_id: str, index_name: str, filename: str, data: bytes) -> Dict[str, Any]:
-        return save_upload(company_id, index_name, filename, data)
+    def save_upload(self, company_id: str, index_name: str, filename: str, data: bytes, product_id: str = '') -> Dict[str, Any]:
+        return save_upload(company_id, index_name, filename, data, product_id)
+
+    def save_media_upload(self, company_id: str, index_name: str, filename: str, temporary: Path, product_id: str = '') -> Dict[str, Any]:
+        return save_media_upload(company_id, index_name, filename, temporary, product_id)
 
     def apply_mapping(self, company_id: str, file_id: str, mapping: Dict[str, str]) -> Dict[str, Any]:
         return apply_mapping(company_id, file_id, mapping)
@@ -351,7 +426,7 @@ class UploadHistory:
 def _wire_history() -> None:
     from .configuration_history import tracked
 
-    for name in ("save_upload", "apply_mapping", "delete_upload"):
+    for name in ("save_upload", "save_media_upload", "apply_mapping", "delete_upload"):
         setattr(UploadHistory, name, tracked("uploads")(getattr(UploadHistory, name)))
 
 

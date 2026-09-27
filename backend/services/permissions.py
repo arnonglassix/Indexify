@@ -69,6 +69,14 @@ def effective_sources(role: Any, sources: Optional[Iterable[str]]) -> Optional[L
 
 
 def action_for(method: str, path: str) -> Optional[str]:
+    if path.startswith('/v1/admin/presentations/'):
+        return 'curate'
+    if path.startswith('/v1/admin/media/'):
+        if path.endswith('/action'):
+            return 'curate'
+        if path.endswith(('/index', '/crawl-scope')):
+            return 'sources'
+        return None  # company-wide provider keys and quotas require an administrator
     if path.startswith("/v1/admin/uploads"):
         return "upload"
     if path.startswith("/v1/admin/curation"):
@@ -131,6 +139,20 @@ async def sources_touched(request: Any, action: str, company_id: str) -> Union[N
     """None when the request is not about particular sources, ALL_SOURCES when it is
     about all of them, otherwise the names it concerns."""
     path, method = request.url.path, request.method
+    if path.startswith('/v1/admin/presentations/'):
+        from .presentation_service import records
+        document = path.split('/')[-2]
+        return [source['index'] for source, _ in records(company_id) if source['id'] == document]
+    if path.startswith('/v1/admin/media/'):
+        if path.endswith(('/index', '/crawl-scope')):
+            return [str(request.query_params.get('index') or '')]
+        if path.endswith('/action'):
+            from .media_service import get_asset
+            try:
+                row = get_asset(company_id, path.split('/')[-2])
+                return [r['index'] for r in json.loads(row['refs'])]
+            except KeyError:
+                return []
     if action == "upload":
         if path == "/v1/admin/uploads":
             index = str(request.query_params.get("index") or "").strip()

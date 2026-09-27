@@ -196,7 +196,7 @@ def authenticate(headers: Any, company_id: str = "", *, allow_anonymous: bool = 
 
 async def request_company_scope(request: Request) -> str:
     scopes = [request.path_params.get("company_id"), request.query_params.get("company_id"), request.headers.get("x-company-id")]
-    if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"} and request.url.path != '/v1/admin/uploads' and 'application/json' in request.headers.get('content-type', ''):
         try:
             body = await request.json()
         except (ValueError, UnicodeDecodeError):
@@ -312,6 +312,8 @@ async def authorize_catalog(request: Request) -> Principal:
         return await authorize_management(request)
     cid = await request_company_scope(request)
     principal = authenticate(request.headers, cid, allow_anonymous=not settings.REQUIRE_API_KEY)
+    from ..services.media_service import reader_sources
+    reader_sources.set(principal.sources)
     if principal.user_id:
         from ..services.session_service import resolve, check_csrf
         check_csrf(request, lambda: resolve(request.headers))

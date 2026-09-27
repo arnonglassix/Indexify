@@ -57,6 +57,17 @@ class SyncResult:
         }
 
 
+def _json_or_empty(response: requests.Response) -> Dict[str, Any]:
+    """A response body as JSON, or {} when Glassix sent none."""
+    if not (response.content or b"").strip():
+        return {}
+    try:
+        data = response.json()
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 class GlassixClient:
     def __init__(self, workspace: str, api_key: str, api_secret: str, user_name: str):
         self.workspace = workspace
@@ -125,7 +136,8 @@ class GlassixClient:
 
     def update_content(self, content_id: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         response = self._request("PUT", f"/contents/update/{content_id}", json_body=payload)
-        return response.json()
+        # Glassix answers an update with 200 and no body: the update runs asynchronously.
+        return _json_or_empty(response)
 
 
 def fingerprint(*parts: str) -> str:
@@ -426,6 +438,10 @@ def _upsert_content(
         "fullText": payload["fullText"],
         "categoryId": payload["categoryId"],
     }
+    # Supported by contents/update as well as create; media retirement must
+    # disable the old knowledge, and a restored source must enable it again.
+    if 'isAvailableToAiBot' in payload:
+        update_payload['isAvailableToAiBot'] = bool(payload['isAvailableToAiBot'])
 
     if existing_id:
         try:
@@ -550,4 +566,3 @@ def build_client_from_env() -> GlassixClient:
     api_secret = required_env("GLASSIX_API_SECRET")
     user_name = required_env("GLASSIX_USER_NAME")
     return GlassixClient(workspace, api_key, api_secret, user_name)
-

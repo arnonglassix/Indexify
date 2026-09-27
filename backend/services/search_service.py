@@ -469,7 +469,7 @@ def _balanced_selection(scored, limit: int):
         return []
     by_kind = {"product": [], "page": []}
     for entry in scored:
-        kind = "page" if str(entry[3].get("doc_type") or "product") == "page" else "product"
+        kind = "page" if str(entry[3].get("doc_type") or "product") in {"page", "media"} else "product"
         by_kind[kind].append(entry)
     products, pages = by_kind["product"], by_kind["page"]
     if not products or not pages:
@@ -505,7 +505,7 @@ def _row_content_hash(row: Dict[str, Any]) -> str:
     """Identity of the text a row's embedding was built from. Pages carry the hash of
     the whole page plus their chunk index; anything else hashes its own text."""
     raw = row.get("raw_data") or {}
-    if str(row.get("doc_type") or "") == "page":
+    if str(row.get("doc_type") or "") in {"page", "media"}:
         page_hash = str(raw.get("content_hash") or "")
         return f"{page_hash}:{raw.get('chunk', 0)}" if page_hash else ""
     name = str(row.get("product_name") or row.get("title") or "")
@@ -530,7 +530,14 @@ def _row_fingerprint(row: Dict[str, Any]) -> str:
 
 
 def _ingest_doc_id(row: Dict[str, Any]) -> str:
-    return str(row.get("doc_id") or "") if row.get("doc_type") == "page" else _pg_doc_id(row)
+    return str(row.get("doc_id") or "") if row.get("doc_type") in {"page", "media"} else _pg_doc_id(row)
+
+
+def _media_fields(row, name):
+    raw = row.get('raw_data') or {}
+    inner = raw.get('raw_data') or {} if isinstance(raw, dict) else {}
+    value = row.get(name) or raw.get(name) or inner.get(name) or []
+    return value if isinstance(value, list) else []
 
 
 def _to_product_item(
@@ -546,7 +553,8 @@ def _to_product_item(
     specs_dict = raw_specs if isinstance(raw_specs, dict) else ({"details": str(raw_specs)} if raw_specs else {})
     return ProductItem(
         doc_id=str(row.get("doc_id") or row.get("url") or ""),
-        doc_type="page" if str(row.get("doc_type") or "") == "page" else "product",
+        doc_type=str(row.get("doc_type")) if row.get("doc_type") in {"page", "media"} else "product",
+        media=_media_fields(row, "media"), citations=_media_fields(row, "citations"),
         product_name=str(row.get("product_name") or row.get("title") or "Unnamed Product"),
         vendor=str(row.get("vendor") or "unknown"),
         catalog_number=cat or None,
@@ -664,9 +672,20 @@ class InMemoryCatalogIndex:
         except Exception as exc:
             logger.warning("Error applying catalog corrections: %s", exc)
 
+        all_rows = filter_ingestible(all_rows)
+        from .presentation_service import pages as presentation_pages
+        from .content_documents import rows_for_page
+        for tenant in (Path(settings.STATE_ROOT) / 'presentations').glob('*'):
+            if tenant.is_dir():
+                for vendor, page in presentation_pages(tenant.name, root):
+                    all_rows.extend(rows_for_page(page, company_id=tenant.name, vendor=vendor))
+        from .media_service import search_rows as media_rows
+        media_root = Path(settings.STATE_ROOT) / 'media'
+        for tenant in media_root.glob('*'):
+            if tenant.is_dir() and (tenant / 'media.sqlite3').exists():
+                all_rows.extend(media_rows(tenant.name, root))
         if not all_rows:
             return 0
-        all_rows = filter_ingestible(all_rows)
 
         for idx, row in enumerate(all_rows):
             doc_id = str(row.get("doc_id") or row.get("url") or f"doc_{idx}")
@@ -685,7 +704,7 @@ class InMemoryCatalogIndex:
             emb = row.get("embedding")
             if not emb or len(emb) != embedding_service.dim or row.get("embedding_model") != embedding_service.fingerprint:
                 category = str(row.get("category") or row.get("product_type") or "")
-                full_text = f"{name}. {name}. {category} {vendor}. {desc[:220]} {specs[:120]}"
+                full_text = f"{name}. {desc}"[:2000] if row.get('doc_type') in {'page', 'media'} else f"{name}. {name}. {category} {vendor}. {desc[:220]} {specs[:120]}"
                 emb = embedding_service.embed_text(full_text)
                 row["embedding"] = emb
                 row["embedding_model"] = embedding_service.fingerprint
@@ -979,10 +998,12 @@ class SearchService:
         page_rows, repeated_sections = drop_repeated_sections(page_rows)
         errors.extend(page_errors)
         product_count = len(all_rows)
-        all_rows = all_rows + page_rows
+        from .media_service import search_rows as collect_media_rows
+        media_rows = collect_media_rows(cid, root_path) if cid else []
+        all_rows = all_rows + page_rows + media_rows
 
         result = {"ok": False, "ingested": 0, "candidate_products": product_count,
-                  "candidate_pages": len(page_rows), "repeated_sections_dropped": repeated_sections,
+                  "candidate_pages": len(page_rows), "candidate_media": len(media_rows), "repeated_sections_dropped": repeated_sections,
                   "vendors": sorted({str(row.get("vendor") or "unknown") for row in all_rows}),
                   "in_memory_index_size": self.local_index.total_products, "pgvector_active": False}
         if errors:
@@ -1079,7 +1100,7 @@ class SearchService:
             if row.get("embedding_model") != fingerprint or not emb or len(emb) != settings.VECTOR_DIM:
                 name = str(row.get("product_name") or row.get("title") or "")
                 desc = str(row.get("product_description") or row.get("description") or "")
-                if str(row.get("doc_type") or "product") == "page":
+                if str(row.get("doc_type") or "product") in {"page", "media"}:
                     # A page is matched on what it says. The product formula repeats
                     # the name and mixes in category, vendor and specs, none of which
                     # a content page has, and truncates the body to 220 characters.
@@ -1166,10 +1187,10 @@ class SearchService:
                                     specs = {"details": specs}
                                 cat = _clip(row.get("category") or "", 255)
 
-                                doc_type = "page" if str(row.get("doc_type") or "") == "page" else "product"
+                                doc_type = str(row.get("doc_type")) if row.get("doc_type") in {"page", "media"} else "product"
                                 emb = row.get("embedding")
                                 if not emb or len(emb) != settings.VECTOR_DIM:
-                                    if doc_type == "page":
+                                    if doc_type in {"page", "media"}:
                                         heading = str((row.get("raw_data") or {}).get("heading") or "")
                                         full_text = f"{name}. {heading}. {desc}"[:2000]
                                     else:
@@ -1320,21 +1341,35 @@ class SearchService:
             from .company_service import company_service, doc_types_for
             allowed = doc_types_for(company_service.company_data_types(company_id))
             if len(allowed) == 1:
-                doc_type = allowed[0]
+                if doc_type and doc_type not in {allowed[0], 'media', 'page'}:
+                    return SearchResponse(query=q)
+                from .index_service import index_service
+                source_names = [i['name'] for i in index_service.get_indexes(company_id)
+                                if i['kind'] in company_service.company_data_types(company_id)]
+                if source_names:
+                    selected_names = {v.lower() for v in target_vendors} if target_vendors else None
+                    target_vendors = [v for v in source_names if selected_names is None or v.lower() in selected_names]
+                    if not target_vendors:
+                        return SearchResponse(query=q)
+                else:
+                    doc_type = allowed[0]
 
         is_pg_ready = not publication_pending(settings.OUT_ROOT, company_id) and (db_manager.is_connected() or db_manager.connect())
 
-        exact = self._exact_catalog_search(q, target_vendors, company_id, limit, is_pg_ready) if q and doc_type != "page" else None
+        exact = self._exact_catalog_search(q, target_vendors, company_id, limit, is_pg_ready) if q and doc_type not in {"page", "media"} else None
         if exact is not None:
             return exact
 
         def _dispatch() -> SearchResponse:
             if is_pg_ready and q:
-                return self._pgvector_hybrid_search(q, target_vendors, limit, req.include_related, req.related_k,
-                                                   company_id=company_id, doc_type=doc_type)
-            if is_pg_ready and not q:
-                return self._pgvector_recent_products(target_vendors, limit, company_id=company_id)
-            return self._fast_inmemory_search(q, target_vendors, limit, req.include_related, req.related_k, company_id=company_id)
+                found = self._pgvector_hybrid_search(q, target_vendors, limit, req.include_related, req.related_k,
+                                                    company_id=company_id, doc_type=doc_type)
+            elif is_pg_ready and not q:
+                found = self._pgvector_recent_products(target_vendors, limit, company_id=company_id)
+            else:
+                found = self._fast_inmemory_search(q, target_vendors, limit, req.include_related, req.related_k, company_id=company_id)
+            from .media_service import filter_response
+            return filter_response(found, company_id, doc_type)
 
         response = _dispatch()
 
@@ -1413,11 +1448,11 @@ class SearchService:
         ts_query = _build_or_tsquery(query, english_terms) or "zzzznomatchzzzz"
         vendor_filter = vendors if vendors else None
         company_filter = company_id or ""
-        doc_type_filter = doc_type if doc_type in {"product", "page"} else ""
+        doc_type_filter = doc_type if doc_type in {"product", "page", "media"} else ""
 
         sql = """
         WITH semantic_search AS (
-            SELECT id, doc_id, product_name, vendor, sku, mpn, catalog_number, url, image_url, description, specs, category, doc_type,
+            SELECT id, doc_id, product_name, vendor, sku, mpn, catalog_number, url, image_url, description, specs, category, doc_type, raw_data,
                    1 - (embedding <=> %s::vector) AS vector_similarity,
                    ROW_NUMBER() OVER (ORDER BY embedding <=> %s::vector) AS rank_semantic
             FROM products
@@ -1428,7 +1463,7 @@ class SearchService:
             LIMIT 60
         ),
         text_search AS (
-            SELECT id, doc_id, product_name, vendor, sku, mpn, catalog_number, url, image_url, description, specs, category, doc_type,
+            SELECT id, doc_id, product_name, vendor, sku, mpn, catalog_number, url, image_url, description, specs, category, doc_type, raw_data,
                    ts_rank_cd(tsv_content, to_tsquery('english', %s)) AS text_rank,
                    ROW_NUMBER() OVER (ORDER BY ts_rank_cd(tsv_content, to_tsquery('english', %s)) DESC) AS rank_text
             FROM products
@@ -1452,6 +1487,7 @@ class SearchService:
             coalesce(s.specs, t.specs) AS specs,
             coalesce(s.category, t.category) AS category,
             coalesce(s.doc_type, t.doc_type) AS doc_type,
+            coalesce(s.raw_data, t.raw_data) AS raw_data,
             coalesce(s.vector_similarity, 0.0) AS vector_similarity,
             coalesce(t.text_rank, 0.0) AS text_rank,
             (coalesce(1.0 / (60 + s.rank_semantic), 0.0) + coalesce(1.0 / (60 + t.rank_text), 0.0)) AS rrf_score
@@ -1486,7 +1522,7 @@ class SearchService:
                         known = {r.get("id") for r in rows}
                         cur.execute(
                             """SELECT id, doc_id, product_name, vendor, sku, mpn, catalog_number, url, image_url, description,
-                                      specs, category, doc_type, 1 - (embedding <=> %s::vector) AS vector_similarity,
+                                      specs, category, doc_type, raw_data, 1 - (embedding <=> %s::vector) AS vector_similarity,
                                       0.0 AS text_rank
                                FROM products
                                WHERE company_id = %s
@@ -1513,7 +1549,7 @@ class SearchService:
                         coverage = coverage_of(r)
                         if txt <= 0 and coverage < 0.3 and sim < 0.34:
                             continue
-                        if str(r.get("doc_type") or "") == "page":
+                        if str(r.get("doc_type") or "") in {"page", "media"}:
                             # A long legal page contains every word of any question; a
                             # short answer that contains them says far more.
                             shortness = min(1.0, (1200.0 / max(len(str(r.get("description") or "")), 1200)) ** 0.5)

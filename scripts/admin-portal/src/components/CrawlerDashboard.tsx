@@ -5,7 +5,7 @@ import * as api from '../api';
 import { useI18n } from '../i18n';
 import { PageHeader } from './PageHeader';
 import { ProductResultsTable } from './ProductResultsTable';
-import { PageResultsTable } from './PageResultsTable';
+import { CrawlKnowledge } from './CrawlKnowledge';
 import { CrawlStatus } from './CrawlStatus';
 import { useCuration } from '../hooks/useCuration';
 import { latestProgress, pagesDoneFromLog, progressUnit, readableLog, type CrawlProgress } from '../crawlProgress';
@@ -75,6 +75,7 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
     // refire every crawler request on each selection change.
     const selectionTouchedRef = useRef(selectionTouched);
     selectionTouchedRef.current = selectionTouched;
+    const [scopeDirty, setScopeDirty] = useState(false);
     const [running, setRunning] = useState(false);
     const [pauseRequested, setPauseRequested] = useState(false);
     const [pid, setPid] = useState<number | undefined>(undefined);
@@ -83,9 +84,6 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
     const [logText, setLogText] = useState('');
     const [products, setProducts] = useState<api.CrawlerProductLiveRow[]>([]);
     const [pages, setPages] = useState<api.CrawledPageRow[]>([]);
-    // Only a company that actually has a content source asks for pages. Polling for
-    // them on a catalog-only company would be a wasted request every 2.5s.
-    const hasContentSourceRef = useRef(false);
     // Which kinds this company actually has, so the screen shows the results that
     // belong to the work being done rather than an empty table of the other kind.
     const [sourceKinds, setSourceKinds] = useState({ catalog: false, content: false });
@@ -110,7 +108,6 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
             catalog: definitions.some((item) => (item.kind || 'catalog') === 'catalog'),
             content: definitions.some((item) => item.kind === 'content'),
         };
-        hasContentSourceRef.current = kinds.content;
         setSourceKinds(kinds);
         setVendors(nextVendors);
         setSelectedVendors((prev) => {
@@ -130,24 +127,21 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
 
     const listsLoadedAt = useRef(0);
     const runningRef = useRef(false);
-    // Whether the page list has been fetched since the company opened. The first refresh
-    // can run before the sources are known to include a content source; the pages are
-    // then fetched on the next poll instead of waiting out the idle interval.
+    // Documents can belong to either catalog indexes or knowledge sources.
     const pagesLoaded = useRef(false);
 
     /** `reload === true` fetches the lists now; the polling hook passes an AbortSignal. */
     const refreshRuntime = useCallback(async (reload?: boolean | AbortSignal) => {
-        const pagesMissing = hasContentSourceRef.current && !pagesLoaded.current;
+        const pagesMissing = !pagesLoaded.current;
         const loadLists = reload === true || runningRef.current || pagesMissing || Date.now() - listsLoadedAt.current > IDLE_LISTS_MS;
-        if (loadLists && hasContentSourceRef.current) pagesLoaded.current = true;
         const [state, logs, live, livePages] = await Promise.all([
             api.loadCrawlerRunState(keys, companyId),
             api.loadCrawlerLogs(keys, companyId, 220),
             loadLists ? api.loadCrawlerProducts(keys, companyId, api.ALL_PAGES) : null,
             // Every page, without its text: a manual crawl easily passes a few hundred
             // pages, and the text is fetched only for the page that is opened.
-            loadLists && hasContentSourceRef.current
-                ? api.loadCrawlerPages(keys, companyId, api.ALL_PAGES, { includeText: false }).catch(() => null)
+            loadLists
+                ? api.loadCrawlerPages(keys, companyId, api.ALL_PAGES, { includeText: false })
                 : null,
         ]);
         runningRef.current = Boolean(state.running);
@@ -160,9 +154,12 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
         if (live) {
             listsLoadedAt.current = Date.now();
             setProducts(Array.isArray(live.products) ? live.products : []);
-            setPages(livePages && Array.isArray(livePages.pages) ? livePages.pages : []);
-            setTotalPages(Number(livePages?.total_pages || 0));
             setTotalProducts(Number(live.total_products || 0));
+        }
+        if (livePages) {
+            pagesLoaded.current = true;
+            setPages(Array.isArray(livePages.pages) ? livePages.pages : []);
+            setTotalPages(Number(livePages.total_pages || 0));
         }
     }, [keys, companyId]);
 
@@ -329,8 +326,8 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
                 kicker={company.name}
                 title={lang === 'he' ? 'סחיבה חיה' : 'Live crawl'}
                 subtitle={lang === 'he'
-                    ? 'הרצה, יומן, וטבלת מוצרים עם תמונות מוקטנות וכל שדות הקטלוג.'
-                    : 'Run control, logs, and a product table with thumbnails and full catalog fields.'}
+                    ? 'בחירת התוכן לסחיבה, התקדמות ותוצאות מכל האינדקסים ומקורות הידע.'
+                    : 'Crawl inclusion choices, progress and results from catalog indexes and knowledge sources.'}
                 actions={
                     <div className="inline" style={{ gap: 8 }}>
                         {onOpenSmartAi && (
@@ -345,6 +342,60 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
                 }
             />
 
+                <div className="card section">
+                    <div className="label">{lang === 'he' ? '1 · בחירת אינדקסים ומקורות ידע' : '1 · Choose indexes and knowledge sources'}</div>
+                    <div className="inline" style={{ marginBottom: 10, gap: '6px' }}>
+                        <button className="btn ghost btn-xs" onClick={selectAllVendors} disabled={busy || vendors.length === 0}>
+                            {lang === 'he' ? 'בחר הכל' : 'Select all'}
+                        </button>
+                        <button className="btn ghost btn-xs" onClick={clearVendorSelection} disabled={busy || vendors.length === 0}>
+                            {lang === 'he' ? 'נקה' : 'Clear'}
+                        </button>
+                        <button
+                            className="btn ghost btn-xs"
+                            onClick={() => {
+                                onOpenVendorSources();
+                                onToast('Edit start URLs in Vendor Sources', 'info');
+                            }}
+                        >
+                            {lang === 'he' ? `ערוך ${sourcesWord}` : `Edit ${sourcesWord}`}
+                        </button>
+                        <span className="meta" style={{ marginTop: 0 }}>
+                            {lang === 'he' ? `נבחרו ${selectedVendors.length} מתוך ${vendors.length}` : `Selected ${selectedVendors.length} / ${vendors.length}`}
+                        </span>
+                    </div>
+                    <div className="crawler-vendors-list">
+                        {vendors.length === 0 ? (
+                            <span className="meta">{lang === 'he' ? 'אין מקורות מוגדרים עבור חברה זו' : 'No vendors for this company'}</span>
+                        ) : vendors.map((name) => (
+                            <label className={`crawler-vendor-item ${selectedVendorMap.has(name.toLowerCase()) ? 'active' : ''}`} key={name}>
+                                <input
+                                    className="check"
+                                    type="checkbox"
+                                    checked={selectedVendorMap.has(name.toLowerCase())}
+                                    onChange={() => toggleVendor(name)}
+                                />
+                                <span style={{ fontWeight: selectedVendorMap.has(name.toLowerCase()) ? 700 : 400 }}>{name}</span>
+                                <button
+                                    type="button"
+                                    className="btn ghost btn-xs"
+                                    style={{ marginLeft: 'auto', padding: '1px 6px', fontSize: 10 }}
+                                    onClick={(e) => {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        selectOnlyVendor(name);
+                                    }}
+                                >
+                                    {lang === 'he' ? 'רק זה' : 'Only'}
+                                </button>
+                            </label>
+                        ))}
+                    </div>
+                </div>
+
+            <CrawlKnowledge companyId={companyId} keys={keys} pages={pages}
+                loadText={(row) => api.loadCrawlerPageText(keys, companyId, row.data.url, row.vendor)}
+                onCurate={curatePage} onDirtyChange={setScopeDirty} selectedSources={selectedVendors} onSaved={() => onToast(he ? 'הבחירה נשמרה לסחיבה הבאה' : 'Choices saved for the next crawl', 'success')}>
             <CrawlStatus companyId={companyId} keys={keys} />
 
             <div className="dashboard-toolbar">
@@ -356,9 +407,9 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
                 </div>
             </div>
 
-            <div className="crawler-grid">
+            <div className="section">
                 <div className="card">
-                    <div className="label">{lang === 'he' ? 'בקרת הרצה' : 'Run Control'}</div>
+                    <div className="label">{lang === 'he' ? '3 · הפעלת הסחיבה' : '3 · Run crawl'}</div>
                     <div className="form-grid">
                         <div>
                             <div className="label">{lang === 'he' ? 'מצב סחיבה' : 'Mode'}</div>
@@ -385,7 +436,7 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
                         </div>
                     </div>
                     <div className="inline" style={{ marginTop: 12, gap: '8px' }}>
-                        <button className="btn" onClick={startRun} disabled={busy || running || selectedVendors.length === 0}>
+                        <button className="btn" onClick={startRun} disabled={busy || running || scopeDirty || selectedVendors.length === 0}>
                             {busy ? '...' : (lang === 'he' ? 'הפעל זחלן' : 'Start')}
                         </button>
                         <button className="btn ghost" onClick={pauseOrResume} disabled={busy || !running}>
@@ -395,61 +446,13 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
                             {lang === 'he' ? 'עצור' : 'Stop'}
                         </button>
                     </div>
+                    {scopeDirty && <p role="status">{he ? 'יש לשמור את הבחירה מה לכלול לפני הפעלת הסחיבה.' : 'Save inclusion choices before starting the crawl.'}</p>}
                     <div className="meta">
                         PID: {pid ?? '-'} | {lang === 'he' ? 'התחיל:' : 'Started:'} {toLocalDate(startedAt)} | {lang === 'he' ? 'קוד סיום:' : 'Exit:'} {exitCode ?? '-'}
                     </div>
                 </div>
 
-                <div className="card">
-                    <div className="label">{lang === 'he' ? 'ספקים עבור ריצה זו' : 'Brands For This Run'}</div>
-                    <div className="inline" style={{ marginBottom: 10, gap: '6px' }}>
-                        <button className="btn ghost btn-xs" onClick={selectAllVendors} disabled={busy || vendors.length === 0}>
-                            {lang === 'he' ? 'בחר הכל' : 'Select all'}
-                        </button>
-                        <button className="btn ghost btn-xs" onClick={clearVendorSelection} disabled={busy || vendors.length === 0}>
-                            {lang === 'he' ? 'נקה' : 'Clear'}
-                        </button>
-                        <button
-                            className="btn ghost btn-xs"
-                            onClick={() => {
-                                onOpenVendorSources();
-                                onToast('Edit start URLs in Vendor Sources', 'info');
-                            }}
-                        >
-                            {lang === 'he' ? `ערוך ${sourcesWord}` : `Edit ${sourcesWord}`}
-                        </button>
-                        <span className="meta" style={{ marginTop: 0 }}>
-                            {lang === 'he' ? `נבחרו ${selectedVendors.length} מתוך ${vendors.length}` : `Selected ${selectedVendors.length} / ${vendors.length}`}
-                        </span>
-                    </div>
-                    <div className="crawler-vendors-list">
-                        {vendors.length === 0 ? (
-                            <span className="meta">{lang === 'he' ? 'אין ספקים מוגדרים עבור חברה זו' : 'No vendors for this company'}</span>
-                        ) : vendors.map((name) => (
-                            <label className={`crawler-vendor-item ${selectedVendorMap.has(name.toLowerCase()) ? 'active' : ''}`} key={name}>
-                                <input
-                                    className="check"
-                                    type="checkbox"
-                                    checked={selectedVendorMap.has(name.toLowerCase())}
-                                    onChange={() => toggleVendor(name)}
-                                />
-                                <span style={{ fontWeight: selectedVendorMap.has(name.toLowerCase()) ? 700 : 400 }}>{name}</span>
-                                <button
-                                    type="button"
-                                    className="btn ghost btn-xs"
-                                    style={{ marginLeft: 'auto', padding: '1px 6px', fontSize: 10 }}
-                                    onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        selectOnlyVendor(name);
-                                    }}
-                                >
-                                    {lang === 'he' ? 'רק זה' : 'Only'}
-                                </button>
-                            </label>
-                        ))}
-                    </div>
-                </div>
+
             </div>
 
             <div className="card section">
@@ -458,21 +461,7 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
                 <pre className="crawler-logs">{shownLog || (lang === 'he' ? 'אין יומני ריצה כרגע.' : 'No logs yet.')}</pre>
             </div>
 
-            {(sourceKinds.content || pages.length > 0) && (
-                <div className="card section">
-                    <div className="label">{lang === 'he' ? 'עמודים שנסחבו' : 'Captured pages'}</div>
-                    <div className="meta">{lang === 'he'
-                        ? `${pages.length} עמודים · ${pages.reduce((sum, row) => sum + (row.data.word_count || 0), 0).toLocaleString()} מילים${totalPages > pages.length ? ` · מתוך ${totalPages}` : ''}`
-                        : `${pages.length} pages · ${pages.reduce((sum, row) => sum + (row.data.word_count || 0), 0).toLocaleString()} words${totalPages > pages.length ? ` of ${totalPages}` : ''}`}</div>
-                    <PageResultsTable
-                        rows={pages}
-                        loadText={(row) => api.loadCrawlerPageText(keys, companyId, row.data.url, row.vendor)}
-                        onCurate={curatePage}
-                        emptyLabel={lang === 'he' ? 'אין עמודים עדיין. הפעילו סחיבה על מקור ידע.' : 'No pages yet. Run a crawl on a content source.'}
-                    />
-                </div>
-            )}
-
+            </CrawlKnowledge>
             {(sourceKinds.catalog || products.length > 0 || !sourceKinds.content) && (
             <div className="card section">
                 <div className="label">{lang === 'he' ? 'מוצרים שחולצו' : 'Extracted products'}</div>

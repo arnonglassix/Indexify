@@ -346,7 +346,10 @@ export interface UploadMeta {
     filename: string;
     index_name: string;
     index_kind: 'catalog' | 'content';
-    format: 'pdf' | 'docx' | 'xlsx' | 'csv';
+    format: 'pdf' | 'docx' | 'xlsx' | 'csv' | 'jpg' | 'jpeg' | 'png' | 'webp' | 'mp4' | 'webm' | 'mov' | 'pptx' | 'ppsx' | 'ppt' | 'odp';
+    presentation?: boolean;
+    media_kind?: 'image' | 'video';
+    media_only?: boolean;
     size: number;
     uploaded_at: number;
     status: UploadStatus;
@@ -385,9 +388,11 @@ export function uploadFile(
     indexName: string,
     file: File,
     onProgress?: (fraction: number) => void,
+    productId = '',
 ): Promise<{ upload: UploadMeta; preview?: UploadPreview }> {
     return new Promise((resolve, reject) => {
         const q = new URLSearchParams({ index: indexName, filename: file.name });
+        if (productId) q.set('product_id', productId);
         const xhr = new XMLHttpRequest();
         xhr.open('POST', `/v1/admin/uploads?${q.toString()}`);
         const headers = buildHeaders(keys, companyId);
@@ -1246,4 +1251,18 @@ export async function previewContentPage(keys: ApiKeys, url: string, companyId?:
         method: 'POST', headers, body: JSON.stringify({ url }),
     });
     return handleResponse<import('./types').ContentPagePreview>(resp);
+}
+
+export async function mediaBlob(keys: ApiKeys, companyId: string, path: string): Promise<string> {
+    if (!['media', 'presentations'].some(kind => path.startsWith(`/v1/${kind}/companies/${encodeURIComponent(companyId)}/`))) throw new Error('Invalid media address');
+    const [url, fragment] = path.split('#');
+    const response = await fetch(url, { headers: buildHeaders(keys, companyId) });
+    if (!response.ok) throw new Error('לא ניתן לפתוח את המדיה / Media is unavailable');
+    const objectUrl = URL.createObjectURL(await response.blob());
+    return objectUrl + (fragment ? '#' + fragment : '');
+}
+
+export async function mediaRequest<T>(keys: ApiKeys, companyId: string, path: string, method = 'GET', body?: unknown): Promise<T> {
+    return handleResponse<T>(await fetch(path, { method, headers: buildHeaders(keys, companyId),
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }) }));
 }

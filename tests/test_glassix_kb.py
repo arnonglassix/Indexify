@@ -133,7 +133,25 @@ def test_page_markdown_becomes_plain_snippet_text():
     )
 
 
+def test_an_update_answered_without_a_body_is_a_success(monkeypatch):
+    import time
+    from pipeline.glassix import GlassixClient
+
+    class EmptyResponse:
+        status_code, content, text = 200, b"", ""
+
+        def json(self):
+            raise ValueError("Expecting value: line 1 column 1 (char 0)")
+
+    client = GlassixClient("acme", "key", "secret", "user@fixture.invalid")
+    client._token, client._token_expiry_epoch = "token", time.time() + 3600
+    monkeypatch.setattr(client._session, "request", lambda **kwargs: EmptyResponse())
+    assert client.update_content("content-1", {"title": "Lock", "fullText": "opens with the key"}) == {}
+
+
 def test_glassix_errors_are_explained():
+    import requests
+    assert "לא ניתן להתחבר" not in explain(requests.exceptions.JSONDecodeError("Expecting value", "", 0))
     assert "User name" in explain(GlassixApiError(400, "/token/get", NOT_IN_DEPARTMENT))
     assert "API Secret" in explain(GlassixApiError(400, "/token/get", '{"message":"Invalid \'apiKey\' or \'apiSecret\'."}'))
 

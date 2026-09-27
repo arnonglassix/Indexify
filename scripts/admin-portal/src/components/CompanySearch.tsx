@@ -1,3 +1,4 @@
+import { MediaCitationLink } from './MediaKnowledge';
 import { useState } from 'react';
 import type { Company, ApiKeys, SearchResult, SearchResponse } from '../types';
 import * as api from '../api';
@@ -157,9 +158,11 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
     // Products and pages answer differently, so each gets the table that fits it; the
     // kind holding the best match comes first.
     const renderResults = (label: string, items: SearchResult[]) => {
-        const products = kindFilter === 'page' ? [] : items.filter((item) => !isPage(item));
-        const pages = kindFilter === 'product' ? [] : toPageRows(items.filter(isPage));
-        if (!products.length && !pages.length) return null;
+        const products = kindFilter === 'page' ? [] : items.filter((item) => !isPage(item) && item.doc_type !== 'media');
+        const isPresentation = (item: SearchResult) => item.citations?.some(citation => citation.presentation_id);
+        const pages = kindFilter === 'product' ? [] : toPageRows(items.filter(item => isPage(item) && !isPresentation(item)));
+        const media = items.filter(item => item.doc_type === 'media' || (isPage(item) && isPresentation(item) && kindFilter !== 'product'));
+        if (!products.length && !pages.length && !media.length) return null;
         const productBlock = products.length ? (
             <div className="section" style={{ marginTop: 14 }}>
                 <div className="label">{label} · {he ? 'מוצרים' : 'Products'} ({products.length})</div>
@@ -173,7 +176,7 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
             </div>
         ) : null;
         const pagesFirst = pages.length > 0 && (!products.length || (pages[0].score ?? 0) >= (products[0].score ?? 0));
-        return pagesFirst ? <>{pageBlock}{productBlock}</> : <>{productBlock}{pageBlock}</>;
+        return <>{pagesFirst ? <>{pageBlock}{productBlock}</> : <>{productBlock}{pageBlock}</>}{media.length > 0 && <section className="section"><h3>{he ? 'ידע מתוך מצגות, תמונות וסרטונים' : 'Knowledge from presentations, images and videos'}</h3>{media.map(item => <article className="card" key={item.doc_id}><strong>{item.product_name}</strong><p style={{ whiteSpace: 'pre-wrap' }}>{item.description || item.snippet}</p>{item.citations?.map((citation, n) => <div key={n}><MediaCitationLink citation={citation} keys={keys} companyId={company.company_id} />{citation.source_url.startsWith('http') && <a href={citation.source_url} target="_blank" rel="noopener noreferrer">{he ? 'מקור' : 'Source'}</a>}</div>)}</article>)}</section>}</>;
     };
 
     return (

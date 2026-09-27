@@ -2,6 +2,7 @@
 
 import ipaddress
 import socket
+import time
 from urllib.parse import urljoin, urlsplit
 
 import requests
@@ -35,12 +36,14 @@ def public_address(url: str) -> tuple[str, str, int]:
 
 
 def public_http_request(method: str, url: str, *, headers=None, cookies=None, data=None,
-                        timeout: float = 20, session=None, max_bytes: int = 4_000_000, follow_redirects: bool = True):
+                        timeout: float = 20, session=None, max_bytes: int = 4_000_000, follow_redirects: bool = True,
+                        output=None):
     """Pin the connection to the validated IP while preserving TLS SNI and Host."""
     client = session or requests.Session()
     current = str(url).strip()
     method = method.upper()
     supplied_headers = dict(headers or {})
+    deadline = time.monotonic() + max(60, timeout * 10)
     for hop in range(5):
         host, address, port = public_address(current)
         parsed = urlsplit(current)
@@ -79,10 +82,15 @@ def public_http_request(method: str, url: str, *, headers=None, cookies=None, da
                 continue
             chunks, size = [], 0
             for chunk in raw.stream(65536, decode_content=True):
+                if time.monotonic() > deadline:
+                    raise UnsafeURL("Response exceeded the total download time")
                 size += len(chunk)
                 if size > max_bytes:
                     raise UnsafeURL("Response exceeds the permitted size")
-                chunks.append(chunk)
+                if output is not None:
+                    output.write(chunk)
+                else:
+                    chunks.append(chunk)
             response._content = b"".join(chunks)
             response._content_consumed = True
             response.encoding = requests.utils.get_encoding_from_headers(response.headers)

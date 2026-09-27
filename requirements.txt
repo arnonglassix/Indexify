@@ -17,6 +17,7 @@ pymongo>=4.8
 # Optional: JS-heavy sites & PDF Parsing
 playwright>=1.48
 pypdf>=4.0
+-r requirements-media.txt
 
 # Test
 pytest>=8.0

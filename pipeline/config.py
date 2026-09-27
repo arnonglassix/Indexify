@@ -47,6 +47,7 @@ class SiteConfig:
     include_url_patterns: List[str] = field(default_factory=list)
     exclude_url_patterns: List[str] = field(default_factory=list)
     min_words: int = 25
+    crawl_content_types: Optional[List[str]] = None
     # Polite mode: a slower pace for sites that protect themselves (e.g. Cloudflare).
     # request_delay_sec sets delay_range_sec; the per-minute ceiling and robots.txt are
     # applied by the crawl engine.
@@ -358,6 +359,9 @@ def normalize_vendor_definitions(raw_vendors: Any) -> List[Dict[str, Any]]:
             record["exclude_url_patterns"] = _as_text_list(item.get("exclude_url_patterns"))
             record["min_words"] = int(item.get("min_words") or 25)
         # Polite mode travels with the index; omitted when unset so existing files stay as they were.
+        if 'crawl_content_types' in item:
+            from .crawler.collection import normalize
+            record['crawl_content_types'] = normalize(item['crawl_content_types'])
         if any(item.get(key) for key in ("polite_mode", "request_delay_sec", "max_requests_per_minute", "respect_robots")):
             record["polite_mode"] = bool(item.get("polite_mode"))
             record["request_delay_sec"] = max(0.0, min(120.0, float(item.get("request_delay_sec") or 0)))
@@ -429,6 +433,7 @@ def build_vendor_configs() -> List[SiteConfig]:
             include_url_patterns=[str(item) for item in (vendor.get("include_url_patterns") or [])],
             exclude_url_patterns=[str(item) for item in (vendor.get("exclude_url_patterns") or [])],
             min_words=int(vendor.get("min_words") or 25),
+            crawl_content_types=vendor.get('crawl_content_types'),
         )
         delay = float(vendor.get("request_delay_sec") or 0)
         if delay > 0:

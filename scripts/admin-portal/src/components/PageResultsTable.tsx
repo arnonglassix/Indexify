@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Icon } from './icons';
 import { useI18n } from '../i18n';
 import type { CrawledPageRow, CurationAction } from '../api';
@@ -6,6 +6,7 @@ import { buildPageList, documentKey, isPdfRow, sectionNumber, type PageDocument,
 
 interface PageResultsTableProps {
     rows: CrawledPageRow[];
+    attachments?: Record<string, { status: string; sourceUrl?: string; content: ReactNode }>;
     emptyLabel?: string;
     /** Fetches a page's Markdown when the list was loaded without it. */
     loadText?: (row: CrawledPageRow) => Promise<CrawledPageRow>;
@@ -13,7 +14,7 @@ interface PageResultsTableProps {
     onCurate?: (row: CrawledPageRow, action: CurationAction, fields?: { title: string; markdown: string }) => Promise<void>;
 }
 
-type SourceFilter = 'all' | 'site' | 'pdf' | 'removed';
+type SourceFilter = 'all' | 'site' | 'pdf' | 'image' | 'video' | 'presentation' | 'files' | 'removed';
 
 function isRemoved(row: CrawledPageRow): boolean {
     return row.data.curation?.state === 'removed';
@@ -25,6 +26,9 @@ function isRemoved(row: CrawledPageRow): boolean {
 function sourceLabel(row: CrawledPageRow, he: boolean): string {
     if (isPdfRow(row)) return 'PDF';
     const source = row.data.source;
+    if (source === 'image') return he ? 'תמונה' : 'Image';
+    if (source === 'video') return he ? 'סרטון' : 'Video';
+    if (source === 'presentation') return he ? 'מצגת' : 'Presentation';
     if (source === 'upload') return he ? 'קובץ' : 'File';
     if (source === 'embedded') return he ? 'נתוני האתר' : 'Site data';
     if (source === 'dom') return he ? 'תוכן הדף' : 'Page markup';
@@ -79,7 +83,7 @@ function sectionLabel(row: CrawledPageRow, he: boolean): string {
     return he ? `חלק ${number}` : `Part ${number}`;
 }
 
-export function PageResultsTable({ rows, emptyLabel, loadText, onCurate }: PageResultsTableProps) {
+export function PageResultsTable({ rows, attachments = {}, emptyLabel, loadText, onCurate }: PageResultsTableProps) {
     const { lang } = useI18n();
     const he = lang === 'he';
     const [page, setPage] = useState(0);
@@ -98,7 +102,9 @@ export function PageResultsTable({ rows, emptyLabel, loadText, onCurate }: PageR
     const removedCount = useMemo(() => rows.filter(isRemoved).length, [rows]);
     const filteredRows = useMemo(() => {
         if (filter === 'pdf') return pdfRows;
-        if (filter === 'site') return rows.filter((row) => !isPdfRow(row));
+        if (filter === 'site') return rows.filter((row) => !isPdfRow(row) && !['image', 'video', 'presentation', 'upload'].includes(row.data.source));
+        if (filter === 'files') return rows.filter((row) => !isPdfRow(row) && row.data.source === 'upload');
+        if (['image', 'video', 'presentation'].includes(filter)) return rows.filter(row => row.data.source === filter);
         if (filter === 'removed') return rows.filter(isRemoved);
         return rows;
     }, [rows, pdfRows, filter]);
@@ -112,7 +118,7 @@ export function PageResultsTable({ rows, emptyLabel, loadText, onCurate }: PageR
         setPreviewError('');
         setEditing(null);
         setPreview(row);
-        if (row.data.markdown != null || !loadText) return;
+        if (attachments[row.data.url] || row.data.markdown != null || !loadText) return;
         try {
             const full = await loadText(row);
             // Ignore a response for a page the operator has since closed or replaced.
@@ -161,13 +167,18 @@ export function PageResultsTable({ rows, emptyLabel, loadText, onCurate }: PageR
 
     const filters: { key: SourceFilter; label: string; count: string }[] = [
         { key: 'all', label: he ? 'הכל' : 'All', count: String(rows.length) },
-        { key: 'site', label: he ? 'דפי אתר' : 'Site pages', count: String(rows.length - pdfRows.length) },
+        { key: 'site', label: he ? 'דפי אתר' : 'Site pages', count: String(rows.filter(row => !isPdfRow(row) && !['image', 'video', 'presentation', 'upload'].includes(row.data.source)).length) },
         { key: 'pdf', label: 'PDF', count: he ? `${pdfFiles} קבצים, ${pdfRows.length} חלקים` : `${pdfFiles} files, ${pdfRows.length} parts` },
+        ...(['files', 'image', 'video', 'presentation'] as const).map((key) => ({ key,
+            label: ({ files: he ? 'מסמכים' : 'Documents', image: he ? 'תמונות' : 'Images', video: he ? 'סרטונים' : 'Videos', presentation: he ? 'מצגות' : 'Presentations' })[key],
+            count: String(rows.filter(row => key === 'files' ? row.data.source === 'upload' && !isPdfRow(row) : row.data.source === key).length) })),
         ...(removedCount ? [{ key: 'removed' as const, label: he ? 'הוסרו' : 'Removed', count: String(removedCount) }] : []),
     ];
 
     const renderPage = (row: CrawledPageRow, nested: boolean) => {
         const item = row.data;
+        const attachment = attachments[item.url];
+        const address = attachment?.sourceUrl || item.url;
         const removed = isRemoved(row);
         const section = nested ? sectionLabel(row, he) : '';
         return (
@@ -177,22 +188,22 @@ export function PageResultsTable({ rows, emptyLabel, loadText, onCurate }: PageR
                     <div className="meta">{row.vendor} <CurationBadge row={row} he={he} /></div>
                 </td>
                 <td><span className="pill">{sourceLabel(row, he)}</span></td>
-                <td><ChangeCell row={row} he={he} /></td>
+                <td>{attachment ? <span className="pill">{attachment.status}</span> : <ChangeCell row={row} he={he} />}</td>
                 <td style={{ textAlign: 'center' }}>{item.word_count}</td>
                 <td style={{ textAlign: 'center' }}>{item.tables || 0}</td>
                 <td style={{ textAlign: 'center' }}>{item.images?.length || 0}</td>
                 <td style={{ direction: 'ltr', maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {/* An uploaded file has no web address to open; its name says where it came from. */}
-                    {item.url.startsWith('upload://')
-                        ? <bdi title={item.url}>{item.source_file || item.url}</bdi>
-                        : <a href={item.url} target="_blank" rel="noopener noreferrer">{item.url}</a>}
+                    {!/^https?:\/\//.test(address)
+                        ? <bdi title={attachment ? undefined : item.url}>{item.source_file || item.title || item.url}</bdi>
+                        : <a href={address} target="_blank" rel="noopener noreferrer">{address}</a>}
                 </td>
                 <td>
                     <div className="inline" style={{ gap: 6, flexWrap: 'nowrap' }}>
                         <button className="btn ghost btn-xs" onClick={() => openPreview(row)}>
-                            {onCurate ? (he ? 'צפייה ועריכה' : 'View & edit') : (he ? 'הצג טקסט' : 'View text')}
+                            {attachment ? (he ? 'צפייה בפרטים' : 'View details') : onCurate ? (he ? 'צפייה ועריכה' : 'View & edit') : (he ? 'הצג טקסט' : 'View text')}
                         </button>
-                        {onCurate && (removed ? (
+                        {onCurate && !attachment && (removed ? (
                             <button className="btn ghost btn-xs" disabled={working !== null} onClick={() => { void run(row, 'restore'); }}>
                                 {he ? 'שחזר' : 'Restore'}
                             </button>
@@ -298,7 +309,7 @@ export function PageResultsTable({ rows, emptyLabel, loadText, onCurate }: PageR
                             <tr>
                                 <th>{he ? 'כותרת' : 'Title'}</th>
                                 <th>{he ? 'מקור' : 'Source'}</th>
-                                <th>{he ? 'בסחיבה האחרונה' : 'Last crawl'}</th>
+                                <th>{he ? 'מצב' : 'Status'}</th>
                                 <th style={{ textAlign: 'center' }}>{he ? 'מילים' : 'Words'}</th>
                                 <th style={{ textAlign: 'center' }}>{he ? 'טבלאות' : 'Tables'}</th>
                                 <th style={{ textAlign: 'center' }}>{he ? 'תמונות' : 'Images'}</th>
@@ -321,18 +332,18 @@ export function PageResultsTable({ rows, emptyLabel, loadText, onCurate }: PageR
             )}
             {preview ? (
                 <div className="modal-overlay" onClick={() => { if (!editing) setPreview(null); }}>
-                    <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
+                    <div className="modal modal-wide" role="dialog" aria-modal="true" aria-label={preview.data.title || preview.data.url} onClick={(e) => e.stopPropagation()}>
                         <div className="modal-header">
                             <h2>{preview.data.title || preview.data.url}</h2>
                             <button className="modal-close" onClick={() => setPreview(null)} aria-label={he ? 'סגירה' : 'Close'}><Icon name="close" size={15} /></button>
                         </div>
                         <div className="meta" style={{ direction: 'ltr', marginBottom: 8 }}>
-                            {preview.data.url.startsWith('upload://')
+                            {attachments[preview.data.url] ? null : preview.data.url.startsWith('upload://')
                                 ? <bdi>{preview.data.source_file || preview.data.url}</bdi>
                                 : <a href={preview.data.url} target="_blank" rel="noopener noreferrer">{preview.data.url}</a>}
                         </div>
                         {preview.data.curation && <div style={{ marginBottom: 8 }}><CurationBadge row={preview} he={he} /></div>}
-                        {previewError ? (
+                        {attachments[preview.data.url] ? attachments[preview.data.url].content : previewError ? (
                             <div className="empty-state" role="alert">{he ? 'טעינת הטקסט נכשלה: ' : 'Could not load the text: '}{previewError}</div>
                         ) : preview.data.markdown == null ? (
                             <div className="meta" role="status">{he ? 'טוען טקסט...' : 'Loading text...'}</div>

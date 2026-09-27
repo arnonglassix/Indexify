@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build --configLoader runner",
+    "build": "tsc -b && vite build --configLoader runner && node scripts/publish-local.cjs",
     "lint": "eslint .",
     "typecheck": "tsc -b",
     "test:e2e": "playwright test",

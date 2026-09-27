@@ -39,16 +39,51 @@ def _publish(company_id: str) -> Dict[str, Any]:
 
 
 @router.post("/v1/admin/uploads")
-async def upload_file(request: Request, index: str = Query(..., min_length=1), filename: str = Query(..., min_length=1)):
+async def upload_file(request: Request, index: str = Query(..., min_length=1), filename: str = Query(..., min_length=1), product_id: str = Query(default='', max_length=512)):
     company_id = _company(request)
+    from pathlib import Path
+    from pipeline.crawler.media import IMAGE_EXTENSIONS, VIDEO_EXTENSIONS
+    extension = Path(filename).suffix.lower()
+    if extension in IMAGE_EXTENSIONS | VIDEO_EXTENSIONS:
+        from ..services import media_provider, media_service
+        import tempfile
+        limit = media_provider.IMAGE_LIMIT if extension in IMAGE_EXTENSIONS else media_provider.VIDEO_LIMIT
+        declared = request.headers.get('content-length') or ''
+        if declared.isdigit() and int(declared) > limit:
+            raise HTTPException(413, 'הקובץ חורג ממגבלת המדיה')
+        try:
+            media_service.require_space(company_id, int(declared) if declared.isdigit() else limit)
+        except media_provider.MediaError as exc:
+            raise HTTPException(507, str(exc))
+        with tempfile.TemporaryDirectory(dir=media_service._temporary_root(company_id)) as tmp:
+            path = Path(tmp) / ('upload' + extension)
+            size = 0
+            with path.open('wb') as handle:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > limit:
+                        raise HTTPException(413, 'הקובץ חורג ממגבלת המדיה')
+                    await run_in_threadpool(handle.write, chunk)
+            try:
+                meta = await run_in_threadpool(upload_service.upload_history.save_media_upload, company_id, index, filename, path, product_id)
+                await run_in_threadpool(media_service.sync_sources, company_id)
+                return {'ok': True, 'upload': meta}
+            except UploadError as exc:
+                raise _refused(exc)
     declared = request.headers.get("content-length") or ""
     if declared.isdigit() and int(declared) > upload_service.MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="הקובץ גדול מ-50MB")
-    data = await request.body()
+    chunks, size = [], 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > upload_service.MAX_UPLOAD_BYTES:
+            raise HTTPException(413, 'הקובץ גדול מ־50MB')
+        chunks.append(chunk)
+    data = b''.join(chunks)
     try:
         # Through the history adapter, so the change is recorded with who made it; the
         # actor is copied into the worker thread with the rest of the request context.
-        meta = await run_in_threadpool(upload_service.upload_history.save_upload, company_id, index, filename, data)
+        meta = await run_in_threadpool(upload_service.upload_history.save_upload, company_id, index, filename, data, product_id)
         body: Dict[str, Any] = {"ok": True, "upload": meta}
         if meta.get("status") == "needs_mapping":
             body["preview"] = await run_in_threadpool(upload_service.preview, company_id, meta["file_id"])

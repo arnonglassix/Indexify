@@ -19,7 +19,7 @@ logger = logging.getLogger("holycow.mcp.tools")
 MCP_TOOLS_DEFINITIONS = [
     {
         "name": "holycow_hybrid_search",
-        "description": "Search a company's catalog and its crawled content pages using PGVector hybrid dense vector + full-text search. Returns products with specs, compliance standards and image links, and pages such as guides, help articles and installation instructions. Each result carries doc_type: 'product' or 'page'. Leave doc_type unset to search both, which is usually what answers a customer question best.",
+        "description": "Search a company's catalog and its crawled content pages using PGVector hybrid dense vector + full-text search. Returns products with specs, compliance standards and image links, and pages such as guides, help articles, installation instructions, presentation slides and separately labeled speaker notes. Each result carries doc_type: 'product', 'page' or 'media'; citations include source links, slide numbers and video timestamps when available. Leave doc_type unset to search both, which is usually what answers a customer question best.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -42,7 +42,7 @@ MCP_TOOLS_DEFINITIONS = [
                 },
                 "doc_type": {
                     "type": "string",
-                    "enum": ["product", "page"],
+                    "enum": ["product", "page", "media"],
                     "description": "Optional. 'product' searches only catalog items, 'page' only crawled content such as guides and help articles. Omit to search both."
                 }
             },
@@ -169,7 +169,7 @@ def _page_answers(pages: List[Any], limit: int = 3) -> List[Dict[str, Any]]:
     answers: List[Dict[str, Any]] = []
     seen: Set[str] = set()
     for item in pages:
-        page = (item.url or item.doc_id or "").split("#", 1)[0]
+        page = item.doc_id if item.doc_type == "media" else (item.url or item.doc_id or "").split("#", 1)[0]
         if page in seen:
             continue
         seen.add(page)
@@ -177,7 +177,7 @@ def _page_answers(pages: List[Any], limit: int = 3) -> List[Dict[str, Any]]:
             "title": item.product_name,
             "url": item.url,
             "passage": str(item.description or item.snippet or "")[:1500],
-            "score": item.score,
+            "score": item.score, "media": item.media, "citations": item.citations,
         })
         if len(answers) == limit:
             break
@@ -221,8 +221,8 @@ def execute_mcp_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         candidates = res.results
         # One company may keep a catalog, knowledge pages, or both, and one question can
         # touch both. Pages answer; products are triaged. Neither is dropped for the other.
-        pages = [c for c in candidates if getattr(c, "doc_type", "product") == "page"]
-        products = [c for c in candidates if getattr(c, "doc_type", "product") != "page"]
+        pages = [c for c in candidates if getattr(c, "doc_type", "product") in {"page", "media"}]
+        products = [c for c in candidates if getattr(c, "doc_type", "product") not in {"page", "media"}]
         answers = _page_answers(pages)
         product_summary = _product_summary(products)
         total_matched = len(products)
@@ -323,7 +323,7 @@ def execute_mcp_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
 
         doc_type = str(arguments.get("doc_type") or "").strip().lower()
         req = SearchRequest(query=query, brand_hint=brand_hint, limit=limit, company_id=company_id,
-                            doc_type=doc_type if doc_type in {"product", "page"} else None)
+                            doc_type=doc_type if doc_type in {"product", "page", "media"} else None)
         res = search_service.search(req)
 
         formatted_items = []
@@ -340,7 +340,7 @@ def execute_mcp_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
                 "image_url": p.image_url,
                 "similarity_score": f"{p.score}%",
                 "matched_signals": p.matched_fields,
-                "doc_type": p.doc_type,
+                "doc_type": p.doc_type, "media": p.media, "citations": p.citations,
             })
 
         return {

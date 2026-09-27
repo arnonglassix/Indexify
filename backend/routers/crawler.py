@@ -219,10 +219,13 @@ def _page_files(request: Request) -> List[Tuple[str, Path]]:
     if company_id:
         run_root = crawler_service.get_output_root(company_id)
         run_dir = Path(run_root) / "companies" / company_id if run_root else None
+        status = crawler_service.get_status(tail_lines=0, company_id=company_id)
+        abandoned = not status.running and (status.stopped or status.last_exit_code not in (None, 0))
         # Publishing turns the run's folder into the active catalog, so the run path
         # stops existing the moment a crawl finishes. Read the published copy then,
         # instead of reporting that nothing was captured.
-        base = run_dir if run_dir is not None and run_dir.exists() else active_company_dir(settings.OUT_ROOT, company_id)
+        # Keep interrupted drafts on disk for recovery, but display last-good pages.
+        base = run_dir if not abandoned and run_dir is not None and run_dir.exists() else active_company_dir(settings.OUT_ROOT, company_id)
     else:
         base = settings.OUT_ROOT
     # A company's sources sit one level down; searching deeper walks the page caches.
