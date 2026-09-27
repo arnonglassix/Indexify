@@ -82,21 +82,47 @@ def test_an_idle_companys_status_is_reused_until_something_changes(tmp_path, mon
     automation_service.__dict__.pop("_status_cache", None)
 
 
-def test_a_company_being_crawled_is_always_shown_live(monkeypatch):
+def test_a_company_being_crawled_is_shown_live_but_shared_between_screens(tmp_path, monkeypatch):
+    """Several screens poll a crawling company together. They share one computation for
+    less than any polling interval; a job event or a moment later, it is rebuilt."""
     from backend.services.automation_service import automation_service
 
     crawling = SimpleNamespace(running=True, active_company_id="acme")
     monkeypatch.setattr("backend.services.crawler_service.crawler_service.get_status", lambda *a, **k: crawling)
     monkeypatch.setattr(automation_service, "queue_snapshot",
                         lambda: {"running_company_id": None, "pending": [], "running_phase": None, "pending_count": 0})
+    monkeypatch.setattr(automation_service, "_jobs_file", lambda cid: tmp_path / f"{cid}.jsonl")
     built = []
     monkeypatch.setattr(automation_service, "_compute_company_status", lambda cid: built.append(cid) or {"builds": len(built)})
     automation_service.__dict__.pop("_status_cache", None)
 
     automation_service.get_company_status("acme")
     automation_service.get_company_status("acme")
+    assert built == ["acme"]
+    assert automation_service.BUSY_STATUS_TTL_SEC < 2.5  # the crawl screen's fastest poll
 
-    assert built == ["acme", "acme"]
+    automation_service.append_job("acme", {"event": "page"})
+    automation_service.get_company_status("acme")
+    monkeypatch.setattr(automation_service, "BUSY_STATUS_TTL_SEC", 0.0)
+    automation_service.get_company_status("acme")
+    assert built == ["acme", "acme", "acme"]
+    automation_service.__dict__.pop("_status_cache", None)
+
+
+def test_recent_jobs_are_read_from_the_end_of_a_long_log(tmp_path, monkeypatch):
+    import json
+
+    from backend.services import automation_service as module
+
+    log = tmp_path / "acme.jsonl"
+    log.write_text("".join(json.dumps({"event": "step", "n": n}) + "\n" for n in range(20000)), encoding="utf-8")
+    monkeypatch.setattr(module.automation_service, "_jobs_file", lambda cid: str(log))
+    monkeypatch.setattr(module, "_TAIL_CHUNK", 256)  # many chunk boundaries, some mid-line
+
+    jobs = module.automation_service.recent_jobs("acme", 5)
+
+    assert [job["n"] for job in jobs] == [19999, 19998, 19997, 19996, 19995]
+    assert module._tail_lines(str(log), 0) == [] and len(module._tail_lines(str(log), 30000)) == 20000
 
 
 def test_re_saving_an_unchanged_queue_keeps_the_cached_status(tmp_path, monkeypatch):

@@ -57,7 +57,8 @@ from .boilerplate import strip_repeated_blocks
 from .readable import extract_readable
 from .discovery import discover_urls
 
-PRODUCT_ROWS_FLUSH_SIZE = 1
+# Rows are buffered and appended in batches of this size; the rest is written at the end.
+PRODUCT_ROWS_FLUSH_SIZE = 50
 
 
 @dataclass
@@ -289,6 +290,10 @@ def crawl_site(
     catalog_entries_path = os.path.join(site_dir, "catalog_entries.jsonl")
     pages_path = os.path.join(site_dir, "pages.jsonl")
     media_path = os.path.join(site_dir, "media.jsonl")
+    # An existing media.jsonl, even empty, tells the media service this crawl took its own
+    # inventory (a missing one means "derive images from the pages"). It is created at the
+    # first fetched page, as before, but only once rather than reopened for every page.
+    media_file_ready = False
     report_path = os.path.join(site_dir, "report.json")
     page_cache = PageCache(site_dir, cfg)
     pages_reused = pages_changed = http_not_modified = fetch_failures = 0
@@ -888,7 +893,11 @@ def crawl_site(
             from .media import discover_media
             captured_media = list(cached.get('media') or []) if not_modified else discover_media(html, url)
             captured_media = [m for m in captured_media if includes(cfg, 'images' if m['kind'] == 'image' else 'videos')]
-            write_jsonl(media_path, captured_media)
+            if captured_media:
+                write_jsonl(media_path, captured_media)
+            elif not media_file_ready:
+                open(media_path, "a", encoding="utf-8").close()
+            media_file_ready = True
             if cache_matches:
                 pages_reused += 1
             else:

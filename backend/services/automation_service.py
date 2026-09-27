@@ -12,6 +12,27 @@ import uuid
 from typing import Any, Dict, List, Optional, Set
 
 from ..core.config import settings
+
+_TAIL_CHUNK = 64 * 1024
+
+
+def _tail_lines(path: str, count: int) -> List[str]:
+    """The last `count` lines of a file, read backwards from its end in chunks, so the
+    cost follows the lines wanted rather than the length of the whole history."""
+    if count <= 0:
+        return []
+    with open(path, "rb") as handle:
+        end = handle.seek(0, os.SEEK_END)
+        data, position = b"", end
+        while position > 0 and data.count(b"\n") <= count:
+            step = min(_TAIL_CHUNK, position)
+            position -= step
+            handle.seek(position)
+            data = handle.read(step) + data
+    lines = data.decode("utf-8", errors="replace").splitlines()
+    if position > 0:
+        lines = lines[1:]  # the first line read may start mid-line
+    return lines[-count:]
 from .catalog_storage import active_manifest, atomic_json, publication_pending, _company_id
 
 logger = logging.getLogger("holycow.automation_service")
@@ -177,10 +198,10 @@ class AutomationService:
         line = json.dumps({**event, "company_id": cid, "ts": int(time.time())}, ensure_ascii=False)
         with self._lock:
             path = self._jobs_file(cid)
+            # Advisory history: recovery reads the crawl's own state, not this log, so
+            # the event is not forced to disk.
             with open(path, "a", encoding="utf-8") as handle:
                 handle.write(line + "\n")
-                handle.flush()
-                os.fsync(handle.fileno())
         self.invalidate_status()
 
     def recent_jobs(self, company_id: str, limit: int = 20) -> List[Dict[str, Any]]:
@@ -189,8 +210,7 @@ class AutomationService:
         if not os.path.exists(path):
             return []
         try:
-            with open(path, "r", encoding="utf-8") as handle:
-                lines = handle.readlines()[-limit:]
+            lines = _tail_lines(path, limit)
             rows = []
             for line in lines:
                 line = line.strip()
@@ -1102,6 +1122,7 @@ class AutomationService:
     # knows about (a job event, the queue, a phase, saved indexes or schedule) discards
     # it at once; the limit only bounds changes made to the files from outside.
     STATUS_TTL_SEC = 10.0
+    BUSY_STATUS_TTL_SEC = 2.0
 
     def invalidate_status(self) -> None:
         self.__dict__["_status_version"] = self.__dict__.get("_status_version", 0) + 1
@@ -1112,23 +1133,23 @@ class AutomationService:
 
         cid = str(company_id or "").strip().lower()
         snap = self.queue_snapshot()
-        crawler = crawler_service.get_status()
-        # A company being crawled, queued or recovered is always shown live.
+        crawler = crawler_service.get_status(tail_lines=0)
+        # A company being crawled, queued or recovered is shown live: its entry lives only
+        # BUSY_STATUS_TTL_SEC, less than any screen's polling interval, so screens polling
+        # together share one computation without anyone seeing an older state.
         busy = (snap["running_company_id"] == cid or cid in snap["pending"] or cid in self._interrupted
                 or (crawler.running and crawler.active_company_id == cid))
         version = self.__dict__.get("_status_version", 0)
         cache = self.__dict__.setdefault("_status_cache", {})
         hit = cache.get(cid)
         now = time.monotonic()
-        if not busy and hit and hit[0] == version and now - hit[1] < self.STATUS_TTL_SEC:
+        ttl = self.BUSY_STATUS_TTL_SEC if busy else self.STATUS_TTL_SEC
+        if hit and hit[0] == version and hit[3] == busy and now - hit[1] < ttl:
             return copy.deepcopy(hit[2])
         status = self._compute_company_status(cid)
-        if busy:
-            cache.pop(cid, None)
-        else:
-            # Stamped with the version read before building: a change made meanwhile
-            # leaves this entry already stale.
-            cache[cid] = (version, now, copy.deepcopy(status))
+        # Stamped with the version read before building: a change made meanwhile
+        # leaves this entry already stale.
+        cache[cid] = (version, now, copy.deepcopy(status), busy)
         return status
 
     def _compute_company_status(self, company_id: str) -> Dict[str, Any]:
