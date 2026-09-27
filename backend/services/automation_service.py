@@ -104,6 +104,10 @@ class AutomationService:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
             self._interrupted = dict(data.get("interrupted") or {})
+            for interrupted_cid, interrupted in list(self._interrupted.items()):
+                published_at = int(active_manifest(settings.OUT_ROOT, interrupted_cid).get("published_at") or 0)
+                if published_at > int(interrupted.get("interrupted_at") or 0) > 0:
+                    self._interrupted.pop(interrupted_cid, None)
             for job in data.get("pending") or []:
                 cid = str(job.get("company_id") or "")
                 if cid and cid not in self._queue:
@@ -745,6 +749,10 @@ class AutomationService:
             self._running_phase = "crawling"
             self._running_output_root = crawler_service.get_output_root(cid)
             self._running_pid = crawler_service.process_id()
+            # A new live run supersedes an older interrupted job for this company.
+            # Keeping that marker makes the portal report "interrupted" even after
+            # the replacement run is published successfully.
+            self._interrupted.pop(cid, None)
             self._queue = [item for item in self._queue if item != cid]
             self._pending_jobs.pop(cid, None)
             self._persist_state()

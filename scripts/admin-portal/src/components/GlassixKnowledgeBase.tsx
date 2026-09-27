@@ -8,6 +8,7 @@ interface GlassixKnowledgeBaseProps {
     company: Company;
     keys: ApiKeys;
     onToast: (msg: string, type: 'info' | 'success' | 'error') => void;
+    onSaved?: () => void;
 }
 
 interface FormState {
@@ -46,7 +47,7 @@ const STAGES: Record<string, [string, string]> = {
 /** The company's Glassix knowledge base connection: switched on with one checkbox, which
  *  opens the settings, a connection test, the category of each source, and pushes with
  *  their progress. */
-export function GlassixKnowledgeBase({ company, keys, onToast }: GlassixKnowledgeBaseProps) {
+export function GlassixKnowledgeBase({ company, keys, onToast, onSaved }: GlassixKnowledgeBaseProps) {
     const { lang, dir } = useI18n();
     const he = lang === 'he';
     const companyId = company.company_id;
@@ -55,7 +56,10 @@ export function GlassixKnowledgeBase({ company, keys, onToast }: GlassixKnowledg
     const [mapping, setMapping] = useState<Record<string, string>>({});
     const [sources, setSources] = useState<string[]>([]);
     const [categories, setCategories] = useState<string[]>([]);
-    const [busy, setBusy] = useState<'' | 'save' | 'test' | 'push' | 'import'>('');
+    const [categoriesLoaded, setCategoriesLoaded] = useState(false);
+    const [selectedCategory, setSelectedCategory] = useState('');
+    const [selectedSource, setSelectedSource] = useState('');
+    const [busy, setBusy] = useState<'' | 'save' | 'test' | 'categories' | 'push' | 'import' | 'dismiss'>('');
     const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
     const [loadError, setLoadError] = useState('');
     // Set when a push is asked for, until its result arrives: the thread may not have
@@ -70,6 +74,12 @@ export function GlassixKnowledgeBase({ company, keys, onToast }: GlassixKnowledg
 
     useEffect(() => {
         let cancelled = false;
+        setSources([]);
+        setCategories([]);
+        setCategoriesLoaded(false);
+        setSelectedCategory('');
+        setSelectedSource('');
+        setTestResult(null);
         api.loadGlassixKb(keys, companyId)
             .then((data) => {
                 if (cancelled) return;
@@ -81,7 +91,10 @@ export function GlassixKnowledgeBase({ company, keys, onToast }: GlassixKnowledg
                     api.testGlassixKb(keys, companyId, {})
                         .then((result) => {
                             if (cancelled) return;
-                            if (result.ok) setCategories(result.categories || []);
+                            if (result.ok) {
+                                setCategories(result.categories || []);
+                                setCategoriesLoaded(true);
+                            }
                             else setTestResult({ ok: false, message: result.error || '' });
                         })
                         .catch(() => undefined);
@@ -149,6 +162,7 @@ export function GlassixKnowledgeBase({ company, keys, onToast }: GlassixKnowledg
 
     const save = () => act('save', async () => {
         apply(await api.saveGlassixKb(keys, companyId, settings()));
+        onSaved?.();
         onToast(he ? 'הגדרות Glassix נשמרו' : 'Glassix settings saved', 'success');
     });
 
@@ -168,15 +182,18 @@ export function GlassixKnowledgeBase({ company, keys, onToast }: GlassixKnowledg
         onToast(he ? 'הועתקו פרטי Glassix מהגדרות השרת' : 'Copied the server Glassix settings', 'success');
     });
 
-    const test = () => act('test', async () => {
+    const test = (kind: 'test' | 'categories' = 'test') => act(kind, async () => {
         setTestResult(null);
         const result = await api.testGlassixKb(keys, companyId, settings());
         const who = result.user_name ? ` (${result.user_name} @ ${result.workspace})` : '';
         const unsaved = dirty ? (he ? ' שימו לב: נבדקו הערכים שבטופס, והם עדיין לא נשמרו.' : ' Note: the form values were tested and are not saved yet.') : '';
         if (result.ok) {
             setCategories(result.categories || []);
+            setCategoriesLoaded(true);
             setTestResult({ ok: true, message: (he ? `החיבור הצליח${who}. נמצאו ${(result.categories || []).length} קטגוריות ב-Glassix.` : `Connected${who}. ${(result.categories || []).length} categories found in Glassix.`) + unsaved });
         } else {
+            setCategories([]);
+            setCategoriesLoaded(false);
             setTestResult({ ok: false, message: (result.error || (he ? 'החיבור נכשל' : 'Connection failed')) + unsaved });
         }
     });
@@ -186,6 +203,11 @@ export function GlassixKnowledgeBase({ company, keys, onToast }: GlassixKnowledg
         const data = await api.pushGlassixKb(keys, companyId);
         setView((previous) => (previous ? { ...previous, status: data.status } : data));
         if (!data.started) onToast(he ? 'דחיפה כבר רצה; היא תרוץ שוב מיד אחריה' : 'A push is already running; it runs again right after', 'info');
+    });
+
+    const dismiss = () => act('dismiss', async () => {
+        const data = await api.dismissGlassixKbStatus(keys, companyId);
+        setView((previous) => (previous ? { ...previous, status: data.status } : data));
     });
 
     const status = view.status;
@@ -257,6 +279,44 @@ export function GlassixKnowledgeBase({ company, keys, onToast }: GlassixKnowledg
                         <p className="meta">{he
                             ? 'המערכת לא יוצרת קטגוריות: Glassix מאפשר ליצור אותן רק בממשק שלו. כל מקור נכנס לקטגוריה קיימת בשם שבחרתם, ובלי בחירה לקטגוריה בשם המקור.'
                             : 'Categories are not created here: Glassix creates them only in its own interface. Each source goes to the existing category you choose, or to one named like the source.'}</p>
+                        <div className="inline" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+                            <button className="btn ghost btn-xs" disabled={busy !== ''} onClick={() => void test('categories')}>
+                                {busy === 'categories' ? '...' : (he ? 'משוך קטגוריות קיימות מ-Glassix' : 'Load existing Glassix categories')}
+                            </button>
+                            <span className="meta" role="status">{categoriesLoaded
+                                ? (he ? `נטענו ${categories.length} קטגוריות קיימות` : `${categories.length} existing categories loaded`)
+                                : (he ? 'משכו קטגוריות כדי לבחור שיוך למקור' : 'Load categories to assign a source')}</span>
+                        </div>
+                        {categoriesLoaded && categories.length > 0 && sources.length > 0 && (
+                            <div className="glassix-kb-assign" role="group" aria-label={he ? 'שיוך מקור לקטגוריית Glassix' : 'Assign source to Glassix category'}>
+                                <label>
+                                    <span className="label">{he ? 'קטגוריה קיימת' : 'Existing category'}</span>
+                                    <select className="input" aria-label={he ? 'בחרו קטגוריה קיימת' : 'Choose existing category'}
+                                        value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)}>
+                                        <option value="">{he ? 'בחרו קטגוריה' : 'Choose a category'}</option>
+                                        {categories.map((name) => <option key={name} value={name}>{name}</option>)}
+                                    </select>
+                                </label>
+                                <label>
+                                    <span className="label">{he ? 'מקור / אינדקס' : 'Source / index'}</span>
+                                    <select className="input" aria-label={he ? 'בחרו מקור לשיוך' : 'Choose source to assign'}
+                                        value={selectedSource} onChange={(event) => setSelectedSource(event.target.value)}>
+                                        <option value="">{he ? 'בחרו מקור' : 'Choose a source'}</option>
+                                        {sources.map((name) => <option key={name} value={name}>{name}</option>)}
+                                    </select>
+                                </label>
+                                <button className="btn btn-xs" disabled={busy !== '' || !categories.includes(selectedCategory) || !sources.includes(selectedSource)}
+                                    onClick={() => setMapping({ ...mapping, [selectedSource]: selectedCategory })}>
+                                    {he ? 'שייך למקור' : 'Assign to source'}
+                                </button>
+                                <span className="meta">{he ? 'לאחר השיוך לחצו שמור. השמירה אינה מפרסמת ל-Glassix.'
+                                    : 'After assigning, click Save. Saving does not publish to Glassix.'}</span>
+                            </div>
+                        )}
+                        {categoriesLoaded && categories.length === 0 && (
+                            <p className="meta">{he ? 'לא נמצאו קטגוריות. צרו קטגוריה בממשק Glassix ומשכו שוב.'
+                                : 'No categories found. Create one in Glassix and load again.'}</p>
+                        )}
                         {missingRows.length > 0 && (
                             <p className="status-error" role="alert">{he
                                 ? `${missingRows.length} מקורות ממופים לקטגוריה שלא קיימת ב-Glassix. צרו אותה ב-Glassix או בחרו קטגוריה קיימת, אחרת הפריטים שלהם לא יישלחו.`
@@ -338,7 +398,7 @@ export function GlassixKnowledgeBase({ company, keys, onToast }: GlassixKnowledg
                 </div>
             )}
 
-            {!watching && status.state !== 'idle' && status.state !== 'running' && (
+            {!watching && !status.dismissed_at && status.state !== 'idle' && status.state !== 'running' && (
                 <div className={`section glassix-kb-result ${status.state === 'done' ? 'ok' : 'bad'}`} role={status.state === 'failed' ? 'alert' : 'status'} data-testid="glassix-kb-result">
                     <div className="label">
                         {status.state === 'done' ? (he ? 'הדחיפה האחרונה הושלמה' : 'The last push completed')
@@ -346,6 +406,7 @@ export function GlassixKnowledgeBase({ company, keys, onToast }: GlassixKnowledg
                                 : (he ? 'הדחיפה האחרונה נכשלה, ולא נשלח כלום' : 'The last push failed; nothing was sent')}
                         {status.finished_at ? ` · ${new Date(status.finished_at * 1000).toLocaleString(he ? 'he-IL' : 'en-US')}` : ''}
                     </div>
+                    <button type="button" className="btn ghost btn-xs" disabled={busy !== ''} onClick={() => void dismiss()}>{he ? 'הסר הודעה' : 'Dismiss message'}</button>
                     {status.error ? <p className="status-error">{status.error}</p> : null}
                     {status.state !== 'failed' && (
                         <div className="chip-row">

@@ -95,6 +95,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
     const [recalibrating, setRecalibrating] = useState<number | null>(null);
     // The calibration dialog: which index, and what the operator says the crawl missed.
     const [calibrateTarget, setCalibrateTarget] = useState<{ name: string; url: string } | null>(null);
+    const [calibrationPreview, setCalibrationPreview] = useState<api.CalibrationPreview | null>(null);
     // The index whose files dialog is open.
     const [uploadTarget, setUploadTarget] = useState<string | null>(null);
     const [noteText, setNoteText] = useState('');
@@ -217,9 +218,15 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                 : '';
         }
         const blocked = plan.exclude_url_patterns.join(', ');
+        const verified = plan.verified_discovery;
+        const route = verified
+            ? (lang === 'he'
+                ? ` · אומת API ציבורי: ${verified.readable_articles} דפי טקסט מתוך ${verified.articles} מאמרים${verified.limited ? ' לפחות, הספירה חלקית' : ''}`
+                : ` · public API verified: ${verified.readable_articles} text pages from ${verified.articles} articles${verified.limited ? ' at least, count incomplete' : ''}`)
+            : '';
         return lang === 'he'
-            ? ` · ${plan.sitemap_pages ? `${plan.sitemap_pages} דפים ב-sitemap` : 'אין sitemap'} · ${plan.include_url_patterns.length ? `רק ${plan.include_url_patterns.join(', ')}` : 'כל האתר'}${blocked ? ` · נחסמו ${blocked}` : ''} · ${plan.use_playwright ? 'עם דפדפן' : 'בלי דפדפן'} · תקרה ${plan.max_pages}${plan.polite_mode ? ' · מצב נימוס (האתר מוגן)' : ''}`
-            : ` · ${plan.sitemap_pages ? `${plan.sitemap_pages} sitemap pages` : 'no sitemap'} · ${plan.include_url_patterns.length ? `only ${plan.include_url_patterns.join(', ')}` : 'whole site'}${blocked ? ` · excluded ${blocked}` : ''} · ${plan.use_playwright ? 'browser' : 'no browser'} · ceiling ${plan.max_pages}${plan.polite_mode ? ' · polite mode (protected site)' : ''}`;
+            ? ` · ${plan.sitemap_pages ? `${plan.sitemap_pages} דפים ב-sitemap` : 'אין sitemap'}${route} · ${plan.include_url_patterns.length ? `רק ${plan.include_url_patterns.join(', ')}` : 'כל האתר'}${blocked ? ` · נחסמו ${blocked}` : ''} · ${plan.use_playwright ? 'עם דפדפן' : 'בלי דפדפן'} · תקרה ${plan.max_pages}${plan.polite_mode ? ' · מצב נימוס (האתר מוגן)' : ''}`
+            : ` · ${plan.sitemap_pages ? `${plan.sitemap_pages} sitemap pages` : 'no sitemap'}${route} · ${plan.include_url_patterns.length ? `only ${plan.include_url_patterns.join(', ')}` : 'whole site'}${blocked ? ` · excluded ${blocked}` : ''} · ${plan.use_playwright ? 'browser' : 'no browser'} · ceiling ${plan.max_pages}${plan.polite_mode ? ' · polite mode (protected site)' : ''}`;
     };
 
     // Per-row AI (re-)calibration: probe the index's start URL, generate a fresh
@@ -233,6 +240,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
         }
         setRecalibrating(idx);
         setNoteText('');
+        setCalibrationPreview(null);
         setCalibrateTarget({ name: item.name, url });
     };
 
@@ -244,16 +252,38 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
         return he ? 'פתוחה' : 'Open';
     };
 
+    const previewStatusLabel = (preview: api.CalibrationPreview): string => {
+        if (preview.status === 'captured') return lang === 'he' ? 'חולץ דף לדוגמה' : 'Sample page extracted';
+        if (preview.reason === 'pages_disabled') return lang === 'he' ? 'איסוף דפי תוכן כבוי במקור הזה' : 'Page collection is disabled for this source';
+        if (preview.status === 'blocked') return lang === 'he' ? 'האתר חסם את דף הניסיון' : 'The site blocked the sample page';
+        if (preview.reason === 'below_text_threshold') return lang === 'he' ? 'לא נמצא בדף מספיק טקסט לסף שנקבע' : 'This page is below the text threshold';
+        if (preview.reason === 'no_product_on_page') return lang === 'he' ? 'לא זוהה מוצר בדף הניסיון' : 'No product was identified on the sample page';
+        return lang === 'he' ? 'לא ניתן לחלץ את דף הניסיון' : 'Could not extract the sample page';
+    };
+
+    const previewFieldLabel = (field: string): string => {
+        const labels: Record<string, [string, string]> = {
+            product_name: ['שם מוצר', 'Product name'], model: ['מודל', 'Model'],
+            catalog_number: ['מספר קטלוגי', 'Catalog number'], sku: ['מק״ט', 'SKU'],
+            brand: ['מותג', 'Brand'], price: ['מחיר', 'Price'],
+            product_description: ['תיאור', 'Description'], source: ['מקור הטקסט', 'Text source'],
+            media_count: ['פריטי מדיה בדף', 'Media items on page'],
+        };
+        return labels[field]?.[lang === 'he' ? 0 : 1] || field;
+    };
+
     const closeCalibration = () => {
         if (probing) return;
         setCalibrateTarget(null);
         setRecalibrating(null);
+        setCalibrationPreview(null);
     };
 
     // Calibrate from the site and, when given, from the operator's note; saved at once.
     const submitCalibration = async () => {
         if (!calibrateTarget) return;
         setProbing(true);
+        setCalibrationPreview(null);
         try {
             const res = await api.calibrateIndex(keys, {
                 vendor_name: calibrateTarget.name,
@@ -265,9 +295,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
             });
             const noteLine = res.note?.explanation ? ` · ${res.note.explanation}` : '';
             onToast((lang === 'he' ? `"${calibrateTarget.name}" כויל ונשמר` : `"${calibrateTarget.name}" calibrated and saved`) + calibrationNote(res.recipe) + noteLine, 'success');
-            setCalibrateTarget(null);
-            setRecalibrating(null);
-            setNoteText('');
+            setCalibrationPreview(res.preview);
             await loadIndexes(false);
         } catch (err) {
             onToast(`${lang === 'he' ? 'כיול נכשל' : 'Calibration failed'}: ${err instanceof Error ? err.message : String(err)}`, 'error');
@@ -382,9 +410,32 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                             />
                             <p className="meta" style={{ marginTop: 6 }}>
                                 {lang === 'he'
-                                    ? 'הכיול קורא את האתר ואת ההערה ושומר את ההגדרות מיד. אחרי הסחיבה הבאה ההערה נבדקת ומסומנת נפתרה או לא נפתרה, והמודל לומד ממה שעבד.'
-                                    : 'Calibration reads the site and the note and saves at once. After the next crawl the note is checked and marked resolved or not, and the model learns from what worked.'}
+                                    ? 'הכיול קורא את האתר, מנסה לחלץ דף אחד ומציג כאן את התוצאה. ההגדרות נשמרות; דף הניסיון אינו נשלח ל-Glassix. פרסום תוצאות סחיבה ל-Glassix נעשה רק כשהאפשרות מסומנת.'
+                                    : 'Calibration reads the site, extracts one sample page, and shows it here. Settings are saved; the sample is not sent to Glassix. Crawl results are published to Glassix only when that option is enabled.'}
                             </p>
+                            {calibrationPreview && (
+                                <div className="section" aria-live="polite" style={{ marginTop: 12 }}>
+                                    <div className="label">{lang === 'he' ? 'תוצאת סחיבה לדוגמה · דף אחד' : 'Sample crawl result · one page'}</div>
+                                    <div className={`chip ${calibrationPreview.status === 'captured' ? 'ok' : ''}`}>
+                                        {previewStatusLabel(calibrationPreview)}
+                                    </div>
+                                    <div className="meta" dir="ltr" style={{ overflowWrap: 'anywhere', marginTop: 8 }}>{calibrationPreview.url}</div>
+                                    {calibrationPreview.title && <div className="product-name" style={{ marginTop: 8 }}>{calibrationPreview.title}</div>}
+                                    {calibrationPreview.kind === 'content' && calibrationPreview.status === 'captured' && (
+                                        <div className="meta">{lang === 'he' ? `${calibrationPreview.word_count} מילים` : `${calibrationPreview.word_count} words`}</div>
+                                    )}
+                                    {Object.entries(calibrationPreview.fields).filter(([key]) => key !== 'product_description').map(([key, value]) => (
+                                        <div key={key} className="meta" style={{ overflowWrap: 'anywhere' }}>
+                                            <strong>{previewFieldLabel(key)}:</strong> {value}
+                                        </div>
+                                    ))}
+                                    {calibrationPreview.excerpt && (
+                                        <div dir="auto" style={{ marginTop: 10, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 240, overflowY: 'auto' }}>
+                                            {calibrationPreview.excerpt}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
                             {previous.length > 0 && (
                                 <div className="section">
                                     <div className="label">{lang === 'he' ? 'הערות קודמות' : 'Previous notes'}</div>
@@ -401,9 +452,9 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                                 </div>
                             )}
                             <div className="inline" style={{ justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
-                                <button className="btn ghost" onClick={closeCalibration} disabled={probing}>{lang === 'he' ? 'ביטול' : 'Cancel'}</button>
+                                <button className="btn ghost" onClick={closeCalibration} disabled={probing}>{lang === 'he' ? (calibrationPreview ? 'סגור' : 'ביטול') : (calibrationPreview ? 'Close' : 'Cancel')}</button>
                                 <button className="btn" onClick={() => { void submitCalibration(); }} disabled={probing}>
-                                    {probing ? (lang === 'he' ? 'מכייל...' : 'Calibrating...') : (lang === 'he' ? 'כייל ושמור' : 'Calibrate & save')}
+                                    {probing ? (lang === 'he' ? 'מכייל ובודק דף...' : 'Calibrating and testing a page...') : (lang === 'he' ? (calibrationPreview ? 'כייל שוב' : 'כייל ושמור') : (calibrationPreview ? 'Calibrate again' : 'Calibrate & save'))}
                                 </button>
                             </div>
                         </div>

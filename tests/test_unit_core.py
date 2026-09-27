@@ -9,8 +9,10 @@ from pipeline.crawler import (
     safe_filename,
 )
 from pipeline.crawler.zendesk import (
+    contextual_article_title,
     is_cloudflare_challenge_html,
     is_cloudflare_challenge_response,
+    list_help_center_articles,
     parse_help_center_target,
 )
 from pipeline.glassix import build_snippet, chunk_text, export_vendor_products_txt, fingerprint, pick_category_id
@@ -47,6 +49,51 @@ def test_is_cloudflare_challenge_response() -> None:
     assert is_cloudflare_challenge_response(403, body)
     assert not is_cloudflare_challenge_response(200, body)
     assert not is_cloudflare_challenge_response(403, "<html>access denied</html>")
+
+
+def test_zendesk_article_listing_stays_in_category_and_host(monkeypatch) -> None:
+    first = "https://help.example.com/api/v2/help_center/he/categories/123/articles.json?page[size]=100"
+    second = "https://help.example.com/api/v2/help_center/he/categories/123/articles.json?page[after]=next"
+    payloads = {
+        first: {"articles": [{"html_url": "https://help.example.com/hc/he/articles/1", "title": "ניקוי המסנן", "body": "A", "section_id": 77},
+                             {"html_url": "https://other.example.com/hc/he/articles/2", "title": "JIMMY", "body": "B"}],
+                "meta": {"has_more": True}, "links": {"next": second}},
+        second: {"articles": [{"html_url": "https://help.example.com/hc/he/articles/3", "title": "JIMMY", "body": "C"}],
+                 "meta": {"has_more": False}, "links": {}},
+        "https://help.example.com/api/v2/help_center/he/sections/77.json":
+            {"section": {"name": "Jimmy H11 Pro"}},
+    }
+
+    class Response:
+        status_code = 200
+
+        def __init__(self, payload):
+            self.payload = payload
+
+        def json(self):
+            return self.payload
+
+    monkeypatch.setattr("pipeline.crawler.zendesk.fetch", lambda _session, url: Response(payloads[url]))
+    articles, limited = list_help_center_articles(None, "https://help.example.com/hc/he/categories/123-JIMMY",
+                                                  ["help.example.com"], 10)
+    assert [row["html_url"].rsplit("/", 1)[-1] for row in articles] == ["1", "3"]
+    assert not limited
+    assert contextual_article_title("JIMMY", articles[0]) == "JIMMY | H11 Pro | ניקוי המסנן"
+
+
+def test_zendesk_listing_marks_unsafe_pagination_as_incomplete(monkeypatch) -> None:
+    class Response:
+        status_code = 200
+
+        def json(self):
+            return {"articles": [{"html_url": "https://help.example.com/hc/he/articles/1", "title": "Filter"}],
+                    "meta": {"has_more": True}, "links": {"next": "https://other.example.com/articles.json"}}
+
+    monkeypatch.setattr("pipeline.crawler.zendesk.fetch", lambda *_args: Response())
+    articles, limited = list_help_center_articles(None, "https://help.example.com/hc/he/categories/123-JIMMY",
+                                                  ["help.example.com"], 10)
+    assert len(articles) == 1
+    assert limited is True
 
 
 def test_extract_links_and_safe_filename() -> None:
@@ -390,5 +437,3 @@ def test_jsonl_roundtrip(tmp_path) -> None:
     write_jsonl(str(path), [{"url": "a"}, {"url": "b"}])
     rows = load_jsonl(str(path))
     assert [r["url"] for r in rows] == ["a", "b"]
-
-

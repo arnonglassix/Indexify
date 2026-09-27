@@ -18,6 +18,7 @@ exactly when the old calibration fell back to a catalog recipe for a content sit
 from __future__ import annotations
 
 import math
+import html as html_module
 from collections import Counter
 from typing import Any, Dict, List, Optional, Sequence
 from urllib.parse import urljoin, urlparse
@@ -26,7 +27,11 @@ import requests
 from bs4 import BeautifulSoup
 
 from pipeline.crawler.discovery import discover_urls
+from pipeline.crawler.collection import includes
+from pipeline.crawler.media import discover_media
 from pipeline.crawler.politeness import POLITE_DEFAULTS, POLITE_FIELDS, detect_protection
+from pipeline.crawler.readable import extract_readable
+from pipeline.crawler.zendesk import contextual_article_title, list_help_center_articles, parse_help_center_target
 
 from ..core.http_safety import public_http_get
 
@@ -44,9 +49,12 @@ THIN_PAGE_WORDS = 80
 MIN_PAGES, MAX_PAGES = 50, 5000
 
 
-class SafeSession:
+class SafeSession(requests.Session):
     """The part of requests.Session that discovery uses, sent through the pinned
     public transport so a sitemap cannot point the server at an internal address."""
+
+    def __init__(self):
+        super().__init__()
 
     def get(self, url: str, timeout: float = 20, allow_redirects: bool = True):
         try:
@@ -134,6 +142,40 @@ def _page_ceiling(pages: int, current: Optional[int]) -> int:
     return max(MIN_PAGES, min(MAX_PAGES, int(math.ceil(pages * 1.5 / 10.0) * 10)))
 
 
+def _zendesk_article_probe(session: Any, start_url: str, host: str, current: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Verify a supported public route with the same article reader as the crawler.
+
+    Metadata alone is insufficient: an article collection can consist entirely of
+    short or video-only pages that cannot become text knowledge.
+    """
+    if not parse_help_center_target(start_url) or not includes(current, "pages"):
+        return None
+    try:
+        articles, limited = list_help_center_articles(session, start_url, [host], MAX_PAGES)
+    except Exception:
+        return None
+    if not articles:
+        return None
+    readable = 0
+    sample_url = ""
+    for article in articles:
+        title = contextual_article_title(str(current.get("name") or ""), article)
+        body = str(article.get("body") or "")
+        url = str(article.get("html_url") or "")
+        markup = f"<html><title>{html_module.escape(title)}</title><main><h1>{html_module.escape(title)}</h1>{body}</main></html>"
+        media = [item for item in discover_media(markup, url)
+                 if includes(current, "images" if item["kind"] == "image" else "videos")]
+        if extract_readable(url, markup, min_words=max(0, int(current.get("min_words") or 25)),
+                            include_media=bool(media)) is not None:
+            readable += 1
+            if not sample_url:
+                sample_url = url
+    if not readable:
+        return None
+    return {"method": "zendesk_help_center_api", "articles": len(articles),
+            "readable_articles": readable, "limited": limited, "sample_url": sample_url}
+
+
 def calibrate_content_source(
     start_url: str,
     *,
@@ -205,21 +247,44 @@ def calibrate_content_source(
         politeness = dict(POLITE_DEFAULTS)
         polite_line = (f"הופעל מצב נימוס: השהיה של {POLITE_DEFAULTS['request_delay_sec']:g} שניות, "
                        f"עד {POLITE_DEFAULTS['max_requests_per_minute']} בקשות לדקה, כיבוד robots.txt")
-        if protection == "rate_limited":
+        blocked_page = (protection == "rate_limited" or
+                        (getattr(start_response, "status_code", 0) in {403, 429, 503} and protection == "cloudflare"))
+        if blocked_page:
             # While the site refuses us, what we read is its block page: no sitemap and an
             # "empty" page that looks like it needs a browser. Acting on that would switch
             # the crawl to a browser -- far more requests -- and forget the site's real
             # size. Keep the current settings and only slow down.
             scope = str(current.get("scope") or scope)
-            include = list(current.get("include_url_patterns") or [])
-            exclude = list(current.get("exclude_url_patterns") or [])
+            include = list(current.get("include_url_patterns") or include)
+            exclude = list(current.get("exclude_url_patterns") or exclude)
             max_pages = int(current.get("max_pages") or max_pages)
             delivery = {**delivery, "needs_browser": bool(current.get("use_playwright"))}
             in_scope, sections = [], []
-            summary = [f"האתר חוסם אותנו כרגע (הגבלת קצב); {polite_line}",
-                       "שאר ההגדרות נשארו כמו שהן. כדאי לכייל שוב אחרי שהחסימה משתחררת"]
+            reason = "הגבלת קצב" if protection == "rate_limited" else "דף אתגר של Cloudflare"
+            summary = [f"האתר חוסם אותנו כרגע ({reason}); {polite_line}",
+                       "לא אומת עדיין מסלול חלופי; שאר ההגדרות נשארו כמו שהן"]
         else:
             summary.append(f"האתר מוגן ב-Cloudflare; {polite_line}")
+
+    # The HTML landing page may be a challenge while the public, scoped article
+    # endpoint works. Verify actual readable bodies before replacing a browser
+    # recommendation or raising the crawl ceiling. A failed probe leaves the
+    # conservative existing plan intact.
+    alternative = _zendesk_article_probe(session, start_url, host, current)
+    if alternative:
+        max_pages = min(MAX_PAGES, max(max_pages, int(current.get("max_pages") or 0),
+                                       _page_ceiling(alternative["articles"], None)))
+        delivery = {**delivery, "needs_browser": False}
+        count = alternative["articles"]
+        readable = alternative["readable_articles"]
+        status = "לפחות " if alternative["limited"] else ""
+        summary = [f"אומת מסלול ציבורי חלופי: Zendesk API מחזיר {status}{count} מאמרים, מתוכם {readable} עם טקסט קריא",
+                   "הסחיבה תשתמש במאמרים מה-API, ללא דפדפן",
+                   f"תקרת דפים: {max_pages}"]
+        if alternative["limited"]:
+            summary.append("הבדיקה הגיעה למגבלת הדפים; אין עדיין הוכחה שכל המאמרים נאספו")
+        if protection:
+            summary.append("דף הפתיחה חסום; נשמר קצב בקשות זהיר")
 
     return {
         "scope": scope,
@@ -233,6 +298,7 @@ def calibrate_content_source(
         "embedded_data": delivery["embedded_data"],
         "visible_words": delivery["visible_words"],
         "protection": protection,
+        "verified_discovery": alternative,
         **politeness,
         "summary": " · ".join(summary),
     }

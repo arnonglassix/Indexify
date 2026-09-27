@@ -1,5 +1,23 @@
 # Project memory
 
+## Glassix past-result dismissal (2026-09-27)
+
+Read `docs/glassix-simulation-2026-09-27.md` before changing Glassix push status or simulation. A completed push result can be dismissed through the portal without deleting its diagnostic counters or contacting Glassix. A later push shows its new result. The 27 September Ronlight result referenced the former `garmin_manuals` source and 104 failures; dismissing the message does not fix those old published rows or their category mapping.
+
+## Glassix and customer-chat simulation (2026-09-27)
+
+Read `docs/glassix-simulation-2026-09-27.md` before changing the two simulation screens, MCP source filters or agent prompts. Both simulators share company source/Glassix category selection; the chat has selectable/editable simulation prompts and uses the configured company AI model to choose a grounded answer or a clarification question. Factual answer text must come only from retrieved PGVector catalog/knowledge evidence, never model prose or web content. Preserve tenant/source scope, strict vector-availability failure, the explicit guided fallback and the separate opt-in Glassix publication switch. The simulation prompts do not alter agents configured inside Glassix.
+
+The Glassix Knowledge Base card now exposes a read-only pull of existing Glassix categories followed by category and source selection. **שייך למקור** changes the draft mapping; **שמור** persists it without publishing. Keep the one-category-per-source mapping and the ability to map several sources to one category unless the user requests a data-model change. Category creation stays in Glassix; never imply Indexify creates remote categories.
+
+## JIMMY Zendesk and Glassix RAG (2026-09-27)
+
+Read `docs/jimmy-zendesk-2026-09-27.md` before changing Zendesk content collection, source titles, or Ronlight's Glassix page sync. JIMMY's HTML category returns a Cloudflare 403 while the public category article API is available. The reusable crawler fallback now stores article bodies with source, model section and subject in their title and Markdown. A live run inspected 133 articles, retained 105 text pages, published them to local search and created 105 Glassix snippets. Twenty-eight short/video-only pages remain below the source's text threshold; no video decoding was claimed. The whole-company Glassix push still reports 104 failures from the unrelated old `garmin_manuals` category mapping. Ronlight's JIMMY source is a knowledge source, not a product extraction index. Preserve last-good publication, category scoping and truthful reporting of partial results.
+
+Calibration now verifies a recognized Zendesk public article API using readable-body checks before overriding a blocked HTML page's browser recommendation or page ceiling. The recipe and source-screen result expose counts and incomplete pagination. A read-only live JIMMY probe matched the crawl's 133 articles / 105 readable pages. This supports future Zendesk Help Center sources; do not claim arbitrary websites or Gemini-created adapters are self-healing. See the follow-up section in `docs/jimmy-zendesk-2026-09-27.md`.
+
+The calibration dialog now extracts and displays one sample content or product page after **כייל ושמור**. The preview is read-only and never pushes to Glassix; a subsequent normal publication triggers automatic Glassix push only when `enabled` and the saved `auto_push` choice are true. Missing `auto_push` now defaults false, while Ronlight's explicit true setting was preserved. A live read-only JIMMY preview returned a model-titled, 83-word article. See the one-page preview section in the document for tests and limits.
+
 ## Local startup and security follow-up (2026-09-27)
 
 Read `docs/security-startup-2026-09-27.md` before changing Windows/Docker startup, portal preflight or local port exposure. The launcher now builds/publishes a missing or stale portal as part of one startup, binds local services to loopback by default, and performs only targeted, preserving recovery for two observed Docker Desktop socket errors. Four Node tests, portal build, PowerShell parsing and Compose validation passed. Live Docker startup remained blocked by recurring socket locks and Docker's failed-update recovery (1,517 MB free versus 3,339 MB needed for staging); do not claim current backend/DB/HTTP/authenticated readiness. No persistent volumes or user files were removed. Keep exact error gating and bounded retries; do not restore unconditional Docker runtime deletion.
@@ -11,6 +29,8 @@ Read `docs/portal-static-recovery.md` before changing portal build publication o
 ## Crawl UX delivery record
 
 Read `docs/crawl-ux-upgrade.md` for the implemented inclusion settings, unified results and responsive table behavior. Saved `crawl_content_types` choices apply to both catalog indexes and knowledge sources, reach the actual crawler, invalidate partial page caches when changed and are protected by existing source/tenant permissions. The final pre-404-recovery verification passed 32 selection/portal-authorization tests and 14 desktop/mobile file, presentation, media, curation and mocked Glassix browser cases. These are fixture/integration checks, not proof of a live Gemini video or LibreOffice pilot. The user requests that completed work, current work, validation and remaining limitations all be recorded in project memory.
+
+As of 2026-09-27, the **סחיבה חיה** source picker defaults to no selected indexes or knowledge sources. Manual selection survives refresh, switching companies clears it, and Start is disabled until a source is chosen. Desktop and mobile RTL browser cases, portal build and lint passed. See the live crawl source-selection follow-up in `docs/crawl-ux-upgrade.md`.
 
 ## UX workflow principle
 

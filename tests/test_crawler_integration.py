@@ -3,7 +3,7 @@ import importlib
 
 from pipeline.config import SiteConfig
 from pipeline.crawler import PlaywrightSession, crawl_site
-from pipeline.storage import save_checkpoint
+from pipeline.storage import load_jsonl, save_checkpoint
 
 fetch_mod = importlib.import_module("pipeline.crawler.fetch")
 
@@ -294,6 +294,64 @@ def test_zendesk_cloudflare_fallback_discovers_pdf_links(tmp_path, monkeypatch):
         max_depth=2,
     )
     result = crawl_site(cfg=cfg, out_root=str(tmp_path), run_id="z1", resume=False)
+    assert result.downloads == 1
+
+
+def test_zendesk_content_articles_are_collected_from_public_api(tmp_path, monkeypatch):
+    category = "https://support.example.com/hc/he/categories/123-JIMMY"
+    article_url = "https://support.example.com/hc/he/articles/456"
+    article = {
+        "html_url": article_url,
+        "title": "מדריך למוצר",
+        "section_name": "JIMMY H11 Pro",
+        "body": "<p>" + "הוראות שימוש ותחזוקה למוצר. " * 12 + "</p>",
+    }
+    monkeypatch.setattr("pipeline.crawler.engine.list_help_center_articles",
+                        lambda _session, _url, _hosts, _limit: ([article], False))
+    monkeypatch.setattr("pipeline.crawler.engine.discover_urls", lambda *args, **kwargs: [])
+    monkeypatch.setattr("pipeline.crawler.engine.fetch",
+                        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("HTML fetch is unnecessary")))
+    cfg = SiteConfig(name="JIMMY", start_urls=[category], allowed_hosts=["support.example.com"],
+                     kind="content", scope="section", include_url_patterns=["/categories/123-JIMMY"],
+                     max_pages=10, min_words=25, crawl_content_types=["pages"])
+
+    result = crawl_site(cfg=cfg, out_root=str(tmp_path), run_id="zendesk-content")
+
+    assert result.pages_crawled == 1
+    assert result.pages_captured == 1
+    rows = list(load_jsonl(tmp_path / "JIMMY" / "pages.jsonl"))
+    assert len(rows) == 1
+    assert rows[0]["url"] == article_url
+    assert rows[0]["source"] == "zendesk_api"
+    assert rows[0]["title"] == "JIMMY | H11 Pro | מדריך למוצר"
+    assert "JIMMY | H11 Pro | מדריך למוצר" in rows[0]["markdown"]
+    assert "הוראות שימוש" in rows[0]["markdown"]
+    from backend.services.content_documents import rows_for_page
+    search_rows = rows_for_page(rows[0], company_id="ronlight", vendor="JIMMY")
+    assert search_rows
+    assert all(row["product_name"] == rows[0]["title"] for row in search_rows)
+
+
+def test_zendesk_article_api_keeps_selected_attachments(tmp_path, monkeypatch):
+    category = "https://support.example.com/hc/he/categories/123-JIMMY"
+    attachment = "https://support.example.com/hc/article_attachments/789/manual.pdf"
+    monkeypatch.setattr("pipeline.crawler.engine.list_help_center_articles", lambda *args: ([{
+        "html_url": "https://support.example.com/hc/he/articles/456",
+        "title": "מדריך",
+        "body": "<p>" + "הוראות שימוש מפורטות. " * 12 + "</p>",
+    }], False))
+    monkeypatch.setattr("pipeline.crawler.engine.discover_links_via_zendesk_api",
+                        lambda *args: [attachment])
+    monkeypatch.setattr("pipeline.crawler.engine.discover_urls", lambda *args, **kwargs: [])
+    monkeypatch.setattr("pipeline.crawler.engine.download_file", lambda *args: None)
+    monkeypatch.setattr("pipeline.crawler.engine.sleep_polite", lambda cfg: None)
+    cfg = SiteConfig(name="JIMMY", start_urls=[category], allowed_hosts=["support.example.com"],
+                     kind="content", include_url_patterns=["/categories/123-JIMMY"],
+                     crawl_content_types=["pages", "pdf"], max_pages=10)
+
+    result = crawl_site(cfg=cfg, out_root=str(tmp_path), run_id="zendesk-attachments")
+
+    assert result.pages_captured == 1
     assert result.downloads == 1
 
 

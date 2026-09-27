@@ -99,6 +99,99 @@ def _article_matches_label_filter(article: Dict[str, Any], label_filter: str) ->
     return any(token and token in haystack for token in words)
 
 
+def list_help_center_articles(
+    session: requests.Session, start_url: str, allowed_hosts: List[str], limit: int,
+) -> tuple[List[Dict[str, Any]], bool]:
+    """Read public article bodies from the exact Zendesk category or section.
+
+    The Help Center HTML may be challenged even while its public article API is
+    available. The API's category/section endpoint supplies the source boundary;
+    article URLs need not repeat the category path.
+    """
+    target = parse_help_center_target(start_url)
+    if target is None or not same_host(start_url, allowed_hosts) or limit <= 0:
+        return [], False
+    root = f"{target.base_url}/api/v2/help_center/{target.locale}"
+    if target.kind == "categories" and target.section_id:
+        path = f"sections/{target.section_id}/articles.json"
+    elif target.kind in {"categories", "sections"}:
+        path = f"{target.kind}/{target.object_id}/articles.json"
+    else:
+        path = f"articles/{target.object_id}.json"
+    next_url = f"{root}/{path}"
+    if target.kind != "articles":
+        next_url += "?page[size]=100"
+    articles: List[Dict[str, Any]] = []
+    seen: Set[str] = set()
+    limited = False
+    while next_url and next_url not in seen and len(seen) < 200:
+        parsed = urllib.parse.urlparse(next_url)
+        if (f"{parsed.scheme}://{parsed.netloc}" != target.base_url
+                or not parsed.path.startswith(f"{root.split(target.base_url, 1)[1]}/")):
+            limited = bool(articles)
+            break
+        seen.add(next_url)
+        response = fetch(session, next_url)
+        if response.status_code >= 400:
+            limited = bool(articles)
+            break
+        try:
+            payload = response.json()
+        except Exception:
+            limited = bool(articles)
+            break
+        batch = [payload.get("article")] if target.kind == "articles" else payload.get("articles", [])
+        if not isinstance(batch, list):
+            limited = bool(articles)
+            break
+        for article in batch:
+            if not isinstance(article, dict) or not _article_matches_label_filter(article, target.label_filter):
+                continue
+            article_url = str(article.get("html_url") or "")
+            if not same_host(article_url, allowed_hosts):
+                continue
+            if len(articles) >= limit:
+                limited = True
+                break
+            articles.append(article)
+        if limited or target.kind == "articles":
+            break
+        has_more = bool(payload.get("meta", {}).get("has_more"))
+        raw_next = str(payload.get("links", {}).get("next") or "").strip()
+        if len(articles) >= limit:
+            limited = has_more
+            break
+        if has_more and not raw_next:
+            limited = True
+        next_url = urllib.parse.urljoin(next_url, raw_next) if has_more and raw_next else ""
+    if next_url and len(seen) >= 200:
+        limited = True
+    section_names: Dict[str, str] = {}
+    for section_id in {str(item.get("section_id") or "") for item in articles}:
+        if not section_id.isdigit():
+            continue
+        try:
+            response = fetch(session, f"{root}/sections/{section_id}.json")
+            if response.status_code == 200:
+                section_names[section_id] = str(response.json().get("section", {}).get("name") or "").strip()
+        except Exception:
+            continue
+    return [{**item, "section_name": section_names.get(str(item.get("section_id") or ""), "")}
+            for item in articles], limited
+
+
+def contextual_article_title(source_name: str, article: Dict[str, Any]) -> str:
+    """Keep the product/model section beside the article's subject in retrieval."""
+    source = str(source_name or "").strip()
+    section = str(article.get("section_name") or "").strip()
+    subject = str(article.get("title") or article.get("name") or "").strip()
+    if source and section.casefold().startswith(source.casefold()):
+        section = section[len(source):].strip(" -|–—")
+    parts = [part for part in (source, section, subject) if part]
+    return " | ".join(part for index, part in enumerate(parts)
+                      if part.casefold() not in {previous.casefold() for previous in parts[:index]})
+
+
 def _load_paged_objects(session: requests.Session, first_url: str, key: str, max_pages: int = 200) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     next_url = str(first_url or "").strip()

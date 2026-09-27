@@ -68,3 +68,12 @@ def push_to_glassix(company_id: str):
         raise HTTPException(status_code=400, detail="חסרים: " + ", ".join(missing_fields(config)))
     started = glassix_kb.start_push(company_id)
     return {**_view(company_id), "started": started}
+
+
+@router.post("/v1/admin/companies/{company_id}/glassix-kb/status/dismiss")
+def dismiss_glassix_result(company_id: str):
+    try:
+        glassix_kb.dismiss_status(company_id)
+        return _view(company_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))

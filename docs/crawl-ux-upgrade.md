@@ -19,4 +19,8 @@ Company index and knowledge-source tables use fixed column proportions, wrapped 
 
 These results do not activate visual processing or establish a successful live Gemini video/LibreOffice pilot. See `media-knowledge.md` and `presentation-knowledge.md` for those remaining provider/runtime prerequisites. No fixture content was sent to a live Glassix account. A later recurring missing portal entry point is tracked separately in `portal-static-recovery.md`; do not equate the earlier temporary HTTP 200 with permanent resolution.
 
+## Live crawl source selection — 2026-09-27
+
+The **סחיבה חיה** screen now opens with no catalog index or knowledge source selected. The crawler start button stays disabled until the operator chooses at least one source. A manual choice remains selected during a screen refresh; **בחר הכל**, **נקה** and **רק זה** still work. Switching companies resets the choice to empty. The portal build and lint passed, the independent local runtime was published, and desktop/mobile RTL browser cases passed for empty defaults, the disabled start button, manual selection, refresh and the bulk controls.
+
 Follow-up PDF-only fixes and automatic external-manual discovery are documented in `pdf-crawl-recovery.md`. Documents are listed for catalog indexes too, source-name filters match storage aliases case-insensitively, interrupted drafts do not hide published documents, and collected-result summaries distinguish file links, completed/failed downloads and incomplete access. The user requires these behaviors inside the system rather than manual source-specific URL maintenance.

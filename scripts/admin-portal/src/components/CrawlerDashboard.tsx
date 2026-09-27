@@ -69,12 +69,6 @@ function toLocalDate(epoch?: number): string {
 export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, onOpenSmartAi }: CrawlerDashboardProps) {
     const [vendors, setVendors] = useState<string[]>([]);
     const [selectedVendors, setSelectedVendors] = useState<string[]>([]);
-    const [selectionTouched, setSelectionTouched] = useState(false);
-    // Read through a ref so picking a vendor does not change loadVendors' identity.
-    // It is a dependency of refreshAll, whose effect would otherwise re-run and
-    // refire every crawler request on each selection change.
-    const selectionTouchedRef = useRef(selectionTouched);
-    selectionTouchedRef.current = selectionTouched;
     const [scopeDirty, setScopeDirty] = useState(false);
     const [running, setRunning] = useState(false);
     const [pauseRequested, setPauseRequested] = useState(false);
@@ -111,14 +105,12 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
         setSourceKinds(kinds);
         setVendors(nextVendors);
         setSelectedVendors((prev) => {
-            if (!selectionTouchedRef.current) return nextVendors;
             const selectedMap = new Set(prev.map((item) => item.toLowerCase()));
             return nextVendors.filter((item) => selectedMap.has(item.toLowerCase()));
         });
     }, [keys, companyId]);
 
     useEffect(() => {
-        setSelectionTouched(false);
         setSelectedVendors([]);
         setProductVendor('all');
         listsLoadedAt.current = 0;
@@ -267,13 +259,11 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
     }, [selectedVendors]);
 
     const selectOnlyVendor = (vendorName: string) => {
-        setSelectionTouched(true);
         setSelectedVendors([vendorName]);
         setProductVendor(vendorName);
     };
 
     const toggleVendor = (vendorName: string) => {
-        setSelectionTouched(true);
         setSelectedVendors((prev) => {
             const key = vendorName.toLowerCase();
             const map = new Set(prev.map((item) => item.toLowerCase()));
@@ -284,12 +274,10 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
     };
 
     const selectAllVendors = () => {
-        setSelectionTouched(true);
         setSelectedVendors(vendors);
     };
 
     const clearVendorSelection = () => {
-        setSelectionTouched(true);
         setSelectedVendors([]);
     };
 

@@ -90,6 +90,22 @@ def test_settings_are_checked(kb):
     assert kb.get_config("acme")["category_map"] == {"Shop": "Products"}
 
 
+def test_dismiss_last_result_keeps_diagnostics_and_new_push_reopens_it(kb):
+    old = {"state": "done_with_errors", "failed": 104, "missing_categories": ["garmin_manuals"]}
+    kb._write_status("acme", old)
+    dismissed = kb.dismiss_status("acme")
+    assert dismissed["dismissed_at"] > 0
+    assert dismissed["failed"] == 104
+    assert dismissed["missing_categories"] == ["garmin_manuals"]
+    assert kb.status("acme") == dismissed
+
+    kb._write_status("acme", {"state": "running"})
+    with pytest.raises(GlassixConfigError):
+        kb.dismiss_status("acme")
+    kb._write_status("acme", {"state": "done", "failed": 0})
+    assert "dismissed_at" not in kb.status("acme")
+
+
 def test_server_settings_are_copied_without_reaching_the_browser(kb, monkeypatch):
     for name, value in {"GLASSIX_WORKSPACE": "envspace", "GLASSIX_API_KEY": "env-key", "GLASSIX_API_SECRET": "env-secret",
                         "GLASSIX_USER_NAME": "env@fixture.invalid", "GLASSIX_CATEGORY_MAP": '{"Shop": "Store"}'}.items():

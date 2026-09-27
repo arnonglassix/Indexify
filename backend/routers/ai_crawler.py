@@ -13,6 +13,10 @@ from ..services.gemini_service import gemini_service
 from ..services.vendor_service import vendor_service
 from ..services.ai_crawler_service import ai_crawler_service, AuthConfig, SiteCalibrationRecipe
 from ..services.ai_gateway import ai_gateway
+from ..services.chat_simulator import generate_reply
+from ..mcp.tools import execute_mcp_tool
+from ..services.catalog_storage import publication_pending
+from ..core.database import db_manager
 from ..schemas.ai import (
     AiModelOption,
     CompanyAiConfig,
@@ -354,6 +358,14 @@ def calibrate_index(request: Request, payload: CalibratePayload):
     except Exception as exc:
         logger.error("Calibration failed for %s/%s: %s", company_id, name, exc, exc_info=True)
         raise HTTPException(status_code=500, detail=f"Calibration failed: {exc}")
+    from ..services.calibration_preview import preview_calibrated_page
+    try:
+        preview = preview_calibrated_page(url, recipe, index)
+    except Exception as exc:
+        logger.warning("One-page calibration preview failed for %s/%s: %s", company_id, name, exc)
+        preview = {"kind": "content" if recipe.content_plan is not None else "catalog",
+                   "status": "error", "url": url, "reason": "preview_failed", "title": "",
+                   "excerpt": "", "word_count": 0, "fields": {}}
     apply_site_recipe(request, ApplyRecipePayload(vendor_name=name, target_url=url, recipe=recipe, company_id=company_id))
 
     note_record = None
@@ -376,10 +388,52 @@ def calibrate_index(request: Request, payload: CalibratePayload):
 
     summary = " · ".join(part for part in (recipe.ai_recommendations, (note_record or {}).get("explanation")) if part)
     return {"ok": True, "vendor_name": name, "recipe": recipe.model_dump(), "summary": summary,
+            "preview": preview,
             "note": note_record, "index": _company_index(company_id, name)}
 
 
 # ===== MULTI-PROVIDER AI GATEWAY & COMPANY MODEL SELECTION =====
+
+class ChatTurn(BaseModel):
+    role: str = Field(pattern="^(user|assistant)$")
+    text: str = Field(max_length=3000)
+
+
+class ChatSimulationPayload(BaseModel):
+    history: List[ChatTurn] = Field(min_length=1, max_length=12)
+    agent_prompt: str = Field(min_length=1, max_length=3000)
+    sources: Optional[List[str]] = Field(default=None, max_length=50)
+
+
+def _vector_search_ready(company_id: str) -> bool:
+    return not publication_pending(settings.OUT_ROOT, company_id) and (db_manager.is_connected() or db_manager.connect())
+
+
+@router.post("/v1/admin/companies/{company_id}/chat-simulation")
+def simulate_company_chat(company_id: str, payload: ChatSimulationPayload):
+    """Search tenant content and let the configured AI model ask or answer from evidence."""
+    if payload.history[-1].role != "user":
+        raise HTTPException(status_code=400, detail="The latest turn must be from the customer")
+    if payload.sources is not None and (not payload.sources or any(not s.strip() or len(s) > 200 for s in payload.sources)):
+        raise HTTPException(status_code=400, detail="Choose at least one valid source")
+    if not _vector_search_ready(company_id):
+        raise HTTPException(status_code=503, detail="Vector database is unavailable; the chat simulation cannot search company knowledge")
+    user_turns = [turn.text.strip() for turn in payload.history if turn.role == "user" and turn.text.strip()]
+    if not user_turns:
+        raise HTTPException(status_code=400, detail="A customer question is required")
+    query = user_turns[-1] if len(user_turns) == 1 else f"{user_turns[0]} {user_turns[-1]}"
+    args: Dict[str, Any] = {"part_or_category": query[:3000], "company_id": company_id,
+                            "_require_vector": True}
+    if payload.sources is not None:
+        args["sources"] = payload.sources
+    try:
+        finder = execute_mcp_tool("holycow_guided_finder", args)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail="Vector search is temporarily unavailable") from exc
+    agent = generate_reply(company_id, payload.agent_prompt,
+                           [turn.model_dump() for turn in payload.history], finder)
+    return {"mcp_tool": "holycow_guided_finder", "mcp_arguments": args,
+            "mcp_result": finder, "agent": agent}
 
 @router.get("/v1/admin/ai/models", response_model=List[AiModelOption])
 def list_ai_models():

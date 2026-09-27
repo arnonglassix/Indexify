@@ -3,11 +3,16 @@ import type { Company, ApiKeys } from '../types';
 import { useI18n } from '../i18n';
 import * as api from '../api';
 import { PageHeader } from './PageHeader';
+import { SimulationScopeSelect, type SimulationScope } from './SimulationScopeSelect';
 
 interface GlassixMcpConnectorProps {
     activeCompany: Company | null;
     apiKeys: ApiKeys;
     showToast: (msg: string, type: 'info' | 'success' | 'error') => void;
+    scopes: SimulationScope[];
+    scopeKey: string;
+    onScopeChange: (key: string) => void;
+    selectedSources?: string[];
 }
 
 function publicBackendOrigin(): string {
@@ -16,7 +21,7 @@ function publicBackendOrigin(): string {
     return `${protocol}//${hostname}${port ? `:${port}` : ''}`.replace(/\/portal\/?$/, '');
 }
 
-export function GlassixMcpConnector({ activeCompany, apiKeys, showToast }: GlassixMcpConnectorProps) {
+export function GlassixMcpConnector({ activeCompany, apiKeys, showToast, scopes, scopeKey, onScopeChange, selectedSources }: GlassixMcpConnectorProps) {
     const { t, lang, dir } = useI18n();
     const he = lang === 'he';
     const companyId = activeCompany?.company_id || '';
@@ -25,6 +30,7 @@ export function GlassixMcpConnector({ activeCompany, apiKeys, showToast }: Glass
         he ? 'חפש כפפות עבודה עמידות לחיתוך' : 'find cut-resistant nitrile gloves'
     );
     const [testResult, setTestResult] = useState<string | null>(null);
+    const [testRequest, setTestRequest] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
     const [endpoints, setEndpoints] = useState<api.CompanyEndpointsResponse | null>(null);
 
@@ -71,9 +77,11 @@ export function GlassixMcpConnector({ activeCompany, apiKeys, showToast }: Glass
                 method: 'tools/call',
                 params: {
                     name: 'holycow_hybrid_search',
-                    arguments: { query: testQuery, limit: 3, company_id: companyId },
+                    arguments: { query: testQuery, limit: 3, company_id: companyId,
+                        ...(selectedSources ? { sources: selectedSources } : {}) },
                 },
             };
+            setTestRequest(JSON.stringify(payload, null, 2));
             const headers: Record<string, string> = { 'Content-Type': 'application/json' };
             if (liveKey) headers['x-api-key'] = liveKey;
             if (companyId) headers['x-company-id'] = companyId;
@@ -81,7 +89,11 @@ export function GlassixMcpConnector({ activeCompany, apiKeys, showToast }: Glass
             const res = await fetch(path, { method: 'POST', headers, body: JSON.stringify(payload) });
             const data = await res.json();
             setTestResult(JSON.stringify(data, null, 2));
-            showToast(he ? 'כך Glassix יקבל קטלוג מה-MCP' : 'This is what Glassix receives from MCP', 'success');
+            if (!res.ok || data.error || data.result?.isError) {
+                showToast(he ? 'החיפוש ב-MCP נכשל; הפרטים מוצגים למטה' : 'MCP search failed; details are shown below', 'error');
+            } else {
+                showToast(he ? 'כך Glassix יקבל קטלוג מה-MCP' : 'This is what Glassix receives from MCP', 'success');
+            }
         } catch (err: unknown) {
             setTestResult(`Error: ${err instanceof Error ? err.message : String(err)}`);
             showToast(he ? 'קריאת MCP נכשלה' : 'MCP test failed', 'error');
@@ -155,13 +167,19 @@ export function GlassixMcpConnector({ activeCompany, apiKeys, showToast }: Glass
 
             <div className="card">
                 <div className="label">{he ? 'סימולציה: מה Glassix שולח ל-MCP' : 'Simulate a Glassix MCP catalog query'}</div>
+                <div style={{ marginTop: 12 }}>
+                    <SimulationScopeSelect scopes={scopes} selected={scopeKey} onChange={(key) => { onScopeChange(key); setTestResult(null); setTestRequest(null); }} he={he} disabled={loading} />
+                </div>
                 <div className="inline" style={{ marginTop: 10 }}>
                     <input className="input" value={testQuery} onChange={(e) => setTestQuery(e.target.value)} />
                     <button className="btn" onClick={handleTestMcp} disabled={loading || !testQuery.trim()}>
                         {loading ? '...' : (he ? 'שלוף מהקטלוג' : 'Query catalog')}
                     </button>
                 </div>
-                {testResult ? <pre className="json-pre" style={{ marginTop: 12 }}>{testResult}</pre> : null}
+                {testRequest ? <><div className="label" style={{ marginTop: 14 }}>{he ? 'בקשת MCP' : 'MCP request'}</div>
+                    <pre className="json-pre" style={{ marginTop: 8 }}>{testRequest}</pre></> : null}
+                {testResult ? <><div className="label" style={{ marginTop: 14 }}>{he ? 'תשובת MCP' : 'MCP response'}</div>
+                    <pre className="json-pre" style={{ marginTop: 8 }}>{testResult}</pre></> : null}
             </div>
         </div>
     );

@@ -82,6 +82,37 @@ async function checkLayout(page: Page) {
     expect(main?.width).toBeGreaterThan(300);
 }
 
+test('live crawl starts with no indexes or knowledge sources selected', async ({ page }) => {
+    test.setTimeout(90_000);
+    const { state, pageErrors } = await fixture(page);
+    state.indexes = [
+        { name: 'Fixture products', kind: 'catalog', start_urls: ['https://fixture.invalid/products/'], enabled: true } as CompanyIndex,
+        { name: 'Fixture knowledge', kind: 'content', start_urls: ['https://fixture.invalid/help/'], enabled: true } as CompanyIndex,
+    ];
+    await login(page);
+    await page.locator('.sidebar').getByRole('button', { name: 'סחיבה חיה', exact: true }).click();
+    const choices = page.locator('.crawler-vendors-list input[type="checkbox"]');
+    await expect(choices).toHaveCount(2);
+    await expect(choices.nth(0)).not.toBeChecked();
+    await expect(choices.nth(1)).not.toBeChecked();
+    await expect(page.getByText('נבחרו 0 מתוך 2')).toBeVisible();
+    const start = page.getByRole('button', { name: 'הפעל זחלן' });
+    await expect(start).toBeDisabled();
+
+    await choices.nth(0).check();
+    await expect(start).toBeEnabled();
+    await page.locator('.page-header').getByRole('button', { name: 'רענן' }).click();
+    await expect(choices.nth(0)).toBeChecked();
+    await expect(choices.nth(1)).not.toBeChecked();
+    await expect(page.getByRole('button', { name: 'נקה', exact: true })).toBeEnabled({ timeout: 45_000 });
+    await page.getByRole('button', { name: 'נקה', exact: true }).click();
+    await expect(start).toBeDisabled();
+    await page.getByRole('button', { name: 'בחר הכל' }).click();
+    await expect(choices.nth(0)).toBeChecked();
+    await expect(choices.nth(1)).toBeChecked();
+    expect(pageErrors).toEqual([]);
+});
+
 test('company login -> index -> queued crawl -> publication -> exact SKU search', async ({ page }, testInfo) => {
     test.setTimeout(60_000);
     const { state, unexpected, pageErrors } = await fixture(page);

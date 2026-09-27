@@ -31,9 +31,10 @@ ROBOTS = "User-agent: *\nAllow: /\nDisallow: */sign-up\nSitemap: https://tv.exam
 
 
 class Response:
-    def __init__(self, status: int, body: str = ""):
+    def __init__(self, status: int, body: str = "", headers=None):
         self.status_code = status
         self.content = body.encode("utf-8")
+        self.headers = headers or {}
 
 
 class Session:
@@ -43,7 +44,9 @@ class Session:
 
     def get(self, url, timeout=20, allow_redirects=True):
         self.requested.append(url)
-        return Response(200, self.pages[url]) if url in self.pages else Response(404)
+        if url not in self.pages:
+            return Response(404)
+        return self.pages[url] if isinstance(self.pages[url], Response) else Response(200, self.pages[url])
 
 
 def site(**overrides):
@@ -97,6 +100,68 @@ def test_without_a_sitemap_the_current_ceiling_is_kept():
     assert plan["sitemap_pages"] == 0
     assert plan["max_pages"] == 300
     assert "לא נמצא sitemap" in plan["summary"]
+
+
+def test_blocked_zendesk_calibration_verifies_readable_public_articles(monkeypatch):
+    start = "https://help.example/hc/he/categories/123-jimmy"
+    source = Session({})
+    source.pages[start] = Response(403, "<html>Just a moment... Cloudflare</html>", {"cf-ray": "test"})
+
+    def articles(_session, url, hosts, limit):
+        assert url == start and hosts == ["help.example"] and limit == 5000
+        return ([{"html_url": f"https://help.example/hc/he/articles/{i}",
+                  "title": f"JIMMY JV9 Pro Aqua {i}", "body": "<p>" + "תיאור " * 30 + "</p>"}
+                 for i in range(133)], False)
+
+    monkeypatch.setattr("backend.services.content_calibration.list_help_center_articles", articles)
+    plan = calibrate_content_source(start, scope="section", current={"max_pages": 50, "min_words": 25}, session=source)
+    assert plan["verified_discovery"] == {"method": "zendesk_help_center_api", "articles": 133,
+                                            "readable_articles": 133, "limited": False,
+                                            "sample_url": "https://help.example/hc/he/articles/0"}
+    assert plan["max_pages"] == 200
+    assert plan["use_playwright"] is False
+    assert plan["protection"] == "cloudflare"
+    assert plan["include_url_patterns"] == ["/hc/he/categories/123-jimmy"]
+    assert "133 מאמרים" in plan["summary"]
+    assert apply_content_plan({"kind": "content", "max_pages": 50}, plan)["max_pages"] == 200
+
+
+def test_zendesk_calibration_does_not_claim_an_unreadable_api(monkeypatch):
+    start = "https://help.example/hc/he/categories/123-jimmy"
+    monkeypatch.setattr("backend.services.content_calibration.list_help_center_articles",
+                        lambda *_args: ([{"html_url": "https://help.example/hc/he/articles/1",
+                                          "title": "Video", "body": "<p>Watch</p>"}], False))
+    plan = calibrate_content_source(start, current={"max_pages": 50, "use_playwright": True}, session=Session({}))
+    assert plan["verified_discovery"] is None
+    assert plan["max_pages"] == 50
+    assert plan["use_playwright"] is True
+    assert "אומת מסלול ציבורי" not in plan["summary"]
+
+
+def test_zendesk_calibration_respects_pages_disabled(monkeypatch):
+    start = "https://help.example/hc/he/categories/123-jimmy"
+    called = []
+    monkeypatch.setattr("backend.services.content_calibration.list_help_center_articles",
+                        lambda *_args: called.append(True))
+    plan = calibrate_content_source(start, current={"crawl_content_types": ["pdf"]}, session=Session({}))
+    assert plan["verified_discovery"] is None
+    assert not called
+
+
+def test_blocked_zendesk_keeps_existing_settings_when_api_fails(monkeypatch):
+    start = "https://help.example/hc/he/categories/123-jimmy"
+    monkeypatch.setattr("backend.services.content_calibration.list_help_center_articles",
+                        lambda *_args: ([], False))
+    blocked = Session({start: Response(403, "<html>Just a moment... Cloudflare</html>", {"cf-ray": "test"})})
+    plan = calibrate_content_source(start, scope="section", current={
+        "scope": "section", "include_url_patterns": ["/my-current-section"],
+        "exclude_url_patterns": ["/account"], "max_pages": 320, "use_playwright": False,
+    }, session=blocked)
+    assert plan["verified_discovery"] is None
+    assert plan["max_pages"] == 320 and plan["use_playwright"] is False
+    assert plan["include_url_patterns"] == ["/my-current-section"]
+    assert plan["exclude_url_patterns"] == ["/account"]
+    assert "לא אומת עדיין מסלול חלופי" in plan["summary"]
 
 
 def test_the_ceiling_leaves_room_beyond_the_sitemap():

@@ -4,6 +4,7 @@ import type { Company, ApiKeys } from '../types';
 import * as api from '../api';
 import { useI18n } from '../i18n';
 import { plainText } from '../searchResultGroups';
+import { SimulationScopeSelect, type SimulationScope } from './SimulationScopeSelect';
 
 interface AnswerPassage {
     title: string;
@@ -68,12 +69,32 @@ interface FinderResult {
     score?: number;
     clarification_question?: string;
     suggested_answers?: string[];
+    recommended_next_question?: string;
 }
+
+const AGENT_PROMPTS = {
+    information: {
+        he: 'אתה סוכן מידע ושירות. ענה על שאלות מהידע של החברה, ציין מקור, ושאל שאלת הבהרה אחת אם חסר פרט הדרוש לתשובה מדויקת.',
+        en: 'You are an information and support agent. Answer from company knowledge, cite a source, and ask one clarifying question when a detail is missing.',
+    },
+    products: {
+        he: 'אתה יועץ מוצרים. שאל על הצורך, השימוש והמאפיינים החשובים לפני המלצה. השווה רק מוצרים שנמצאו והפנה לדף המוצר.',
+        en: 'You are a product advisor. Ask about need, use and key requirements before recommending. Compare only found products and link to their pages.',
+    },
+    smart: {
+        he: 'אתה סוכן חיפוש חכם. זהה אם הלקוח מחפש מוצר, דגם או תשובת ידע. אם יש כמה אפשרויות, שאל שאלה ממקדת אחת והמשך את השיחה על סמך התשובה.',
+        en: 'You are a smart search agent. Identify whether the customer needs a product, model or knowledge answer. If several options fit, ask one focused question and continue from the answer.',
+    },
+};
 
 interface CustomerChatSimulatorProps {
     activeCompany: Company | null;
     apiKeys: ApiKeys;
     showToast: (msg: string, type: 'info' | 'success' | 'error') => void;
+    scopes: SimulationScope[];
+    scopeKey: string;
+    onScopeChange: (key: string) => void;
+    selectedSources?: string[];
 }
 
 function now(): string {
@@ -95,7 +116,7 @@ function toAnswers(rows: FinderResult['answers']): AnswerPassage[] {
         .filter((row) => row.passage || row.title);
 }
 
-export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: CustomerChatSimulatorProps) {
+export function CustomerChatSimulator({ activeCompany, apiKeys, showToast, scopes, scopeKey, onScopeChange, selectedSources }: CustomerChatSimulatorProps) {
     const { t, lang, dir } = useI18n();
     const he = lang === 'he';
     const companyName = activeCompany?.name || 'Indexify';
@@ -114,7 +135,9 @@ export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: Cus
     const [messages, setMessages] = useState<Message[]>(() => [welcome()]);
     const [inputText, setInputText] = useState('');
     const [loading, setLoading] = useState(false);
-    const [knownAttrs, setKnownAttrs] = useState<Record<string, string>>({});
+    const [agentChoice, setAgentChoice] = useState<keyof typeof AGENT_PROMPTS | 'custom'>('information');
+    const [agentPrompt, setAgentPrompt] = useState(he ? AGENT_PROMPTS.information.he : AGENT_PROMPTS.information.en);
+    const [agentMode, setAgentMode] = useState<'ai' | 'guided' | null>(null);
     const [mcpLogs, setMcpLogs] = useState<McpLogItem[]>([]);
     const [presets, setPresets] = useState<string[]>([]);
     const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -135,73 +158,44 @@ export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: Cus
                 api.loadCrawlerPages(apiKeys, companyId, 40).catch(() => null),
                 api.loadCrawlerProducts(apiKeys, companyId, 40).catch(() => null),
             ]);
-            const titles = [...new Set((pages?.pages || []).map((row) => String(row.data.title || '').trim()))]
+            const allowed = selectedSources ? new Set(selectedSources) : null;
+            const titles = [...new Set((pages?.pages || []).filter((row) => !allowed || allowed.has(row.vendor)).map((row) => String(row.data.title || '').trim()))]
                 .filter((title) => title.length >= 8 && title.length <= 70);
-            const names = [...new Set((products?.products || []).map((row) => String(row.data.product_name || '').trim()))]
+            const names = [...new Set((products?.products || []).filter((row) => !allowed || allowed.has(row.vendor)).map((row) => String(row.data.product_name || '').trim()))]
                 .filter((name) => name.length >= 3 && name.length <= 70);
             const mixed = [...titles.slice(0, names.length ? 2 : 4), ...names.slice(0, titles.length ? 2 : 4)];
             if (!cancelled) setPresets(mixed);
         };
         void load();
         return () => { cancelled = true; };
-    }, [apiKeys, companyId]);
+    }, [apiKeys, companyId, selectedSources]);
 
     const handleSendMessage = async (textToSend?: string) => {
         const query = (textToSend || inputText).trim();
-        if (!query || loading) return;
+        if (!query || loading || !agentPrompt.trim()) return;
 
         setMessages((prev) => [...prev, { id: String(Date.now()), sender: 'user', text: query, timestamp: now() }]);
         if (!textToSend) setInputText('');
         setLoading(true);
 
         try {
-            const mcpPayload = {
-                jsonrpc: '2.0',
-                id: Date.now(),
-                method: 'tools/call',
-                params: {
-                    name: 'holycow_guided_finder',
-                    arguments: {
-                        part_or_category: query,
-                        company_id: companyId || 'all',
-                        known_attributes: knownAttrs,
-                    },
-                },
-            };
-
-            const endpoint = companyId ? `/mcp/${companyId}` : '/mcp';
-            const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-            if (apiKeys.apiKey) headers['x-api-key'] = apiKeys.apiKey;
-            if (companyId) headers['x-company-id'] = companyId;
-
-            const res = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(mcpPayload) });
-            if (!res.ok) {
-                throw new Error(`MCP Error ${res.status}: ${res.statusText}`);
-            }
-
-            const data = await res.json();
-            if (data.error) {
-                throw new Error(String(data.error.message || 'MCP error'));
-            }
-            const rawContent = data.result?.content?.[0]?.text || '{}';
-            let result: FinderResult = {};
-            try {
-                result = JSON.parse(rawContent);
-            } catch {
-                result = { message: rawContent, status: 'UNKNOWN' };
-            }
+            const history = [...messages.filter((message) => message.id !== 'welcome')
+                .map((message) => ({ role: message.sender === 'user' ? 'user' as const : 'assistant' as const, text: message.text })),
+                { role: 'user' as const, text: query }].slice(-12);
+            const data = await api.simulateCompanyChat(apiKeys, companyId, {
+                history, agent_prompt: agentPrompt,
+                ...(selectedSources ? { sources: selectedSources } : {}),
+            });
+            const result = data.mcp_result as FinderResult;
+            setAgentMode(data.agent.mode);
 
             setMcpLogs((prev) => [{
                 time: new Date().toLocaleTimeString(),
-                tool: 'holycow_guided_finder',
-                args: mcpPayload.params.arguments,
+                tool: data.mcp_tool,
+                args: data.mcp_arguments,
                 resultStatus: result.status || 'UNKNOWN',
                 rawResult: result,
             }, ...prev]);
-
-            if (result.updated_known_attributes) {
-                setKnownAttrs(result.updated_known_attributes);
-            }
 
             const reply: Message = { id: String(Date.now() + 1), sender: 'bot', text: '', timestamp: now() };
             const answers = toAnswers(result.answers);
@@ -229,7 +223,7 @@ export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: Cus
                     reply.suggestedOptions = result.possible_options?.length ? result.possible_options : undefined;
                     reply.text = reply.suggestedOptions
                         ? (he ? 'מצאתי כמה מוצרים מתאימים. מה מתאים לך?' : 'I found a few matching products. Which fits?')
-                        : (he ? 'מצאתי כמה מוצרים מתאימים:' : 'I found a few matching products:');
+                        : (he ? 'מצאתי כמה מוצרים מתאימים. מה חשוב לך במיוחד?' : 'I found a few matching products. What matters most to you?');
                     reply.answers = answers;
                     break;
                 case 'CLARIFICATION_NEEDED':
@@ -237,11 +231,12 @@ export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: Cus
                     reply.suggestedOptions = result.suggested_answers?.length ? result.suggested_answers : undefined;
                     break;
                 case 'NO_MATCH':
-                    reply.text = he ? 'לא מצאתי תשובה לשאלה הזו. אפשר לנסח אחרת או לפרט יותר?' : 'I could not find an answer to that. Could you rephrase or add detail?';
+                    reply.text = he ? 'לא מצאתי תשובה לשאלה הזו. אפשר לפרט יותר?' : 'I could not find an answer. Could you add detail?';
                     break;
                 default:
                     reply.text = result.message || (he ? 'לא התקבלה תשובה שאפשר להציג.' : 'No answer could be shown.');
             }
+            if (data.agent.mode === 'ai' && data.agent.reply) reply.text = data.agent.reply;
             setMessages((prev) => [...prev, reply]);
         } catch (err: unknown) {
             setMessages((prev) => [...prev, {
@@ -250,7 +245,7 @@ export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: Cus
                 text: `${he ? 'שגיאה בתקשורת מול ה-MCP' : 'MCP communication error'}: ${errorMessage(err)}`,
                 timestamp: now(),
             }]);
-            showToast('Failed to query MCP server', 'error');
+            showToast(he ? 'סימולציית השיחה נכשלה' : 'Chat simulation failed', 'error');
         } finally {
             setLoading(false);
         }
@@ -258,7 +253,7 @@ export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: Cus
 
     const handleClearChat = () => {
         setMessages([welcome()]);
-        setKnownAttrs({});
+        setAgentMode(null);
         setMcpLogs([]);
     };
 
@@ -296,6 +291,36 @@ export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: Cus
                 </button>
             </div>
 
+            <div className="card" style={{ marginBottom: 16, display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'start' }}>
+                <SimulationScopeSelect scopes={scopes} selected={scopeKey} he={he} disabled={loading}
+                    onChange={(key) => { onScopeChange(key); handleClearChat(); }} />
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 220, maxWidth: 360 }}>
+                    <span className="label" style={{ margin: 0 }}>{he ? 'סוכן לשיחה' : 'Conversation agent'}</span>
+                    <select className="input" aria-label={he ? 'סוכן לסימולציה' : 'Simulation agent'} value={agentChoice}
+                        disabled={loading} onChange={(event) => {
+                            const choice = event.target.value as typeof agentChoice;
+                            setAgentChoice(choice);
+                            if (choice !== 'custom') setAgentPrompt(AGENT_PROMPTS[choice][he ? 'he' : 'en']);
+                            handleClearChat();
+                        }}>
+                        <option value="information">{he ? 'סוכן מידע ושירות' : 'Information and support'}</option>
+                        <option value="products">{he ? 'יועץ מוצרים' : 'Product advisor'}</option>
+                        <option value="smart">{he ? 'חיפוש חכם' : 'Smart search'}</option>
+                        <option value="custom">{he ? 'פרומפט מותאם' : 'Custom prompt'}</option>
+                    </select>
+                </label>
+                <label style={{ flex: '1 1 320px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <span className="label" style={{ margin: 0 }}>{he ? 'הנחיות הסוכן בסימולציה' : 'Agent prompt for this simulation'}</span>
+                    <textarea className="input" rows={3} maxLength={3000} value={agentPrompt} disabled={loading}
+                        onChange={(event) => { setAgentPrompt(event.target.value); setAgentChoice('custom'); handleClearChat(); }} />
+                </label>
+                <div className="meta" style={{ flexBasis: '100%' }}>
+                    {he ? 'הסימולציה משתמשת במודל ה-AI של החברה ובחיפוש MCP. הבחירה אינה משנה את הסוכן שמוגדר ב-Glassix.'
+                        : 'This simulation uses the company AI model and MCP search. It does not change the agent configured in Glassix.'}
+                    {agentMode === 'guided' ? (he ? ' · מודל ה-AI אינו זמין; מוצגת תשובת חיפוש מונחה.' : ' · AI unavailable; showing a guided search reply.') : null}
+                </div>
+            </div>
+
             {presets.length > 0 && (
                 <div style={{ display: 'flex', gap: '8px', marginBottom: '18px', flexWrap: 'wrap', alignItems: 'center' }}>
                     <span style={{ fontSize: '13px', fontWeight: 800, color: 'var(--ink)' }}>
@@ -306,7 +331,7 @@ export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: Cus
                             key={preset}
                             className="btn ghost btn-xs"
                             onClick={() => { void handleSendMessage(preset); }}
-                            disabled={loading}
+                            disabled={loading || !agentPrompt.trim()}
                             style={{ padding: '6px 14px', fontSize: '12px' }}
                         >
                             {preset}
@@ -315,7 +340,7 @@ export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: Cus
                 </div>
             )}
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '20px' }}>
+            <div className="chat-simulator-columns">
                 <div className="card" style={{ padding: 0, display: 'flex', flexDirection: 'column', height: 580, overflow: 'hidden', marginBottom: 0 }}>
                     <div
                         style={{
@@ -452,7 +477,7 @@ export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: Cus
                     <div style={{ padding: '12px', background: '#ffffff', borderTop: '1px solid var(--card-border)', display: 'flex', gap: '8px' }}>
                         <input
                             className="input"
-                            style={{ flex: 1, borderRadius: '20px' }}
+                            style={{ flex: 1, minWidth: 0, borderRadius: '20px' }}
                             placeholder={placeholder}
                             value={inputText}
                             onChange={(e) => setInputText(e.target.value)}
@@ -463,7 +488,7 @@ export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: Cus
                             className="btn"
                             style={{ borderRadius: '20px', padding: '8px 18px' }}
                             onClick={() => { void handleSendMessage(); }}
-                            disabled={loading || !inputText.trim()}
+                            disabled={loading || !inputText.trim() || !agentPrompt.trim()}
                         >
                             {t.btnSend}
                         </button>
@@ -492,6 +517,11 @@ export function CustomerChatSimulator({ activeCompany, apiKeys, showToast }: Cus
                                         <code style={{ color: '#4338ca', fontWeight: 800 }}>{log.tool}</code>
                                         <span className="chip">{log.resultStatus}</span>
                                     </div>
+                                    <div className="meta">{he ? 'בקשת MCP' : 'MCP request'}</div>
+                                    <pre style={{ background: '#f8fafc', padding: '8px', borderRadius: '6px', fontSize: '11px', color: '#334155', direction: 'ltr', overflowX: 'auto', maxHeight: '120px' }}>
+                                        {JSON.stringify(log.args, null, 2)}
+                                    </pre>
+                                    <div className="meta">{he ? 'תשובת MCP' : 'MCP response'}</div>
                                     <pre style={{ background: '#f8fafc', padding: '8px', borderRadius: '6px', fontSize: '11px', color: '#334155', direction: 'ltr', overflowX: 'auto', maxHeight: '160px' }}>
                                         {JSON.stringify(log.rawResult, null, 2)}
                                     </pre>

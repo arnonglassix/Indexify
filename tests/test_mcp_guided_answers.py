@@ -79,3 +79,26 @@ def test_nothing_found_keeps_a_stable_contract(monkeypatch):
     assert result["status"] == "NO_MATCH"
     assert result["answers"] == [] and result["products"] == []
     assert result["agent_instruction"]
+
+
+def test_both_simulator_tools_pass_selected_sources_to_search(monkeypatch):
+    requests = []
+    def search(req):
+        requests.append(req)
+        return SearchResponse(results=[], count=0, total=0)
+    monkeypatch.setattr(tools.search_service, "search", search)
+    tools.execute_mcp_tool("holycow_guided_finder", {
+        "company_id": "acme", "part_or_category": "מסנן", "sources": ["JIMMY", "Manuals"]})
+    tools.execute_mcp_tool("holycow_hybrid_search", {
+        "company_id": "acme", "query": "מסנן", "sources": ["JIMMY", "Manuals"]})
+    assert [req.vendors for req in requests] == [["JIMMY", "Manuals"], ["JIMMY", "Manuals"]]
+    assert all(req.company_id == "acme" for req in requests)
+
+
+def test_empty_selected_sources_cannot_expand_to_all(monkeypatch):
+    def unexpected_search(_req):
+        raise AssertionError("search should not run")
+    monkeypatch.setattr(tools.search_service, "search", unexpected_search)
+    import pytest
+    with pytest.raises(ValueError, match="sources"):
+        tools.execute_mcp_tool("holycow_hybrid_search", {"query": "filter", "sources": []})

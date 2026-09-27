@@ -78,15 +78,33 @@ def test_automatic_schedule_does_not_resume_interrupted_job(automation):
     assert "acme" in auto._interrupted
 
 
+def test_published_replacement_clears_older_interrupted_marker(automation):
+    auto, _cs = automation
+    auto._interrupted = {"acme": {"interrupted_at": 100, "error": "older run interrupted"}}
+    auto._persist_state()
+    atomic_json(settings.OUT_ROOT / "_active" / "acme.json",
+                {"version": "replacement", "published_at": 200})
+
+    restarted = AutomationService()
+    restarted._load_state()
+
+    assert "acme" not in restarted._interrupted
+    saved = json.loads(auto._state_path().read_text())
+    assert "acme" not in saved["interrupted"]
+
+
 def test_live_adoption_persists_correct_output_and_pid(automation, monkeypatch, tmp_path):
     auto, cs = automation
+    auto._interrupted = {"acme": {"pid": None, "error": "older run interrupted"}}
     monkeypatch.setattr(crawler_service, "is_running", lambda: True)
     monkeypatch.setattr(crawler_service, "get_output_root", lambda cid: str(tmp_path / "live"))
     monkeypatch.setattr(crawler_service, "process_id", lambda: 9876)
     result = auto.adopt_running_crawl("acme")
-    persisted = json.loads(auto._state_path().read_text())["running"]
+    saved = json.loads(auto._state_path().read_text())
+    persisted = saved["running"]
     assert result["adopted"]
     assert persisted["pid"] == 9876 and persisted["output_root"] == str(tmp_path / "live")
+    assert "acme" not in saved["interrupted"]
 
 
 def test_heal_preserves_seed_and_tracks_new_output(automation, monkeypatch):

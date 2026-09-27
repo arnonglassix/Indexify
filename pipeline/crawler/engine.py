@@ -1,6 +1,7 @@
 """Crawl engine: BFS crawl loop, checkpointing, pause/stop control, and CrawlResult."""
 
 import logging
+import html as html_module
 import urllib.parse
 import os
 import shutil
@@ -45,7 +46,10 @@ from .utils import (
     sleep_polite,
     url_hash,
 )
-from .zendesk import discover_links_via_zendesk_api, is_cloudflare_challenge_html, is_cloudflare_challenge_response
+from .zendesk import (discover_links_via_zendesk_api, is_cloudflare_challenge_html,
+                      is_cloudflare_challenge_response, contextual_article_title,
+                      list_help_center_articles,
+                      parse_help_center_target)
 from .politeness import PoliteThrottle, is_rate_limited
 from .pdf_pages import pdf_document_pages
 from .page_cache import PageCache, stamp_change
@@ -463,6 +467,71 @@ def crawl_site(
     # page to learn it; a sitemap is one request, authoritative, and includes pages
     # nothing links to. Catalog crawls are untouched -- they are steered by product
     # keywords, which a sitemap does not replace.
+    zendesk_api_limited = False
+    zendesk_api_seed_done = False
+    if is_content and not resumed and len(cfg.start_urls) == 1 and includes(cfg, 'pages'):
+        start_url = canonicalize_url(norm_url(cfg.start_urls[0]))
+        if parse_help_center_target(start_url):
+            try:
+                articles, zendesk_api_limited = list_help_center_articles(
+                    session, start_url, cfg.allowed_hosts, cfg.max_pages)
+            except Exception as exc:
+                logging.warning("zendesk article discovery failed for %s: %s", cfg.name, exc)
+                articles = []
+            if articles:
+                from .media import discover_media
+                logging.info("vendor=%s discovered %d public Zendesk articles", cfg.name, len(articles))
+                for article in articles:
+                    url = canonicalize_url(str(article['html_url']))
+                    if url in captured_page_urls:
+                        continue
+                    title = contextual_article_title(cfg.name, article)
+                    body = str(article.get('body') or '')
+                    article_html = f"<html><title>{html_module.escape(title)}</title><main><h1>{html_module.escape(title)}</h1>{body}</main></html>"
+                    media = [item for item in discover_media(article_html, url)
+                             if includes(cfg, 'images' if item['kind'] == 'image' else 'videos')]
+                    if media:
+                        write_jsonl(media_path, media)
+                    page = extract_readable(url, article_html, min_words=cfg.min_words,
+                                            include_media=bool(media))
+                    if page is None:
+                        pages_thin += 1
+                    else:
+                        row = page.to_row()
+                        row['source'] = 'zendesk_api'
+                        row['media'] = media
+                        if not includes(cfg, 'images'):
+                            row['images'] = []
+                        stamp_change(row, None, int(time.time()))
+                        page_rows.append(row)
+                        captured_page_urls.add(url)
+                        pages_captured += 1
+                        page_words += int(row['word_count'])
+                    _enqueue_discovered_links(
+                        extract_links(url, body), cfg, depth=0, queue=queue,
+                        seen=seen, enqueued=enqueued, catalog_links=catalog_links,
+                        download_links=download_links)
+                    pages_crawled += 1
+                if includes(cfg, 'pdf') or includes(cfg, 'documents'):
+                    try:
+                        attachment_links = discover_links_via_zendesk_api(
+                            session, start_url, cfg.allowed_hosts)
+                    except Exception as exc:
+                        logging.warning("zendesk attachment discovery failed for %s: %s", cfg.name, exc)
+                        attachment_links = []
+                    _enqueue_discovered_links(
+                        attachment_links, cfg, depth=0, queue=queue,
+                        seen=seen, enqueued=enqueued, catalog_links=catalog_links,
+                        download_links=download_links)
+                seen.add(start_url)
+                queue = deque((url, depth) for url, depth in queue if url != start_url)
+                if page_rows:
+                    write_jsonl(pages_path, page_rows)
+                    page_rows = []
+                zendesk_api_seed_done = True
+                _event(run_id, "zendesk_articles", vendor=cfg.name, articles=len(articles),
+                       pages_captured=pages_captured, limited=zendesk_api_limited)
+
     sitemap_seeded = 0
     if is_content:
         try:
@@ -496,7 +565,6 @@ def crawl_site(
     adaptive_force_playwright = use_playwright_primary
     requests_pages_seen = 0
     requests_js_shell_hits = 0
-    zendesk_api_seed_done = False
     playwright_enabled = PLAYWRIGHT_AVAILABLE and (use_playwright_primary or use_playwright_fallback)
     if (use_playwright_primary or use_playwright_fallback) and not PLAYWRIGHT_AVAILABLE:
         logging.warning("Playwright requested for %s but not installed. Falling back to requests.", cfg.name)
@@ -507,7 +575,7 @@ def crawl_site(
 
     with ExitStack() as stack:
         playwright_session = None
-        if playwright_enabled:
+        if playwright_enabled and queue:
             try:
                 playwright_session = stack.enter_context(PlaywrightSession())
             except Exception as exc:
@@ -1060,7 +1128,7 @@ def crawl_site(
         pages_changed=pages_changed,
         http_not_modified=http_not_modified,
         fetch_failures=fetch_failures,
-        finish_reason="stopped" if stopped else "rate_limited" if rate_limited else "page_budget" if queue else "queue_exhausted",
+        finish_reason="stopped" if stopped else "rate_limited" if rate_limited else "page_budget" if queue or zendesk_api_limited else "queue_exhausted",
         kind="content" if is_content else "catalog",
         pages_captured=pages_captured,
         pages_thin=pages_thin,

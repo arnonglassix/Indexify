@@ -16,6 +16,8 @@ class SearchRequest(BaseModel):
     # Restrict to catalog products or to crawled content pages. Empty returns both,
     # which is the default so one question can be answered from either.
     doc_type: Optional[str] = None
+    # Simulator requests must use published PGVector rows, never a local fallback.
+    require_vector: bool = False
 
 
 class ProductItem(BaseModel):

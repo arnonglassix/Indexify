@@ -33,6 +33,12 @@ async function fixture(page: Page) {
         holdActions: [] as string[],
         glassix: { enabled: false, workspace: '', user_name: '', lang: 'en-US', category_map: {} as Record<string, string>, include_pages: true, auto_push: true, has_api_key: false, has_api_secret: false },
         glassixSaves: [] as Record<string, unknown>[],
+        glassixPushes: 0,
+        glassixCategoryLoads: 0,
+        glassixStatus: { state: 'idle' as string, failed: 0, missing_categories: [] as string[], dismissed_at: undefined as number | undefined },
+        glassixDismissals: 0,
+        mcpCalls: [] as Record<string, unknown>[],
+        chatCalls: [] as Record<string, unknown>[],
         pages: [
             pageRow('https://fixture.invalid/help/install', 'התקנה', 'dom'),
             pageRow('https://fixture.invalid/manual.pdf#page=3', 'מדריך - מבוא', 'pdf'),
@@ -45,8 +51,12 @@ async function fixture(page: Page) {
         const request = route.request();
         const url = new URL(request.url());
         if (url.origin !== 'http://127.0.0.1:4317') return route.abort();
-        if (!/^\/(v1|api|health)(\/|$)/.test(url.pathname)) return route.continue();
+        if (!/^\/(v1|api|health|mcp)(\/|$)/.test(url.pathname)) return route.continue();
         const reply = (data: unknown, status = 200) => route.fulfill({ status, json: data });
+        if (url.pathname.startsWith('/mcp')) {
+            state.mcpCalls.push(request.postDataJSON());
+            return reply({ jsonrpc: '2.0', id: 1, result: { isError: false, content: [{ type: 'text', text: '{"products":[],"total_found":0}' }] } });
+        }
         const headers = request.headers();
         if (headers['x-company-admin-key'] !== 'fixture-admin' || (headers['x-company-id'] !== companyId && url.pathname !== '/v1/admin/company/workspace')) return reply({ detail: 'מפתח חברה לא תקין' }, 401);
         const path = url.pathname;
@@ -85,7 +95,13 @@ async function fixture(page: Page) {
                 indexes: { total: state.indexes.length, enabled: state.indexes.length, healthy: 0, failed: 0, indexes: state.indexes }, recent_jobs: state.recentJobs,
                 publish_hold: state.hold });
         }
-        if (path.endsWith('/glassix-kb/test')) return reply({ ok: true, categories: ['מדריכים', 'מוצרים'] });
+        if (path.endsWith('/glassix-kb/test')) { state.glassixCategoryLoads++; return reply({ ok: true, categories: ['מדריכים', 'מוצרים'] }); }
+        if (path.endsWith('/glassix-kb/push')) { state.glassixPushes++; return reply({ ok: true }); }
+        if (path.endsWith('/glassix-kb/status/dismiss')) {
+            state.glassixDismissals++;
+            state.glassixStatus.dismissed_at = Math.floor(Date.now() / 1000);
+            return reply({ ok: true, config: state.glassix, status: state.glassixStatus, env_available: false });
+        }
         if (path.endsWith('/glassix-kb')) {
             if (request.method() === 'POST') {
                 const body = request.postDataJSON();
@@ -93,7 +109,7 @@ async function fixture(page: Page) {
                 const { api_key: key, api_secret: secret, ...rest } = body;
                 state.glassix = { ...state.glassix, ...rest, has_api_key: state.glassix.has_api_key || !!key, has_api_secret: state.glassix.has_api_secret || !!secret };
             }
-            return reply({ ok: true, config: state.glassix, status: { state: 'idle' }, env_available: false });
+            return reply({ ok: true, config: state.glassix, status: state.glassixStatus, env_available: false });
         }
         const held = /\/automation\/held\/(publish|discard)$/.exec(path);
         if (held && request.method() === 'POST') {
@@ -102,6 +118,28 @@ async function fixture(page: Page) {
             return reply({ ok: true });
         }
         if (path === '/api/vendors') return reply({ ok: true, vendors: state.indexes });
+        if (path === '/v1/admin/ai/calibrate') {
+            const source = state.indexes.find(i => i.name === request.postDataJSON().vendor_name)!;
+            const preview = { kind: 'content', status: 'captured', url: 'https://fixture.invalid/hc/he/articles/456',
+                reason: '', title: 'JIMMY | H11 Pro | ניקוי המסנן', excerpt: 'יש לנקות את המסנן בעדינות.',
+                word_count: 83, fields: { source: 'zendesk_api', media_count: 0 } };
+            return reply({ ok: true, vendor_name: source.name, summary: 'אומת מסלול ציבורי חלופי', note: null,
+                recipe: { vendor_name: source.name, target_url: source.start_urls[0], domain_type: 'content',
+                    stealth_settings: {}, ai_recommendations: 'אומת מסלול ציבורי חלופי',
+                    content_plan: { scope: 'section', include_url_patterns: ['/hc/he/categories/123'],
+                        exclude_url_patterns: [], max_pages: 200, use_playwright: false, sitemap_pages: 0,
+                        verified_discovery: { method: 'zendesk_help_center_api', articles: 133,
+                            readable_articles: 105, limited: false, sample_url: preview.url } } }, preview });
+        }
+        if (path.endsWith('/chat-simulation')) {
+            state.chatCalls.push(request.postDataJSON());
+            return reply({ mcp_tool: 'holycow_guided_finder', mcp_arguments: { part_or_category: 'JIMMY', sources: ['JIMMY'] },
+                mcp_result: { status: 'DISAMBIGUATION_REQUIRED', products: [
+                    { name: 'H11 Pro', catalog_number: 'H11', vendor: 'JIMMY' },
+                    { name: 'H12 Pro', catalog_number: 'H12', vendor: 'JIMMY' }],
+                possible_options: ['H11', 'H12'] },
+                agent: { mode: 'ai', reply: 'איזה דגם מתאים לך, H11 או H12?' } });
+        }
         if (path === '/api/v1/index-templates') return reply({ ok: true, templates: [] });
         if (path === '/api/run/state') return reply({ running: false });
         if (path === '/api/run/logs') return reply({ ok: true, text: '' });
@@ -182,6 +220,23 @@ test('source rows fit their card without horizontal scrolling', async ({ page },
         expect(fits).toBe(true);
         await card.locator('.index-table-wrap').screenshot({ path: testInfo.outputPath(`${section}.png`) });
     }
+    expect(pageErrors).toEqual([]);
+});
+
+test('calibration keeps a one-page sample visible without pushing to Glassix', async ({ page }) => {
+    const { state, pageErrors } = await fixture(page);
+    state.indexes = [{ name: 'JIMMY', kind: 'content',
+        start_urls: ['https://fixture.invalid/hc/he/categories/123'], enabled: true } as CompanyIndex];
+    await login(page);
+    await page.locator('.sidebar').getByRole('button', { name: 'מקורות ידע', exact: true }).click();
+    await page.getByRole('button', { name: 'כייל מחדש' }).click();
+    const dialog = page.getByRole('dialog', { name: 'כיול: JIMMY' });
+    await dialog.getByRole('button', { name: 'כייל ושמור' }).click();
+    await expect(dialog.getByText('תוצאת סחיבה לדוגמה · דף אחד')).toBeVisible();
+    await expect(dialog.getByText('JIMMY | H11 Pro | ניקוי המסנן')).toBeVisible();
+    await expect(dialog.getByText('יש לנקות את המסנן בעדינות.')).toBeVisible();
+    await expect(dialog.getByText('83 מילים')).toBeVisible();
+    expect(state.glassixPushes).toBe(0);
     expect(pageErrors).toEqual([]);
 });
 
@@ -339,6 +394,90 @@ test('catalog PDF documents remain visible when filtering by the configured sour
     await expect(content.getByRole('row').filter({ hasText: 'device.pdf' })).toBeVisible();
     await expect(content.getByRole('status')).toContainText('האיסוף אינו מלא');
     await expect(content.getByRole('status')).toContainText('1 הורדות נכשלו');
+    expect(pageErrors).toEqual([]);
+});
+
+test('load existing Glassix categories and assign a source without publishing', async ({ page }) => {
+    test.setTimeout(90000);
+    const { state, pageErrors } = await fixture(page);
+    state.indexes = [{ name: 'JIMMY', kind: 'content', start_urls: ['https://fixture.invalid/help/'], enabled: true } as CompanyIndex];
+    state.glassix = { ...state.glassix, enabled: true, workspace: 'fixture-space', user_name: 'api@fixture.invalid',
+        has_api_key: true, has_api_secret: true, auto_push: false };
+    await login(page);
+    await page.locator('.sidebar').getByRole('button', { name: 'Glassix ובוטים', exact: true }).click();
+    const card = page.getByTestId('glassix-kb');
+    const before = state.glassixCategoryLoads;
+    await card.getByRole('button', { name: 'משוך קטגוריות קיימות מ-Glassix' }).click();
+    await expect.poll(() => state.glassixCategoryLoads).toBeGreaterThan(before);
+    await expect(card.getByText('נטענו 2 קטגוריות קיימות')).toBeVisible();
+    await card.getByLabel('בחרו קטגוריה קיימת').selectOption('מוצרים');
+    await card.getByLabel('בחרו מקור לשיוך').selectOption('JIMMY');
+    await card.getByRole('button', { name: 'שייך למקור' }).click();
+    await expect(card.getByLabel('קטגוריה עבור JIMMY')).toHaveValue('מוצרים');
+    expect(state.glassixPushes).toBe(0);
+    await card.getByRole('button', { name: 'שמור', exact: true }).click();
+    await expect.poll(() => state.glassixSaves.length).toBe(1);
+    expect(state.glassixSaves[0]).toMatchObject({ category_map: { JIMMY: 'מוצרים' }, auto_push: false });
+    expect(state.glassixPushes).toBe(0);
+    await expect(page.getByLabel('מקור או קטגוריה לסימולציה').getByRole('option', { name: 'מוצרים' })).toBeAttached();
+    expect(pageErrors).toEqual([]);
+});
+
+test('dismiss a past Glassix push message across reloads without publishing', async ({ page }) => {
+    test.setTimeout(90000);
+    const { state, pageErrors } = await fixture(page);
+    state.glassixStatus = { state: 'done_with_errors', failed: 104, missing_categories: ['garmin_manuals'], dismissed_at: undefined };
+    await login(page);
+    await page.locator('.sidebar').getByRole('button', { name: 'Glassix ובוטים', exact: true }).click();
+    const result = page.getByTestId('glassix-kb-result');
+    await expect(result).toContainText('garmin_manuals');
+    await result.getByRole('button', { name: 'הסר הודעה' }).click();
+    await expect(result).toHaveCount(0);
+    await page.reload();
+    await expect(result).toHaveCount(0);
+    expect(state.glassixDismissals).toBe(1);
+    expect(state.glassixStatus.failed).toBe(104);
+    expect(state.glassixPushes).toBe(0);
+    expect(pageErrors).toEqual([]);
+});
+
+test('both Glassix simulations filter sources and the chat sends its selected agent prompt', async ({ page }, testInfo) => {
+    test.setTimeout(90000);
+    const { state, pageErrors } = await fixture(page);
+    state.indexes = [
+        { name: 'JIMMY', kind: 'catalog', start_urls: ['https://fixture.invalid/catalog'], enabled: true } as CompanyIndex,
+        { name: 'מדריכים', kind: 'content', start_urls: ['https://fixture.invalid/help'], enabled: true } as CompanyIndex,
+    ];
+    state.glassix.category_map = { JIMMY: 'שירות', 'מדריכים': 'שירות' };
+    await login(page);
+    await page.locator('.sidebar').getByRole('button', { name: 'Glassix ובוטים', exact: true }).click();
+    const scope = page.getByLabel('מקור או קטגוריה לסימולציה');
+    await expect(scope.getByRole('option', { name: 'שירות' })).toBeAttached();
+    await scope.selectOption('category:שירות');
+    await page.getByRole('button', { name: 'שלוף מהקטלוג' }).click();
+    await expect.poll(() => state.mcpCalls.length).toBe(1);
+    expect((state.mcpCalls[0].params as { arguments: { sources: string[] } }).arguments.sources).toEqual(['JIMMY', 'מדריכים']);
+    await expect(page.getByText('בקשת MCP')).toBeVisible();
+
+    await page.getByRole('button', { name: 'סימולטור לקוח' }).click();
+    await scope.selectOption('source:JIMMY');
+    await page.getByLabel('סוכן לסימולציה').selectOption('smart');
+    await page.getByPlaceholder('שאלו כל שאלה או חפשו מוצר...').fill('איזה שואב מתאים לרכב?');
+    await page.getByRole('button', { name: 'שלח', exact: true }).click();
+    await expect(page.getByText('איזה דגם מתאים לך, H11 או H12?')).toBeVisible();
+    await expect.poll(() => state.chatCalls.length).toBe(1);
+    expect(state.chatCalls[0]).toMatchObject({ sources: ['JIMMY'] });
+    expect(String(state.chatCalls[0].agent_prompt)).toContain('שאלה ממקדת');
+    const columns = await page.locator('.chat-simulator-columns').evaluate((element) =>
+        getComputedStyle(element).gridTemplateColumns.split(' ').length);
+    expect(columns).toBe(testInfo.project.name === 'mobile-rtl' ? 1 : 2);
+    await page.getByPlaceholder('שאלו כל שאלה או חפשו מוצר...').fill('H11');
+    await page.getByRole('button', { name: 'שלח', exact: true }).click();
+    await expect.poll(() => state.chatCalls.length).toBe(2);
+    const history = state.chatCalls[1].history as { role: string; text: string }[];
+    expect(history.map((turn) => turn.text)).toEqual([
+        'איזה שואב מתאים לרכב?', 'איזה דגם מתאים לך, H11 או H12?', 'H11',
+    ]);
     expect(pageErrors).toEqual([]);
 });
 

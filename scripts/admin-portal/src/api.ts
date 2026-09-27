@@ -764,6 +764,7 @@ export interface ContentCalibrationPlan {
     robots_exclusions: string[];
     embedded_data: boolean;
     visible_words: number;
+    verified_discovery?: { method: 'zendesk_help_center_api'; articles: number; readable_articles: number; limited: boolean; sample_url: string } | null;
     /** "cloudflare" or "rate_limited" when the site protects itself; polite settings come with it. */
     protection?: string;
     polite_mode?: boolean;
@@ -773,6 +774,17 @@ export interface ContentCalibrationPlan {
     summary: string;
 }
 
+export interface CalibrationPreview {
+    kind: 'content' | 'catalog';
+    status: 'captured' | 'empty' | 'blocked' | 'error' | 'skipped';
+    url: string;
+    reason: string;
+    title: string;
+    excerpt: string;
+    word_count: number;
+    fields: Record<string, string | number>;
+}
+
 export async function calibrateIndex(keys: ApiKeys, data: {
     vendor_name: string;
     url?: string;
@@ -780,13 +792,13 @@ export async function calibrateIndex(keys: ApiKeys, data: {
     note?: string;
     domain_type?: string;
     company_id: string;
-}): Promise<{ ok: boolean; vendor_name: string; recipe: SiteRecipeData; summary: string; note?: import('./types').CalibrationNote | null }> {
+}): Promise<{ ok: boolean; vendor_name: string; recipe: SiteRecipeData; summary: string; preview: CalibrationPreview; note?: import('./types').CalibrationNote | null }> {
     const resp = await fetch('/v1/admin/ai/calibrate', {
         method: 'POST',
         headers: buildHeaders(keys, data.company_id),
         body: JSON.stringify(data),
     });
-    return handleResponse<{ ok: boolean; vendor_name: string; recipe: SiteRecipeData; summary: string; note?: import('./types').CalibrationNote | null }>(resp);
+    return handleResponse<{ ok: boolean; vendor_name: string; recipe: SiteRecipeData; summary: string; preview: CalibrationPreview; note?: import('./types').CalibrationNote | null }>(resp);
 }
 
 export async function loadCompanyUsers(keys: ApiKeys, companyId: string): Promise<{ ok: boolean; company_id: string; users: CompanyUser[]; total: number }> {
@@ -990,6 +1002,7 @@ export interface GlassixKbStatus {
     too_short?: number;
     started_at?: number;
     finished_at?: number;
+    dismissed_at?: number;
     created?: number;
     updated?: number;
     skipped?: number;
@@ -1019,6 +1032,24 @@ export async function loadGlassixKb(keys: ApiKeys, companyId: string): Promise<G
     return handleResponse<GlassixKbView>(await fetch(glassixKbUrl(companyId), { headers: buildHeaders(keys, companyId) }));
 }
 
+export interface ChatSimulationResponse {
+    mcp_tool: string;
+    mcp_arguments: Record<string, unknown>;
+    mcp_result: Record<string, unknown>;
+    agent: { mode: 'ai' | 'guided'; reply: string; reason?: string; model?: string };
+}
+
+export async function simulateCompanyChat(keys: ApiKeys, companyId: string, payload: {
+    history: { role: 'user' | 'assistant'; text: string }[];
+    agent_prompt: string;
+    sources?: string[];
+}): Promise<ChatSimulationResponse> {
+    return handleResponse<ChatSimulationResponse>(await fetch(
+        `/v1/admin/companies/${encodeURIComponent(companyId)}/chat-simulation`,
+        { method: 'POST', headers: buildHeaders(keys, companyId), body: JSON.stringify(payload) },
+    ));
+}
+
 export async function saveGlassixKb(keys: ApiKeys, companyId: string, settings: GlassixKbSettings): Promise<GlassixKbView> {
     return handleResponse<GlassixKbView>(await fetch(glassixKbUrl(companyId), {
         method: 'POST', headers: buildHeaders(keys, companyId), body: JSON.stringify(settings),
@@ -1035,6 +1066,12 @@ export async function testGlassixKb(keys: ApiKeys, companyId: string, settings: 
 export async function pushGlassixKb(keys: ApiKeys, companyId: string): Promise<GlassixKbView> {
     const resp = await fetch(glassixKbUrl(companyId, '/push'), { method: 'POST', headers: buildHeaders(keys, companyId) });
     return handleResponse<GlassixKbView>(resp);
+}
+
+export async function dismissGlassixKbStatus(keys: ApiKeys, companyId: string): Promise<GlassixKbView> {
+    return handleResponse<GlassixKbView>(await fetch(glassixKbUrl(companyId, '/status/dismiss'), {
+        method: 'POST', headers: buildHeaders(keys, companyId),
+    }));
 }
 
 export interface LocalLearningStatus {

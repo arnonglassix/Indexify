@@ -35,7 +35,7 @@ ENV_FIELDS = {"workspace": "GLASSIX_WORKSPACE", "api_key": "GLASSIX_API_KEY", "a
               "user_name": "GLASSIX_USER_NAME", "lang": "GLASSIX_LANG", "category_map": "GLASSIX_CATEGORY_MAP"}
 REQUIRED = (("workspace", "Workspace"), ("api_key", "API Key"), ("api_secret", "API Secret"), ("user_name", "User name"))
 DEFAULTS: Dict[str, Any] = {"enabled": False, "workspace": "", "api_key": "", "api_secret": "", "user_name": "",
-                            "lang": "he", "category_map": {}, "include_pages": True, "auto_push": True}
+                            "lang": "he", "category_map": {}, "include_pages": True, "auto_push": False}
 MAX_ERRORS = 20
 # Glassix refuses a snippet with fewer words than this.
 MIN_WORDS = 3
@@ -361,6 +361,18 @@ class GlassixKnowledgeBase:
 
     def _write_status(self, company_id: str, status: Dict[str, Any]) -> None:
         atomic_json(_folder(company_id) / "status.json", status)
+
+    def dismiss_status(self, company_id: str) -> Dict[str, Any]:
+        """Hide the last completed result without erasing its diagnostic details."""
+        cid = _company_id(company_id)
+        with self._lock:
+            status = self.status(cid)
+            if cid in self._running or status.get("state") == "running":
+                raise GlassixConfigError("לא ניתן להסיר הודעה בזמן דחיפה פעילה")
+            if status.get("state") != "idle" and not status.get("dismissed_at"):
+                status["dismissed_at"] = int(time.time())
+                self._write_status(cid, status)
+            return status
 
     def push(self, company_id: str) -> Dict[str, Any]:
         """Writes what search holds into Glassix, recording its progress as it goes, and

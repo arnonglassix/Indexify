@@ -31,6 +31,10 @@ MCP_TOOLS_DEFINITIONS = [
                     "type": "string",
                     "description": "Optional brand or vendor name to prioritize."
                 },
+                "sources": {
+                    "type": "array", "items": {"type": "string"},
+                    "description": "Optional exact index or knowledge-source names to search. Omit to search all company sources."
+                },
                 "limit": {
                     "type": "integer",
                     "description": "Maximum number of products to return (default: 5, max: 20).",
@@ -67,6 +71,10 @@ MCP_TOOLS_DEFINITIONS = [
                     "type": "object",
                     "description": "Key-value pairs of attributes already gathered from the customer (e.g. {'brand': 'uvex', 'cut_level': '5'} or {'vehicle': 'Toyota Corolla 2021'} or {'location': 'מרכז'})."
                 },
+                "sources": {
+                    "type": "array", "items": {"type": "string"},
+                    "description": "Optional exact index or knowledge-source names to search. Omit to search all company sources."
+                },
                 "latest_user_utterance": {
                     "type": "string",
                     "description": "The most recent sentence or symptom description provided by the customer."
@@ -92,6 +100,10 @@ MCP_TOOLS_DEFINITIONS = [
                 "known_attributes": {
                     "type": "object",
                     "description": "Attributes already gathered."
+                },
+                "sources": {
+                    "type": "array", "items": {"type": "string"},
+                    "description": "Optional exact index or knowledge-source names to search."
                 },
                 "latest_user_utterance": {
                     "type": "string",
@@ -192,6 +204,18 @@ def _product_summary(products: List[Any], limit: int = 4) -> List[Dict[str, Any]
     ]
 
 
+def _requested_sources(arguments: Dict[str, Any]) -> Optional[List[str]]:
+    """An explicit empty/invalid scope must never silently become an all-source search."""
+    if "sources" not in arguments:
+        return None
+    raw = arguments["sources"]
+    if not isinstance(raw, list) or not 1 <= len(raw) <= 50:
+        raise ValueError("sources must contain 1 to 50 source names")
+    if any(not isinstance(item, str) or not item.strip() or len(item) > 200 for item in raw):
+        raise ValueError("sources must contain non-empty source names")
+    return list(dict.fromkeys(item.strip() for item in raw))
+
+
 def execute_mcp_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
     """Execute an MCP tool call by name and arguments."""
     logger.info("Executing MCP tool: %s with args: %s", name, arguments)
@@ -214,7 +238,9 @@ def execute_mcp_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         entities_str = " ".join(detected_entities[:3])
         compound_query = f"{part_type} {entities_str} {' '.join(attr_tokens)} {latest_text}".strip()
 
-        req = SearchRequest(query=compound_query, limit=10, company_id=company_id)
+        req = SearchRequest(query=compound_query, limit=10, company_id=company_id,
+                            vendors=_requested_sources(arguments),
+                            require_vector=bool(arguments.get("_require_vector")))
         res = search_service.search(req)
 
         candidates = res.results
@@ -322,6 +348,7 @@ def execute_mcp_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
 
         doc_type = str(arguments.get("doc_type") or "").strip().lower()
         req = SearchRequest(query=query, brand_hint=brand_hint, limit=limit, company_id=company_id,
+                            vendors=_requested_sources(arguments),
                             doc_type=doc_type if doc_type in {"product", "page", "media"} else None)
         res = search_service.search(req)
 

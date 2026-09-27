@@ -1396,6 +1396,8 @@ class SearchService:
                     doc_type = allowed[0]
 
         is_pg_ready = not publication_pending(settings.OUT_ROOT, company_id) and (db_manager.is_connected() or db_manager.connect())
+        if req.require_vector and not is_pg_ready:
+            raise RuntimeError("PGVector search is unavailable")
 
         exact = self._exact_catalog_search(q, target_vendors, company_id, limit, is_pg_ready) if q and doc_type not in {"page", "media"} else None
         if exact is not None:
@@ -1404,7 +1406,8 @@ class SearchService:
         def _dispatch() -> SearchResponse:
             if is_pg_ready and q:
                 found = self._pgvector_hybrid_search(q, target_vendors, limit, req.include_related, req.related_k,
-                                                    company_id=company_id, doc_type=doc_type)
+                                                    company_id=company_id, doc_type=doc_type,
+                                                    **({"require_vector": True} if req.require_vector else {}))
             elif is_pg_ready and not q:
                 found = self._pgvector_recent_products(target_vendors, limit, company_id=company_id)
             else:
@@ -1477,6 +1480,7 @@ class SearchService:
         related_k: int,
         company_id: str = "",
         doc_type: str = "",
+        require_vector: bool = False,
     ) -> SearchResponse:
         # Cross-lingual: expand Hebrew terms to English so Hebrew queries match
         # English catalogs via full-text (and augment the embedding text too).
@@ -1485,6 +1489,8 @@ class SearchService:
         try:
             query_embedding = embedding_service.embed_text(augmented)
         except Exception:
+            if require_vector:
+                raise RuntimeError("Query embedding is unavailable")
             return self._fast_inmemory_search(query, vendors, limit, include_related, related_k, company_id=company_id)
         ts_query = _build_or_tsquery(query, english_terms) or "zzzznomatchzzzz"
         vendor_filter = vendors if vendors else None
@@ -1642,6 +1648,8 @@ class SearchService:
                             snippet=self._generate_snippet(r.get("description") or "", query),
                         ))
         except Exception as exc:
+            if require_vector:
+                raise RuntimeError("PGVector query failed") from exc
             logger.warning("PGVector Hybrid Search execution failed, using fast in-memory fallback: %s", exc)
             return self._fast_inmemory_search(query, vendors, limit, include_related, related_k, company_id=company_id)
 

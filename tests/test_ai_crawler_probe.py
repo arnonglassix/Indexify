@@ -48,3 +48,25 @@ def test_ai_crawler_router_endpoints():
     assert res["ok"] is True
     assert "recipe" in res
     assert res["recipe"]["vendor_name"] == "doctor_index"
+
+
+def test_calibrate_returns_one_page_preview_and_saves_crawl_plan(monkeypatch):
+    index = {"name": "JIMMY", "kind": "content", "start_urls": ["https://example.com/help"],
+             "max_pages": 50, "use_playwright": True}
+    saved = []
+    preview = {"kind": "content", "status": "captured", "url": "https://example.com/article/1",
+               "reason": "", "title": "JIMMY | H11 Pro | Filter", "excerpt": "Filter care",
+               "word_count": 40, "fields": {"source": "zendesk_api"}}
+    recipe = SiteCalibrationRecipe(vendor_name="JIMMY", target_url=index["start_urls"][0], domain_type="content",
+                                   content_plan={"scope": "section", "include_url_patterns": ["/help"],
+                                                 "exclude_url_patterns": [], "max_pages": 200,
+                                                 "use_playwright": False, "summary": "verified"})
+    monkeypatch.setattr(ai_crawler, "_company_index", lambda *_args: index)
+    monkeypatch.setattr(ai_crawler.vendor_service, "get_company_vendors", lambda *_args: [dict(index)])
+    monkeypatch.setattr(ai_crawler.vendor_service, "save_company_vendors", lambda _cid, rows: saved.extend(rows))
+    monkeypatch.setattr(ai_crawler.ai_crawler_service, "probe_and_calibrate_site", lambda **_kwargs: recipe)
+    monkeypatch.setattr("backend.services.calibration_preview.preview_calibrated_page", lambda *_args: preview)
+    request = SimpleNamespace(state=SimpleNamespace(company_id="alpha", principal=None))
+    result = ai_crawler.calibrate_index(request, ai_crawler.CalibratePayload(vendor_name="JIMMY"))
+    assert result["preview"] == preview
+    assert saved[0]["max_pages"] == 200 and saved[0]["use_playwright"] is False
