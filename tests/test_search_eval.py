@@ -45,3 +45,43 @@ def test_a_large_set_is_sampled_the_same_way_each_time(tmp_path, monkeypatch):
 
     assert len(samples[0]) == search_eval.SAMPLE
     assert samples[0] == samples[1]
+
+
+def test_a_measurement_is_not_recorded_or_learned_as_a_customer_search(monkeypatch):
+    from types import SimpleNamespace
+
+    from backend.services import search_quality, search_service as search_module
+
+    seen = []
+
+    def fake_search(request):
+        # The flag is what search_quality.record and the learned-terms path both check.
+        seen.append(search_quality.evaluating.get())
+        hits = [SimpleNamespace(url="https://x.test/a"), SimpleNamespace(url="https://x.test/b")]
+        return SimpleNamespace(results=hits)
+
+    monkeypatch.setattr(search_module.search_service, "search", fake_search)
+    result = search_eval.evaluate([("first question", "https://x.test/b"), ("second", "https://x.test/z")], "acme", 5)
+
+    assert seen == [True, True]
+    assert search_quality.evaluating.get() is False
+    assert result["top1"] == 0.0 and result["hit@5"] == 50.0
+    assert result["returned_median"] == 2 and result["returned_full"] == 0.0
+
+
+def test_a_check_names_the_catalog_and_the_reranker_it_ran_against(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "STATE_ROOT", tmp_path / "state")
+    monkeypatch.setattr(settings, "OUT_ROOT", tmp_path / "out")
+    active = tmp_path / "out" / "_active"
+    active.mkdir(parents=True)
+    (active / "acme.json").write_text('{"version": "run-42", "path": "_runs/run-42/companies/acme"}', encoding="utf-8")
+    cases = [(f"How to set up feature number {n}", f"https://x.test/p{n}") for n in range(6)]
+    monkeypatch.setattr(search_eval, "cases_from_content", lambda cid, root: cases)
+    monkeypatch.setattr(search_eval, "evaluate", lambda sample, cid, limit: {
+        "questions": 6, "hit@5": 50.0, "top1": 50.0, "mrr": 0.5, "median_ms": 10.0, "misses": []})
+    monkeypatch.setattr(settings, "RERANK_ENABLED", False)
+
+    record = search_eval.check_after_publish("acme")
+
+    assert record["catalog_version"] == "run-42"
+    assert record["rerank"] is False

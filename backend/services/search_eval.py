@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ..core.config import settings
+from .search_quality import evaluating
 
 Case = Tuple[str, str]
 
@@ -48,16 +49,24 @@ def evaluate(cases: Sequence[Case], company_id: str, limit: int) -> dict:
 
     ranks: List[Optional[int]] = []
     elapsed: List[float] = []
-    for question, expected in cases:
-        started = time.perf_counter()
-        response = search_service.search(SearchRequest(query=question, company_id=company_id, limit=limit))
-        elapsed.append(time.perf_counter() - started)
-        rank = None
-        for position, item in enumerate(response.results, 1):
-            if item.url == expected:
-                rank = position
-                break
-        ranks.append(rank)
+    returned: List[int] = []
+    # A measurement is not a customer search: it must not be logged as one, nor
+    # teach the company's learned query terms the answers it is about to grade.
+    token = evaluating.set(True)
+    try:
+        for question, expected in cases:
+            started = time.perf_counter()
+            response = search_service.search(SearchRequest(query=question, company_id=company_id, limit=limit))
+            elapsed.append(time.perf_counter() - started)
+            returned.append(len(response.results))
+            rank = None
+            for position, item in enumerate(response.results, 1):
+                if item.url == expected:
+                    rank = position
+                    break
+            ranks.append(rank)
+    finally:
+        evaluating.reset(token)
     total = len(ranks) or 1
     return {
         "questions": len(ranks),
@@ -65,8 +74,23 @@ def evaluate(cases: Sequence[Case], company_id: str, limit: int) -> dict:
         "top1": 100.0 * sum(1 for rank in ranks if rank == 1) / total,
         "mrr": sum(1.0 / rank for rank in ranks if rank) / total,
         "median_ms": statistics.median(elapsed) * 1000 if elapsed else 0.0,
+        # How many results a search asked for `limit` actually got back. A shortfall
+        # means filtering ran out of candidates, not that the catalog had no answers.
+        "returned_median": statistics.median(returned) if returned else 0,
+        "returned_full": 100.0 * sum(1 for count in returned if count >= limit) / total,
         "misses": [question for (question, _), rank in zip(cases, ranks) if not rank],
     }
+
+
+def catalog_version(company_id: str) -> Optional[str]:
+    """The published crawl a measurement ran against, so a change in the numbers can
+    be traced to a new crawl rather than to a change in search."""
+    from .catalog_storage import active_manifest
+
+    try:
+        return active_manifest(settings.OUT_ROOT, company_id).get("version") or None
+    except (OSError, ValueError):
+        return None
 
 
 def _history_path(company_id: str) -> Path:
@@ -109,6 +133,8 @@ def check_after_publish(company_id: str, *, limit: int = 5) -> Optional[Dict[str
         "mrr": round(result["mrr"], 3),
         "median_ms": round(result["median_ms"]),
         "misses": result["misses"][:10],
+        "catalog_version": catalog_version(company_id),
+        "rerank": bool(settings.RERANK_ENABLED),
     }
     if previous:
         record["previous_hit"] = previous.get("hit")

@@ -47,7 +47,8 @@ def cases_from_file(path: str) -> List[Case]:
 def report(label: str, result: dict, limit: int) -> None:
     print(f"{label:<22} hit@{limit}={result[f'hit@{limit}']:5.1f}%  "
           f"top1={result['top1']:5.1f}%  MRR={result['mrr']:.3f}  "
-          f"median={result['median_ms']:6.0f} ms")
+          f"median={result['median_ms']:6.0f} ms  "
+          f"returned={result['returned_median']:g}/{limit} (full {result['returned_full']:.0f}%)")
 
 
 def main() -> int:
