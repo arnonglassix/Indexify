@@ -1,6 +1,26 @@
 # Project memory
 
-## Upgrade stages 1-2 and QA automation (2026-09-27)
+## Upgrade status: where to resume (2026-09-27, end of day)
+
+The plan is 10 stages, run in order, as the user confirmed. **Stages 1, 2 and 3 are done, committed (up to `cc19126`), deployed and verified.**
+- The full suite is green: 614 passed, 75.2% coverage.
+- `/health`, `/ready` and the portal return 200.
+- The published portal matches the source.
+
+**Next is stage 4, search.** The plan is in `docs/upgrade-2026-09.md`, and its measured targets come from the live QA check:
+- a catalog number inside a sentence;
+- Hebrew spellings of Latin model names;
+- Hebrew wording against an English catalog.
+
+After that come:
+- the ranking CTE and the full-scan LIKE;
+- the candidate pool behind `RETRIEVAL_CANDIDATE_BUDGET`;
+- `domain_reasoner` wiring, with its mappings moved to per-company files;
+- the rerank decision, taken by measurement.
+
+Measure every step against the saved QA questions. The latest baseline: ronlight 52.9% overall, 14/26 passed; gamida 18.8%, 3/16. Record before/after numbers in `docs/upgrade-2026-09.md`, and commit each change separately.
+
+## Upgrade stages 1-3 and QA automation (2026-09-27)
 
 Read `docs/upgrade-2026-09.md` before changing search speed, the embedding cache, the MCP handler or the crawl write path, and `docs/quality-checks.md` before changing the Search quality screen or its checks.
 
