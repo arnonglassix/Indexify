@@ -1,0 +1,20 @@
+# Tool configuration only; the application is not packaged. Dependencies live in
+# requirements.txt (baked into the Docker image) and requirements-dev.txt.
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["artifacts", "out_catalogs", "state", "runtime_backups", "scripts/admin-portal"]
+
+[tool.ruff.lint]
+# A narrow gate the whole repository already passes. Each rule catches a defect this
+# codebase has actually had: a setting defined twice so the second silently won
+# (PIE794), a module imported twice or shadowed inside a function (F811), values
+# computed and never used (F841), and anything that cannot run at all (E9, F63, F7,
+# F82). Widen it one rule at a time, and only once the repository passes that rule.
+select = ["E9", "F63", "F7", "F82", "F811", "F841", "PIE794", "B006", "E711", "E712", "E722"]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest fixtures are imported and then requested by parameter name, which reads as
+# a redefinition.
+"tests/**" = ["F811"]
