@@ -66,3 +66,24 @@ def test_a_429_is_raised_for_the_caller_to_wait_out_not_retried_at_once(monkeypa
     with pytest.raises(RateLimitedGlassixError):
         client._request("GET", "/test")
     assert calls["count"] == 1
+
+
+
+def test_a_product_sent_to_glassix_carries_the_crawlers_catalog_number():
+    """Glassix and search must name a product by the same catalog number."""
+    from pipeline.crawler.parse import ensure_catalog_number
+    from pipeline.glassix import _product_profile
+
+    items = [
+        {"url": "https://x.test/p/1", "catalog_number": " AB-1234. ", "sku": "SKU-9"},
+        {"url": "https://x.test/p/2", "catalog_number": "N/A", "sku": "7290012345678", "mpn": "MPN-55"},
+        {"url": "https://x.test/p/3", "catalog_number": "", "sku": "", "mpn": ""},
+        {"url": "https://x.test/p/4", "jsonld_products": [{"sku": "JX-77", "offers": [{"availability": "https://schema.org/InStock"}]}]},
+    ]
+    for item in items:
+        crawler_row = {key: item.get(key, "") for key in ("catalog_number", "sku", "mpn")}
+        if item.get("jsonld_products"):
+            crawler_row["sku"] = item["jsonld_products"][0]["sku"]
+        expected = ensure_catalog_number(crawler_row)
+        assert _product_profile(item, "Vendor")["catalog_number"] == expected
+    assert _product_profile(items[3], "Vendor")["availability"] == "InStock"

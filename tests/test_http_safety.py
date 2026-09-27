@@ -103,3 +103,35 @@ def test_browser_requests_use_guard_and_private_subresources_abort(monkeypatch):
     safety.install_browser_guard(context)
     context.handler(route)
     assert route.aborted
+
+
+def test_page_preview_refuses_private_addresses_before_connecting(monkeypatch):
+    from backend.services.content_preview import fetch_page_markdown
+
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_, **__: addresses("169.254.169.254"))
+    calls = fake_pools(monkeypatch, [])
+    with pytest.raises(ValueError):
+        fetch_page_markdown("http://metadata.example/latest/meta-data/")
+    assert calls == []
+
+
+def test_page_preview_does_not_follow_a_redirect_into_the_local_network(monkeypatch):
+    from backend.services.content_preview import fetch_page_markdown
+
+    monkeypatch.setattr(socket, "getaddrinfo", lambda host, *_, **__: addresses("93.184.216.34" if host == "target.example" else "10.0.0.5"))
+    calls = fake_pools(monkeypatch, [HTTPResponse(status=302, headers={"Location": "http://pgvector:5432/"}, preload_content=False)])
+    with pytest.raises(ValueError):
+        fetch_page_markdown("https://target.example/article")
+    assert len(calls) == 1
+
+
+def test_page_preview_reads_a_public_page(monkeypatch):
+    from backend.services.content_preview import fetch_page_markdown
+
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_, **__: addresses("93.184.216.34"))
+    words = " ".join(f"word{n}" for n in range(80))
+    body = f"<html><head><title>Guide</title></head><body><main><h1>Guide</h1><p>{words}</p></main></body></html>"
+    fake_pools(monkeypatch, [HTTPResponse(body=io.BytesIO(body.encode()), status=200, preload_content=False,
+                                          headers={"Content-Type": "text/html; charset=utf-8"})])
+    page = fetch_page_markdown("https://target.example/guide")
+    assert page["captured"] is True and page["url"] == "https://target.example/guide"

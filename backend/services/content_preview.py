@@ -11,9 +11,7 @@ from __future__ import annotations
 from typing import Any, Dict
 from urllib.parse import urlparse
 
-import requests
-
-from ..core.config import settings
+from ..core.http_safety import public_http_get
 from pipeline.crawler.readable import extract_readable
 
 TIMEOUT_SECONDS = 20
@@ -27,15 +25,16 @@ def fetch_page_markdown(url: str, *, min_words: int = 25) -> Dict[str, Any]:
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
         raise ValueError("Only http and https addresses can be read")
 
-    response = requests.get(url, timeout=TIMEOUT_SECONDS, allow_redirects=True,
-                            headers={"User-Agent": USER_AGENT,
-                                     "Accept": "text/html,application/xhtml+xml"})
+    # The same pinned transport the crawler uses: an address, or any redirect it
+    # follows, that resolves to a private or local network is refused before a
+    # connection is made, and the body is bounded while it downloads.
+    response = public_http_get(url, timeout=TIMEOUT_SECONDS, max_bytes=MAX_BYTES,
+                               headers={"User-Agent": USER_AGENT,
+                                        "Accept": "text/html,application/xhtml+xml"})
     response.raise_for_status()
     content_type = str(response.headers.get("Content-Type") or "").lower()
     if "html" not in content_type:
         raise ValueError(f"That address returned {content_type or 'an unknown type'}, not a web page")
-    if len(response.content) > MAX_BYTES:
-        raise ValueError("The page is too large to preview")
 
     page = extract_readable(response.url, response.text, min_words=min_words)
     if page is None:

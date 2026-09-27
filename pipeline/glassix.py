@@ -1,9 +1,7 @@
 ﻿import hashlib
 import logging
 import os
-import re
 import time
-import urllib.parse
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -11,7 +9,14 @@ import requests
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential_jitter
 
 from .storage import load_jsonl, load_sync_state, save_sync_state
-from .crawler.parse import ensure_catalog_number, _is_plausible_catalog_number
+from .crawler.parse import (
+    _availability_label,
+    _first_catalog_number,
+    _first_nonempty,
+    _jsonld_name,
+    _offers_primary,
+    ensure_catalog_number,
+)
 
 API_TIMEOUT_SEC = 60
 TOKEN_SKEW_SEC = 60
@@ -168,61 +173,11 @@ def chunk_text(text: str, max_chars: int = MAX_CHARS_PER_CHUNK) -> List[str]:
     return [chunk for chunk in chunks if chunk]
 
 
-def _first_nonempty(*values: Any) -> str:
-    for value in values:
-        text = str(value or "").strip()
-        if text:
-            return text
-    return ""
-
-
 def _jsonld_primary(item: Dict[str, Any]) -> Dict[str, Any]:
     products = item.get("jsonld_products") or []
     if products and isinstance(products[0], dict):
         return products[0]
     return {}
-
-
-def _jsonld_name(value: Any) -> str:
-    if isinstance(value, str):
-        return value.strip()
-    if isinstance(value, dict):
-        return str(value.get("name", "")).strip()
-    return ""
-
-
-def _primary_offers(product: Dict[str, Any]) -> Dict[str, Any]:
-    offers = product.get("offers")
-    if isinstance(offers, dict):
-        return offers
-    if isinstance(offers, list) and offers and isinstance(offers[0], dict):
-        return offers[0]
-    return {}
-
-
-def _availability_label(value: Any) -> str:
-    raw = str(value or "").strip()
-    if not raw:
-        return ""
-    if "/" in raw:
-        return raw.rsplit("/", 1)[-1]
-    return raw
-
-
-def _catalog_from_url(url: str) -> str:
-    parsed = urllib.parse.urlparse(str(url or ""))
-    segments = [urllib.parse.unquote(seg).strip() for seg in (parsed.path or "").split("/") if seg.strip()]
-    for segment in reversed(segments):
-        clean = segment.strip(" \t\r\n:;,.#()[]{}")
-        low = clean.lower()
-        if not clean or low in {"products", "product", "catalog", "catalogs", "collections", "collection", "shop", "pages"}:
-            continue
-        if not re.search(r"[0-9]", clean):
-            continue
-        if not re.match(r"^[A-Za-z0-9][A-Za-z0-9\-_. /]{1,90}$", clean):
-            continue
-        return clean
-    return ""
 
 
 def _first_image_url(value: Any) -> str:
@@ -256,7 +211,7 @@ def _product_profile(item: Dict[str, Any], vendor: str) -> Dict[str, str]:
     url = str(item.get("url", "")).strip()
     og = item.get("og") or {}
     primary = _jsonld_primary(item)
-    offers = _primary_offers(primary)
+    offers = _offers_primary(primary)
 
     sku = _first_nonempty(item.get("sku"), primary.get("sku"))
     mpn = _first_nonempty(item.get("mpn"), primary.get("mpn"))
@@ -267,11 +222,8 @@ def _product_profile(item: Dict[str, Any], vendor: str) -> Dict[str, str]:
         primary.get("gtin12"),
         primary.get("gtin14"),
     )
-    catalog_number = _first_nonempty(
-        item.get("catalog_number") if _is_plausible_catalog_number(item.get("catalog_number")) else "",
-        sku if _is_plausible_catalog_number(sku) else "",
-        mpn if _is_plausible_catalog_number(mpn) else "",
-    )
+    # The crawler's own rule, so a product carries the same catalog number here as in search.
+    catalog_number = _first_catalog_number(item.get("catalog_number"), sku, mpn)
 
     price = _first_nonempty(item.get("price"), offers.get("price"))
     currency = _first_nonempty(item.get("price_currency"), offers.get("priceCurrency"))
