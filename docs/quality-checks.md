@@ -93,9 +93,11 @@ A drop of more than 10 points is flagged on the screen and in Operations.
   desktop and mobile, run against a clean worktree of the commit with only these portal
   files. It covers keeping the right answer from an empty search, reviewing a suggestion, CSV
   import, a background AI run with progress, the failures filter and no horizontal scroll.
-- Not yet done:
-  - no live AI check has been run;
-  - the new backend is not deployed, because the restart waits for another session's
-    uncommitted work;
-  - the 42 curated questions in `backend/data/search-golden/` have not been imported into the
-    live companies.
+- Live (2026-09-27, after deployment): the 42 curated questions were imported, and a
+  search-only check ran in the background through the new endpoints.
+  - ronlight: 52.9% overall, 14/26 passed, hit@5 57.7%.
+  - gamida: 18.8% overall, 3/16 passed.
+
+  See `docs/upgrade-2026-09.md` for the failure patterns found.
+- No live AI check has been run yet; it needs the user's approval, because it uses the
+  company's model quota.

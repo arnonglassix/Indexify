@@ -1,5 +1,29 @@
 # Project memory
 
+## Upgrade stages 1-2 and QA automation (2026-09-27)
+
+Read `docs/upgrade-2026-09.md` before changing search speed, the embedding cache, the MCP handler or the crawl write path, and `docs/quality-checks.md` before changing the Search quality screen or its checks.
+
+**Stages 1-2 are done, deployed and measured.**
+- `/health` stays responsive during MCP searches (1,943 ms worst case before, 136 ms after).
+- Embedding cache hits are about 8 times cheaper.
+- Start-up no longer waits for the model load or the in-memory index; the next restart reached `/health` in 13 s.
+- The full suite is green: 611 passed, 75.1% coverage.
+- A `ruff check` gate runs in CI (`pyproject.toml`, `requirements-dev.txt`).
+- Measurements never count as customer searches or teach learned terms (`search_quality.evaluating`).
+
+**QA automation lives on the existing Search quality screen.** Companies save questions with an expected page address or catalog number, and optional key facts. They can:
+- try a question and keep the right result with one click;
+- review AI-suggested questions;
+- import and export CSV/TSV;
+- run background checks.
+
+Search checks are free and repeat after every publish. AI-answer checks use two company-model calls per question and are for owners, admins and operators only.
+
+The first live check on the curated questions in `backend/data/search-golden/` scored ronlight at 52.9% and gamida at 18.8%. The causes: catalog numbers inside sentences, Hebrew spellings of Latin model names, and Hebrew wording against English catalogs. These are the stage 4 targets. Do not run a live AI check without the user's approval.
+
+**Another agent can work in this checkout at the same time.** Check `git status` before editing or committing, stage only your own changes, and do not restart the backend while its work is uncommitted without asking.
+
 ## Glassix past-result dismissal (2026-09-27)
 
 Read `docs/glassix-simulation-2026-09-27.md` before changing Glassix push status or simulation. A completed push result can be dismissed through the portal without deleting its diagnostic counters or contacting Glassix. A later push shows its new result. The 27 September Ronlight result referenced the former `garmin_manuals` source and 104 failures; dismissing the message does not fix those old published rows or their category mapping.

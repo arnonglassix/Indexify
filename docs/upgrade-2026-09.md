@@ -58,10 +58,46 @@ so nothing was recorded or learned):
 | Embedding cache: 2,000 texts from cache | 9.3 s (4.7 ms/text) | 1.1 s (0.55 ms/text) |
 | `embed_text` from the disk cache | 6.0 ms/text | 1.3 ms/text |
 
-The container figures after deployment are **not measured yet**: the backend has not been
-restarted, as requested, while another session's uncommitted work is in the tree. The
-scratchpad benchmarks (`bench_http.py`, `bench_loop.py`, `bench_embed.py`) are to be rerun
-after the restart.
+**After deployment** (the same scripts, 2026-09-27 13:10, nothing else running):
+
+- Restart to `/health` in 13.2 s and to `/ready` in 13.9 s. The lifespan now takes 0.13 s;
+  the 47 s before was measured on a restart whose host load is unknown, so the ratio is
+  indicative. The mechanism is not: about 19.5 s of blocking imports (the model load and
+  the index build) left the start path.
+- A restart taken while the full test suite ran on the same machine needed 63 s. Start-up
+  time is very sensitive to host load.
+
+| Route (median ms) | Before | After |
+|---|---:|---:|
+| gamida `products/live` (all) | 95.2 | 67.8 |
+| ronlight `pages/live` (all, no text) | 218.9 | 158.3 |
+| freetv `pages/live` (all, no text) | 34.2 | 18.9 |
+| gamida `automation` | 34.6 | 7.5 |
+| freetv `automation` | 11.4 | 5.7 |
+
+Payload sizes are unchanged. Cutting what the crawl screen downloads is portal work
+(stage 7).
+
+## Search quality on natural Hebrew questions (first live QA check)
+
+The 42 curated questions (`backend/data/search-golden/`) were imported through the new QA
+screen's endpoint and checked on search only, with no AI calls:
+
+| Company | Score | Passed | hit@5 | top1 | MRR | median |
+|---|---:|---:|---:|---:|---:|---:|
+| ronlight | 52.9% | 14/26 | 57.7% | 42.3% | 0.49 | 2.3 s |
+| gamida | 18.8% | 3/16 | 18.8% | 18.8% | 0.188 | 88 ms |
+
+The page-title set scored ronlight at 85% hit@5, so real questions are much harder than
+titles. Three failure patterns, confirmed by looking at the results:
+
+1. A catalog number inside a sentence is not found. "מנעול 1630MDRED" misses, while
+   "1630MDRED" alone ranks first, because the exact lookup compares the whole query.
+2. Brand and model names spelled in Hebrew do not match the Latin names: "פניקס 7" is not
+   fēnix 7, and "מוסברג" is not Mossberg.
+3. Hebrew wording against an English catalog: "רובה ציד" does not reach "Shotgun".
+
+These are stage 4 targets, and the curated questions are now the measure for them.
 
 ## Done (commits)
 
@@ -108,15 +144,16 @@ after the restart.
 - The caption repeated in `content_documents` is intentional: each table piece is introduced
   by its caption. The small-table rule is also deliberate. Left for the chunking stage.
 
-## Waiting
+## Stage 2 status
 
-- **Needs the other session's work committed first** (its uncommitted changes are in these
-  files):
-  - the job log tail and fsync, and the busy-status cache (`automation_service.py`);
-  - all `engine.py` items: write batching, which is also the last failing test
-    `test_crawl_batches_product_jsonl_writes`, parsing once, the incremental checkpoint and
-    empty `media.jsonl`.
-- **Restart, then measure after:** HTTP routes, start-up and crawl-screen traffic.
+Complete, in commits `a265d91`, `19338a4`, `ddd2877` and `b0df50a`. The full suite is green:
+611 passed, 0 failed, 75.1% coverage. The backend is deployed and measured.
+
+Deliberately not done:
+- reusing the readability check between the JS-shell test and the final extraction, because
+  `include_media` changes which thin pages count as readable;
+- the checkpoint sort, which takes milliseconds, not a real cost;
+- `readable.py`'s second parse, left for a parse-once change that can be measured on its own.
 
 ## Quality checks (QA automation)
 
