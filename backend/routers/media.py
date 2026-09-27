@@ -135,7 +135,7 @@ def action(request: Request, mid: str, body: Action):
     cid, row = lookup(request, mid)
     try:
         service.action(cid, mid, body.operation)
-        service.publish_dirty(cid)
+        service.publish_dirty(cid, force=True)
         return {'ok': True}
     except ValueError as exc:
         raise HTTPException(400, str(exc))
@@ -180,5 +180,5 @@ def enable(request: Request, body: Enable, index: str):
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     service.sync_sources(cid)
-    service.publish_dirty(cid)
+    service.publish_dirty(cid, force=True)
     return {'ok': True}

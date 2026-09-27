@@ -396,3 +396,38 @@ def test_config_history_redacts_media_key(setup_media):
     media.save_config('acme', {'api_key': 'fixture-secret-never-display', 'daily_images': 300})
     revision = next(r for r in history('acme') if r['domain'] == 'media')
     assert 'fixture-secret-never-display' not in json.dumps(detail('acme', revision['id']))
+
+
+def test_the_media_snapshot_is_reused_until_an_input_that_decides_visibility_changes(setup_media, monkeypatch):
+    from backend.services import curation_service
+    from backend.services.index_service import index_service
+    folder, item = setup_media
+    builds = []
+    original = media._media_snapshot
+    monkeypatch.setattr(media, '_media_snapshot', lambda *a, **k: builds.append(1) or original(*a, **k))
+    urls = lambda: [i['url'] for _, i in media.source_snapshot('acme')]  # noqa: E731
+
+    assert urls() == [item['url']] and urls() == [item['url']]
+    assert len(builds) == 1
+    returned = media.source_snapshot('acme')
+    returned.clear()  # a caller changing its list never changes the cached one
+    assert urls() == [item['url']] and len(builds) == 1
+
+    # A new item a crawl lists is visible on the next call.
+    second = {**item, 'url': 'https://fixture.invalid/second.png', 'source_url': 'https://fixture.invalid/other'}
+    with (folder / 'media.jsonl').open('a', encoding='utf-8') as handle:
+        handle.write(json.dumps(second) + '\n')
+    assert urls() == [item['url'], second['url']] and len(builds) == 2
+
+    # Hiding the page it came from hides it at once.
+    curation_service.apply_action('acme', 'page', second['source_url'], 'remove')
+    assert urls() == [item['url']] and len(builds) == 3
+
+    # So does switching the index to another kind of source, or any other index change.
+    monkeypatch.setattr(index_service, 'get_indexes', lambda cid: [{'name': 'Help', 'kind': 'catalog', 'media_enabled': False, 'enabled': True}])
+    assert urls() == [] and len(builds) == 4
+
+    # And after the time limit, whatever happened.
+    monkeypatch.setattr(media, 'SNAPSHOT_TTL_SEC', 0.0)
+    urls()
+    assert len(builds) == 5

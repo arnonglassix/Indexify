@@ -7,10 +7,12 @@ SQLite claims and generation fencing prevent stale workers resurrecting removed 
 from __future__ import annotations
 
 from contextlib import contextmanager
+from functools import lru_cache
 from contextvars import ContextVar
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 import sqlite3
@@ -147,7 +149,68 @@ def _jsonl(path):
     return [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines() if line.strip()]
 
 
+_snapshot_lock = threading.Lock()
+_snapshot_cache = {}
+# A snapshot is rebuilt when any input that decides what may be shown changes (see
+# _snapshot_inputs), and in any case after this long, which bounds how stale the one
+# thing not fingerprinted -- whether a listed local file still exists -- can be.
+SNAPSHOT_TTL_SEC = 30.0
+
+
+def _stamp(path):
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return None
+    return stat.st_mtime_ns, stat.st_size
+
+
+def _snapshot_inputs(cid, out_root):
+    """Everything _media_snapshot reads that decides which media a company may show: its
+    kinds and indexes, curation, the published catalog version, each folder's lists and
+    its uploads. Comparing these costs a few stat() calls; rebuilding cost seconds."""
+    from .index_service import index_service
+    from .upload_service import list_uploads, uploads_root
+    from .curation_service import _path as curation_path
+    from .company_service import company_service
+    base = active_company_dir(out_root or settings.OUT_ROOT, cid)
+    folders = sorted(p.name for p in base.glob('*') if p.is_dir()) if base.exists() else []
+    uploads = list_uploads(cid)
+    return (str(base), tuple(company_service.company_data_types(cid)),
+            json.dumps(index_service.get_indexes(cid), sort_keys=True, default=str),
+            _stamp(curation_path(cid)),
+            tuple((name, _stamp(base / name / 'media.jsonl'), _stamp(base / name / 'pages.jsonl'),
+                   _stamp(base / name / 'products.jsonl')) for name in folders),
+            json.dumps(uploads, sort_keys=True, default=str),
+            tuple((u.get('file_id'), _stamp(uploads_root(cid) / str(u.get('file_id')) / 'media.jsonl'),
+                   _stamp(uploads_root(cid) / str(u.get('file_id')) / f"original.{u.get('format')}")) for u in uploads))
+
+
 def source_snapshot(cid, out_root=None):
+    """Every media item the company's current sources list, as (index, item) pairs.
+    Built on every media list, thumbnail, media search result and worker cycle, so the
+    media part is kept per company until one of its inputs changes. Callers must not
+    modify the returned items."""
+    from .presentation_service import media_sources
+    key = (cid, str(out_root or ''))
+    inputs = _snapshot_inputs(cid, out_root)
+    now = time.monotonic()
+    with _snapshot_lock:
+        cached = _snapshot_cache.get(key)
+    if cached and cached[0] == inputs and now - cached[1] < SNAPSHOT_TTL_SEC:
+        found = list(cached[2])
+    else:
+        found = _media_snapshot(cid, out_root)
+        with _snapshot_lock:
+            if len(_snapshot_cache) > 64:
+                _snapshot_cache.clear()
+            _snapshot_cache[key] = (inputs, now, list(found))
+    # Presentation slides have their own state and are cheap to list; always current.
+    found.extend(media_sources(cid, out_root))
+    return found
+
+
+def _media_snapshot(cid, out_root=None):
     from .index_service import index_service
     from .upload_service import list_uploads, uploads_root
     from .curation_service import load, page_curator, curate_products
@@ -216,8 +279,6 @@ def source_snapshot(cid, out_root=None):
                 from .upload_service import upload_url
                 for item in document_media(path, upload_url(upload), upload.get('filename', '')):
                     found.append((index, {**item, 'upload_id': upload['file_id']}))
-    from .presentation_service import media_sources
-    found.extend(media_sources(cid, out_root))
     return found
 
 
@@ -282,19 +343,28 @@ def sync_sources(cid):
     return len(assets)
 
 
+_SENSITIVE = re.compile(r'token|secret|sign|key|auth|credential|password|session|expires|policy', re.I)
+_PUBLIC_PARAMETERS = frozenset({'v', 't', 'id', 'page', 'p', 'lang', 'width', 'height', 'w', 'h', 'format', 'quality', 'q'})
+
+
 def safe_url(url):
     """Public citations never carry credentials, signed query strings or secret path components."""
+    return _safe_url(str(url or ''))
+
+
+# A pure function of the address, asked about the same addresses on every media list:
+# three times per asset, some five thousand assets for a large tenant.
+@lru_cache(maxsize=65536)
+def _safe_url(url):
     from pipeline.crawler.media import youtube_url
-    yt = youtube_url(str(url or ''))
+    yt = youtube_url(url)
     if yt:
         return yt
     try:
-        p = urlsplit(str(url or ''))
+        p = urlsplit(url)
         if p.scheme not in {'http', 'https'} or not p.hostname or p.username or p.password:
             return ''
-        sensitive = re.compile(r'token|secret|sign|key|auth|credential|password|session|expires|policy', re.I)
-        public_parameters = {'v', 't', 'id', 'page', 'p', 'lang', 'width', 'height', 'w', 'h', 'format', 'quality', 'q'}
-        if sensitive.search(p.path) or any(sensitive.search(k) or k.lower() not in public_parameters for k, _ in parse_qsl(p.query)):
+        if _SENSITIVE.search(p.path) or any(_SENSITIVE.search(k) or k.lower() not in _PUBLIC_PARAMETERS for k, _ in parse_qsl(p.query)):
             return ''
         return urlunsplit((p.scheme, p.netloc, p.path, p.query, p.fragment))
     except ValueError:
@@ -594,11 +664,25 @@ def restore_export(snapshot, target):
         db.close()
 
 
-def publish_dirty(cid):
+# While a backlog of media is being processed, the worker publishes the results together
+# at most this often, instead of a full company publish after every single asset.
+MEDIA_PUBLISH_INTERVAL_SEC = 60.0
+_last_publish: dict = {}
+
+
+def publish_dirty(cid, *, force=False):
+    """Publishes changed media results. A person's action passes `force` and is published
+    at once; the worker's are batched while more media is waiting, and the last result
+    is published as soon as the backlog is done. Excluded media is filtered at search
+    time as well, so a batch never delays hiding it."""
     with database(cid) as db:
         dirty = [(r['id'], r['generation']) for r in db.execute('SELECT id,generation FROM assets WHERE dirty=1')]
+        waiting = db.execute("SELECT count(*) FROM assets WHERE excluded=0 AND status IN ('pending','processing')").fetchone()[0] if dirty else 0
     if not dirty:
         return
+    if not force and waiting and time.monotonic() - _last_publish.get(cid, float('-inf')) < MEDIA_PUBLISH_INTERVAL_SEC:
+        return
+    _last_publish[cid] = time.monotonic()
     from .company_publish import publish_company
     result = publish_company(cid)
     if result.get('published'):

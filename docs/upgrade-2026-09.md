@@ -155,6 +155,46 @@ Deliberately not done:
 - the checkpoint sort, which takes milliseconds, not a real cost;
 - `readable.py`'s second parse, left for a parse-once change that can be measured on its own.
 
+## Stage 3: one media source list, built once
+
+`media_service.source_snapshot` is the list of every media item a company's current sources
+allow. It was rebuilt on:
+- every media list;
+- every thumbnail (through `get_asset`);
+- every search that returns media (through `search_rows`);
+- every media-worker cycle.
+
+Measured inside the container, before any change:
+
+| Company | Snapshot | Media list | `search_rows` |
+|---|---:|---:|---:|
+| ronlight (5,101 items) | 2,002 ms | 4,528 ms | 2,504 ms |
+| consist_ltd | 96 ms | 351 ms | 147 ms |
+
+- **3a.** Five hand-written containment checks are now one, `tenant_sources.contained`, with
+  each folder resolved once instead of once per listed file. ronlight's snapshot went from
+  2,002 to 609 ms, with the same items.
+- **3b.** The media part of the snapshot is kept per company until an input that decides
+  visibility changes:
+  - kinds and indexes;
+  - curation;
+  - the published version;
+  - each folder's lists;
+  - uploads.
+
+  A 30 s limit covers the one thing not fingerprinted, whether a local file still exists.
+  Presentation slides stay live, at 9 ms. Results for ronlight:
+  - a cache hit takes 13 ms;
+  - `search_rows` dropped from 2,504 to 43 ms.
+- **`safe_url`.** It runs three times per listed asset. Its patterns are now compiled once
+  and its results cached, because it is a pure function of the address. ronlight's media
+  list dropped from 4,528 to 1,128 ms.
+- **Media worker publishing.** The worker published the whole company after every processed
+  asset, which is about once a second during a backlog. It now publishes at most once a
+  minute while media is still waiting, and at once when the backlog is done. A person's
+  exclude or retry is still published immediately, and search filters excluded media
+  regardless.
+
 ## Quality checks (QA automation)
 
 See `docs/quality-checks.md`. The curated Hebrew questions for ronlight and gamida are in
