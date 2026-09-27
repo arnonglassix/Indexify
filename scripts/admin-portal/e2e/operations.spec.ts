@@ -4,7 +4,8 @@ import type { CompanyIndex } from '../src/types';
 async function companyFixture(page: Page, role = 'admin') {
     const company = { company_id: 'alpha', name: 'חברת בדיקה עצמאית', active: true, domain_type: 'general', vendors: [] };
     const session = { user: { user_id: 'u1', company_id: 'alpha', email: 'admin@fixture.invalid', full_name: 'מנהל בדיקה', role, active: true }, csrf: 'fixture-csrf', expires_at: 1999999999 };
-    const state = { signedIn: false, indexes: [] as CompanyIndex[], cases: [] as { id: string; query: string; expected: string }[], runs: [] as unknown[], restored: false, conflict: true };
+    const state = { signedIn: false, indexes: [] as CompanyIndex[], cases: [] as { id: string; query: string; expected: string; answer?: string; origin?: string }[],
+        runs: [] as unknown[], job: null as null | Record<string, unknown>, polls: 0, runRequests: [] as unknown[], restored: false, conflict: true };
     const unexpected: string[] = [], errors: string[] = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.route('**/*', async route => {
@@ -28,12 +29,37 @@ async function companyFixture(page: Page, role = 'admin') {
         if (path === '/api/v1/index-templates') return reply({ ok: true, templates: [] });
         if (path.endsWith('/automation')) return reply({ ok: true, phase: 'idle', searchable_products: 0, collected_products: 0, queue: {}, schedule: {}, indexes: { total: state.indexes.length, enabled: state.indexes.length, indexes: state.indexes }, recent_jobs: [] });
         if (path.endsWith('/learning')) return reply({ model_version: 'fixture-model', entries: 0, revision: 0, corrected_entries: 0 });
-        if (path.endsWith('/search-quality/cases')) { state.cases.push({ id: 'case1', ...req.postDataJSON() }); return reply({ ok: true }); }
-        if (path.endsWith('/search-quality/evaluate')) {
-            const run = { id: 'run1', at: 1788900000, count: 1, hit_at_5: 100, top_1: 100, errors: 0, change: 100, cases: state.cases.map(c => ({ ...c, rank: 1, failed: false, results: [{ name: 'מנעול בטיחות', identifier: c.expected }] })) };
-            state.runs = [run]; return reply({ run });
+        if (path.endsWith('/search-quality/cases')) { state.cases.push({ id: `case${state.cases.length + 1}`, ...req.postDataJSON() }); return reply({ ok: true }); }
+        if (path.endsWith('/search-quality/cases/import')) {
+            expect(req.postDataJSON().text).toContain('ארון חשמל');
+            state.cases.push({ id: `case${state.cases.length + 1}`, query: 'מנעול לארון חשמל', expected: 'LOCK-300', origin: 'imported' });
+            return reply({ ok: true, added: 1, skipped: 0, rows: 1 });
         }
-        if (path.endsWith('/search-quality')) return reply({ metrics, cases: state.cases, runs: state.runs });
+        if (path.endsWith('/search-quality/preview')) return reply({ ok: true, query: req.postDataJSON().query, answer: null, results: [
+            { rank: 1, name: 'מנעול בטיחות', doc_type: 'product', url: 'https://fixture.invalid/p/safe-100', identifier: 'SAFE-100', snippet: 'מנעול פליז לתלייה', expected: 'SAFE-100' }] });
+        if (path.endsWith('/search-quality/suggest')) return reply({ ok: true, source: 'ai', suggestions: [
+            { query: 'איזה מנעול מתאים לארגז כלים?', expected: 'LOCK-200', answer: 'פליז', title: 'מנעול תעשייתי LOCK-200', doc_type: 'product', origin: 'suggested' }] });
+        if (path.endsWith('/search-quality/runs') && req.method() === 'POST') {
+            state.runRequests.push(req.postDataJSON());
+            state.job = { id: 'job1', state: 'running', with_ai: req.postDataJSON().with_ai, done: 0, total: state.cases.length, started_at: 1788900000 };
+            return reply({ ok: true, job: state.job });
+        }
+        if (path.endsWith('/search-quality/runs/current')) {
+            state.polls += 1;
+            if (state.polls === 1) state.job = { ...state.job, done: 1 };
+            else {
+                const missed = (c: { id: string }) => c.id === 'case2';
+                state.runs = [{ id: 'run1', at: 1788900000, count: state.cases.length, hit_at_5: 100, top_1: 100, mrr: 1, errors: 0, comparable: false, change: 100,
+                    score: 100, passed: state.cases.length, with_ai: true, trigger: 'manual', answer_source: 100, answer_score: null, clarified: 0, ai_unavailable: 0,
+                    cases: state.cases.map(c => ({ ...c, rank: missed(c) ? null : 1, failed: false, score: missed(c) ? 0 : 100, passed: !missed(c), latency_ms: 5,
+                        ai_answer: { status: 'answered', reply: `מנעול בטיחות · מק״ט: ${c.expected}`, source_ok: true, facts_total: 0 },
+                        results: [{ name: 'מנעול בטיחות', identifier: c.expected }] })) }];
+                state.job = { ...state.job, state: 'done', done: state.cases.length, run_id: 'run1', score: 100 };
+            }
+            return reply({ ok: true, job: state.job });
+        }
+        if (path.endsWith('/search-quality')) return reply({ metrics, cases: state.cases, runs: state.runs, job: state.job, limit: 200, pass_score: 70,
+            ai: { available: true, allowed: true, default_prompt: 'אתה סוכן מידע ושירות.' } });
         const revision = { id: 'rev1', at: 1788900000, domain: 'indexes', actor: 'מנהל בדיקה', state: 'complete' };
         if (path.endsWith('/history')) return reply({ items: [revision] });
         if (path.endsWith('/history/rev1')) return reply({ ...revision, before: [{ start_urls: ['https://fixture.invalid/old'] }], after: [{ start_urls: ['https://fixture.invalid/new'] }], current: [{ start_urls: ['https://fixture.invalid/new'] }], current_hash: 'fixture-hash' });
@@ -54,25 +80,44 @@ async function companyFixture(page: Page, role = 'admin') {
 }
 
 test('dedicated tenant login, independent index administration, quality and safe restore', async ({ page }, testInfo) => {
-    test.setTimeout(60_000); // Full multi-screen journey on Windows, including reload and conflict recovery.
+    test.setTimeout(120_000); // Full multi-screen journey on Windows: reload, quality checks and conflict recovery.
     const { state, unexpected, errors } = await companyFixture(page);
     await expect(page.getByText('לא ניתן לאמת', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'פתח אינדקסים', exact: true }).click();
     await page.getByLabel('שם אינדקס לעריכה').fill('Own catalog');
     await page.getByLabel('Start URLs', { exact: true }).fill('https://fixture.invalid/catalog');
     await page.getByRole('button', { name: 'שמור', exact: true }).click();
-    await expect(page.getByRole('cell', { name: 'Own catalog' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Own catalog', exact: true })).toBeVisible();
     expect(state.indexes).toHaveLength(1);
     await page.reload();
     await expect(page.getByRole('button', { name: 'יציאה', exact: true })).toBeVisible();
     await page.locator('.sidebar').getByRole('button', { name: 'איכות החיפוש', exact: true }).click();
+    // An empty search opens as a trial question; the right result is kept with one click.
     await page.getByRole('button', { name: 'בדוק ושפר' }).click();
-    await expect(page.getByLabel('מה הלקוח מחפש?')).toHaveValue('מנעול');
-    await page.getByLabel('מק״ט המוצר שצריך להופיע').fill('SAFE-100');
-    await page.getByRole('button', { name: 'שמור דוגמה' }).click();
-    await page.getByRole('button', { name: 'הרץ בדיקת איכות' }).click();
+    await expect(page.getByLabel('מה הלקוח שואל?')).toHaveValue('מנעול');
+    await page.getByRole('button', { name: 'זו התשובה הנכונה' }).click();
+    await expect(page.getByText('השאלה נשמרה כבדיקה')).toBeVisible();
+    expect(state.cases[0]).toMatchObject({ query: 'מנעול', expected: 'SAFE-100', origin: 'empty' });
+    // Suggested questions are reviewed before they are added.
+    await page.getByRole('button', { name: 'הצע שאלות' }).click();
+    await expect(page.getByLabel('שאלת הבדיקה')).toHaveValue('איזה מנעול מתאים לארגז כלים?');
+    await page.getByRole('button', { name: 'הוסף 1 שנבחרו' }).click();
+    await expect(page.getByText('1 שאלות נוספו לבדיקות')).toBeVisible();
+    expect(state.cases[1]).toMatchObject({ expected: 'LOCK-200', answer: 'פליז', origin: 'suggested' });
+    await page.getByLabel('ייבוא מקובץ').setInputFiles({ name: 'questions.csv', mimeType: 'text/csv', buffer: Buffer.from('שאלה,תשובה צפויה\nמנעול לארון חשמל,LOCK-300\n') });
+    await expect(page.getByText('יובאו 1 שאלות')).toBeVisible();
+    // A check with AI answers runs in the background and reports its progress.
+    await page.getByRole('button', { name: 'הרץ עם תשובות AI' }).click();
+    await expect(page.getByText(/בודק 1 מתוך 3 שאלות/)).toBeVisible({ timeout: 10_000 });
+    expect(state.runRequests[0]).toMatchObject({ with_ai: true, agent_prompt: 'אתה סוכן מידע ושירות.' });
+    await expect(page.getByText('ציון כולל')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText('100% נמצאו בחמש הראשונות')).toBeVisible();
+    await expect(page.getByText('100% תשובות AI מהמקור הנכון')).toBeVisible();
     await expect(page.getByText('שינוי מהבדיקה הקודמת: +100%')).toBeVisible();
+    await page.getByLabel('רק שאלות שנכשלו').check();
+    await expect(page.getByTestId('quality-results').locator('.qa-question')).toHaveText(['איזה מנעול מתאים לארגז כלים?']);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+    await page.screenshot({ path: testInfo.outputPath('quality-checks.png'), fullPage: true });
     await page.locator('.sidebar').getByRole('button', { name: 'היסטוריית שינויים', exact: true }).click();
     await page.getByRole('button', { name: 'הצג והשווה' }).click();
     await page.getByRole('button', { name: 'הכן שחזור למצב שלפני השינוי' }).click();

@@ -1,0 +1,21 @@
+# Test questions for gamida, each with the one page or product that answers it.
+# Written from the catalog itself, not copied from page titles or customer searches;
+# the model or product named in each question makes the answer unambiguous.
+# question<TAB>expected-url. Import in the portal (Search quality) or run:
+#   python scripts/evaluate_search.py --company gamida --questions backend/data/search-golden/gamida.tsv
+פנס לרובה ציד מוסברג 500 עם לייזר ירוק	https://www.nightstick.com/collections/newest-products/products/sfl-11gl
+פנס קדמי לרובה רמינגטון 870	https://www.nightstick.com/collections/newest-products/products/sfl-13wl
+ערכת פנס נטענת לרובה ארוך	https://www.nightstick.com/collections/newest-products/products/lgl-170a
+פנס לאקדח עם מסילה צרה ולייזר ירוק	https://www.nightstick.com/products/tcm-5b-gl
+קליפסים שמחזיקים את רצועת פנס הראש	https://www.nightstick.com/collections/newest-products/products/ns-src1
+רצועת גומי חזקה לפנס ראש	https://www.nightstick.com/collections/newest-products/products/4600-rstrap
+פנס ראש מוגן פיצוץ לאזור 0 עם טעינת USB-C	https://www.nightstick.com/collections/newest-products/products/xpr-5552g
+פנס קטן שעובד על שתי סוללות AAA	https://www.nightstick.com/collections/newest-products/products/mt-100
+ברושור של מדפסת התוויות M611	https://catalogs.bradyid.com/M611-Label-Printer-Brochure/
+מדפסת תוויות תעשייתית i5300	https://catalogs.bradyid.com/i5300-Industrial-Label-Printer-Brochure/
+קטלוג חומרים סופגים וטיפול בדליפות	https://catalogs.bradyid.com/Absorbents-and-Spill-Control-Catalog/
+מנעולי נעילה ותיוג Velocity	https://catalogs.bradyid.com/Velocity-Lockout-Padlocks/
+קופסת מפתחות שמתקינים על הקיר	https://www.masterlock.com/products/lock-boxes-safes/wall-mount-lock-boxes
+מנעול 1630MDRED	https://www.masterlock.com/products/product/1630MDRED
+מנעול דגם M175XDLF	https://www.masterlock.com/products/product/M175XDLF
+מנעול מאסטר לוק X125ML	https://www.masterlock.com/products/product/X125ML

@@ -1,0 +1,31 @@
+# Test questions for ronlight, each with the one page or product that answers it.
+# Written from the catalog itself, not copied from page titles or customer searches;
+# the model or product named in each question makes the answer unambiguous.
+# question<TAB>expected-url. Import in the portal (Search quality) or run:
+#   python scripts/evaluate_search.py --company ronlight --questions backend/data/search-golden/ronlight.tsv
+איך מגדירים שעון מעורר בפוררנר 955?	https://www8.garmin.com/manuals/webhelp/GUID-9D99A9D4-467A-4F1A-A0EA-023184FEA3DD/HE-IL/Forerunner_955_OM_shared_HE-IL.pdf#page=105
+איך מחברים אוזניות בלוטות' לשעון פניקס 7?	https://www8.garmin.com/manuals/webhelp/GUID-C001C335-A8EC-4A41-AB0E-BAC434259F92/HE-IL/fenix_7_Series_OM_HE-IL.pdf#page=95
+איך מודדים רוויית חמצן בדם בשעון ונו 2 פלוס?	https://www8.garmin.com/manuals/webhelp/GUID-A17FE8AC-DA32-4494-ABD1-AD1A388CC0C0/HE-IL/Venu_2_Plus_OM_HE-IL.pdf#page=24
+איך מנקים את ראש הרצפה בשואב של ג'ימי?	https://ronlight2.zendesk.com/hc/he/articles/8847134565266
+איפה קונים מסנן HEPA לשואב H10 PRO?	https://ronlight2.zendesk.com/hc/he/articles/8986980438802
+איך מוציאים ומנקים את המברשת של HW8 PRO?	https://ronlight2.zendesk.com/hc/he/articles/8909209445138
+אפשר להשתמש בשואב JV85 PRO בעסק?	https://ronlight2.zendesk.com/hc/he/articles/9189991900178
+איך עוקבים אחרי המחזור החודשי בשעון vivomove 3?	https://www8.garmin.com/manuals/webhelp/vivomove3_3S/HE-IL/GUID-D275E458-EDC3-43D6-AAF2-0DF6E759CBD6.html
+איך מוצאים טלפון שאבד בעזרת vivomove 3?	https://www8.garmin.com/manuals/webhelp/vivomove3_3S/HE-IL/GUID-5328B715-7050-4680-A863-AC48AC1CCCDB.html
+איך מנקים את רצועות העור של MARQ Adventurer?	https://www8.garmin.com/manuals/webhelp/GUID-626B0002-B026-4032-B7A5-7321047B8300/HE-IL/MARQ_Adventurer_(Gen_2)_OM_HE-IL.pdf#page=126
+איך משעים או מוחקים כרטיס Garmin Pay בפוררנר 265?	https://www8.garmin.com/manuals/webhelp/GUID-F41EAFB3-6CC9-42DE-9C6C-9E358DBB0671/HE-IL/Forerunner_265_OM_HE-IL.pdf#page=48
+איך בודקים אם יש עדכון תוכנה ל-Instinct 3 Solar?	https://www8.garmin.com/manuals/webhelp/GUID-2C274FD2-F0C3-445C-B0AC-700FECCE12E9/HE-IL/Instinct_3_Solar_OM_HE-IL.pdf#page=87
+איך משייכים חיישן אלחוטי למחשב האופניים Edge 1040?	https://www8.garmin.com/manuals/webhelp/GUID-0083D0A0-EA6E-41F0-8207-3F1498875E61/HE-IL/Edge_1040_OM_shared_HE-IL.pdf#page=47
+מה זה שיא שלב הכוח ברגל ימין ב-Edge 550?	https://www8.garmin.com/manuals/webhelp/GUID-5951C9F9-0E2E-4ECC-A508-6F93D026685D/HE-IL/Edge_550_OM_HE-IL.pdf#page=70
+איך מסנכרנים ידנית את Index Sleep Monitor עם Garmin Connect?	https://www8.garmin.com/manuals/webhelp/GUID-4462687B-8DF5-4719-872E-E16754F9D4B0/HE-IL/Index_Sleep_OM_HE-IL.pdf#page=13
+באיזו שעה המשקל Index 2 מעדכן תוכנה?	https://www.garmin.co.il/wp-content/uploads/2026/06/Index2_OM_HEB.pdf#page=9
+איך עורכים אזור זמן חלופי בשעון MARQ Commander?	https://www8.garmin.com/manuals/webhelp/marqcommander/HE-IL/MARQ_Commander_OM_HE-IL.pdf#page=72
+איך מתזמנים מקטע בשעון quatix 7?	https://www8.garmin.com/manuals/webhelp/GUID-6D76A13F-2195-4287-9B0C-2124AECF9717/HE-IL/Quatix_7_OM_HE-IL.pdf#page=49
+איפה משנים את הגדרות הצליל והרטט בפניקס 8?	https://www8.garmin.com/manuals/webhelp/GUID-EECCAC99-90D6-4AB1-9A3A-EC433D3365E2/HE-IL/fenix_8_Series_OM_HE-IL.pdf#page=81
+איך מעדכנים משקל וגובה בפרופיל המשתמש של פוררנר 965?	https://www8.garmin.com/manuals/webhelp/GUID-0221611A-992D-495E-8DED-1DD448F7A066/HE-IL/Forerunner_965_OM_HE-IL.pdf#page=72
+אילו אפשרויות מוזיקה יש בשעון Enduro 3?	https://www8.garmin.com/manuals/webhelp/GUID-7AD1A592-9044-4D84-9688-7B5209F85BFF/HE-IL/Enduro_3_OM_HE-IL.pdf#page=97
+איך יוצאים לרכיבה ראשונה עם Edge 1040?	https://www8.garmin.com/manuals/webhelp/GUID-0083D0A0-EA6E-41F0-8207-3F1498875E61/HE-IL/Edge_1040_OM_shared_HE-IL.pdf#page=9
+הוראות שימוש לגלגלת האימון Tacx Antares	https://www.garmin.co.il/wp-content/uploads/2026/06/Tacx_Rollers_Manual-HEB.pdf#page=2
+איך מאריכים את חיי הסוללה בשעון tactix 7?	https://www8.garmin.com/manuals/webhelp/GUID-AC520B63-3C82-4266-90F6-6E9F22D5F76E/HE-IL/tactix_7_OM_HE-IL.pdf#page=135
+איך מגדירים שעון מעורר בפוררנר 70?	https://www8.garmin.com/manuals/webhelp/GUID-E3AB50C9-691D-4482-8387-7EEB3961CA87/HE-IL/Forerunner_70_OM_HE-IL.pdf#page=38
+מה עושים לפני שמרכיבים את Tacx NEO Bike Plus?	https://www8.garmin.com/manuals/webhelp/GUID-8AA4B804-1987-45AC-8B9D-71AE54BD62B0/HE-IL/Tacx_NEO_Bike_Plus_OM_HE-IL.pdf#page=5

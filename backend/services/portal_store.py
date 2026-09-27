@@ -48,7 +48,24 @@ def _prepare(db: sqlite3.Connection, key: str) -> None:
             return
         db.execute('PRAGMA journal_mode=WAL')
         db.executescript(SCHEMA)
+        _add_missing_columns(db)
         _schema_ready.add(key)
+
+
+# Columns added after a table was first created. SQLite has no ADD COLUMN IF NOT EXISTS,
+# so each is added only when the table lacks it; existing rows take the default.
+COLUMN_MIGRATIONS = (
+    ('quality_cases', 'answer', "TEXT NOT NULL DEFAULT ''"),     # key facts an answer must contain
+    ('quality_cases', 'origin', "TEXT NOT NULL DEFAULT 'manual'"),  # manual, suggested, imported, titles
+)
+
+
+def _add_missing_columns(db: sqlite3.Connection) -> None:
+    for table, column, definition in COLUMN_MIGRATIONS:
+        present = {row[1] for row in db.execute(f'PRAGMA table_info({table})')}
+        if column not in present:
+            db.execute(f'ALTER TABLE {table} ADD COLUMN {column} {definition}')
+    db.commit()
 
 
 @contextmanager

@@ -117,6 +117,7 @@ def check_after_publish(company_id: str, *, limit: int = 5) -> Optional[Dict[str
     """Measures the published content and records the result; None when there is too
     little content to measure. `dropped` says whether hit@limit fell by more than
     DROP_ALERT_POINTS since the previous check."""
+    run_saved_checks(company_id)
     cases = cases_from_content(company_id, str(settings.OUT_ROOT))
     if len(cases) < 5:
         return None
@@ -144,3 +145,19 @@ def check_after_publish(company_id: str, *, limit: int = 5) -> Optional[Dict[str
     with open(path, "a", encoding="utf-8") as handle:
         handle.write(json.dumps(record, ensure_ascii=False) + "\n")
     return record
+
+
+def run_saved_checks(company_id: str) -> Optional[Dict[str, Any]]:
+    """The company's own test questions, asked again after a publish. Search only, so a
+    publish never spends AI quota; a drop is flagged on the report it records."""
+    import logging
+
+    from . import search_quality
+
+    try:
+        if not search_quality.cases(company_id):
+            return None
+        return search_quality.evaluate(company_id, trigger="publish")
+    except Exception as exc:  # a failed check must never fail the publish that ran it
+        logging.getLogger(__name__).warning("Saved quality checks failed for %s: %s", company_id, type(exc).__name__)
+        return None

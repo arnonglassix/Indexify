@@ -4,7 +4,7 @@ from ..core.config import settings
 from ..core.database import db_manager
 from . import crawl_drift
 from .catalog_storage import active_manifest, publication_pending
-from .search_quality import summary
+from .search_quality import latest_run, summary
 
 def overview(company_id=''):
     from .company_service import company_service
@@ -53,6 +53,10 @@ def overview(company_id=''):
                 alerts.append({'message': 'אין גיבוי מאומת זמין', 'action': 'backups'})
             if metrics['searches'] >= 5 and (metrics['empty_rate'] or 0) >= 30:
                 alerts.append({'message': 'חיפושים רבים מסתיימים ללא תוצאה', 'action': 'quality'})
+            check = latest_run(cid)
+            if check and check.get('dropped'):
+                alerts.append({'message': f"ציון בדיקות האיכות ירד ל-{check['score']}% (היה {check['previous_score']}%)",
+                               'action': 'quality'})
             items.append({'company_id': cid, 'name': company['name'], 'active': company.get('active', True),
                           'status': 'attention' if alerts else 'healthy', 'phase': phase,
                           'searchable_products': counts.get(cid, 0) if database_ok else None,
