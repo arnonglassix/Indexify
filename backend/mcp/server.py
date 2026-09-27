@@ -6,6 +6,7 @@ from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
+from starlette.concurrency import run_in_threadpool
 
 from .tools import MCP_TOOLS_DEFINITIONS, execute_mcp_tool
 from ..core.config import settings
@@ -139,9 +140,12 @@ async def handle_mcp_jsonrpc(
             content={"jsonrpc": "2.0", "error": {"code": -32700, "message": "Parse error: Invalid JSON"}, "id": None},
         )
 
+    # A tool call embeds the question, queries PostgreSQL and may wait on Gemini. Run on
+    # the event loop, one search stalled every other request, /health included.
     if isinstance(body, list):
-        return JSONResponse(content=[_process_single_mcp_request(req, scoped_company_id=scoped_cid) for req in body])
-    return JSONResponse(content=_process_single_mcp_request(body, scoped_company_id=scoped_cid))
+        return JSONResponse(content=await run_in_threadpool(
+            lambda: [_process_single_mcp_request(req, scoped_company_id=scoped_cid) for req in body]))
+    return JSONResponse(content=await run_in_threadpool(_process_single_mcp_request, body, scoped_company_id=scoped_cid))
 
 
 def _process_single_mcp_request(req: Dict[str, Any], scoped_company_id: str = "") -> Dict[str, Any]:

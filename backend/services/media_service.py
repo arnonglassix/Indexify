@@ -47,15 +47,27 @@ def root(cid):
     return Path(settings.STATE_ROOT) / 'media' / _company_id(cid)
 
 
+_schema_lock = threading.Lock()
+_schema_ready: set = set()
+
+
 @contextmanager
 def database(cid):
     folder = root(cid)
     folder.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(folder / 'media.sqlite3', timeout=30)
+    path = folder / 'media.sqlite3'
+    fresh = not path.exists()
+    db = sqlite3.connect(path, timeout=30)
     db.row_factory = sqlite3.Row
     try:
-        db.execute('PRAGMA journal_mode=WAL')
-        db.executescript(SCHEMA)
+        # Journal mode is a property of the file and the schema is idempotent, so both
+        # are applied once per database (again if the file was removed), not per call.
+        key = str(path)
+        with _schema_lock:
+            if fresh or key not in _schema_ready:
+                db.execute('PRAGMA journal_mode=WAL')
+                db.executescript(SCHEMA)
+                _schema_ready.add(key)
         with db:
             yield db
     finally:

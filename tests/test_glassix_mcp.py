@@ -154,3 +154,45 @@ def test_mcp_company_scoped_endpoint():
     data = resp.json()
     assert data["result"]["serverInfo"]["company_id"] == "assuta_health"
     assert "assuta_health" in data["result"]["serverInfo"]["name"]
+
+
+def test_one_slow_mcp_search_does_not_stall_other_requests(monkeypatch):
+    """A tool call runs in the thread pool; /health answers while it is still running."""
+    import asyncio
+    import time
+
+    import httpx
+
+    from backend.core.config import settings
+    from backend.core.database import db_manager
+    from backend.schemas.search import SearchResponse
+    from backend.services import search_service as search_module
+
+    def slow_search(request):
+        time.sleep(1.0)
+        return SearchResponse(query=request.q or "")
+
+    monkeypatch.setattr(settings, "REQUIRE_API_KEY", False)
+    monkeypatch.setattr(db_manager, "is_connected", lambda: True)
+    monkeypatch.setattr(search_module.search_service, "search", slow_search)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as http:
+            payload = {"jsonrpc": "2.0", "id": 9, "method": "tools/call",
+                       "params": {"name": "holycow_hybrid_search", "arguments": {"query": "watch", "company_id": "acme"}}}
+            search = asyncio.ensure_future(http.post("/mcp", json=payload))
+            await asyncio.sleep(0.2)
+            started = time.perf_counter()
+            health = await http.get("/health")
+            waited = time.perf_counter() - started
+            still_searching = not search.done()
+            await search
+            return health.status_code, waited, still_searching
+
+    # Its own thread and loop: an earlier test in the session may leave a loop running here.
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(1) as pool:
+        status, waited, still_searching = pool.submit(asyncio.run, run()).result(timeout=30)
+    assert status == 200 and still_searching
+    assert waited < 0.7

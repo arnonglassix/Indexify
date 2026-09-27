@@ -220,3 +220,22 @@ def test_catalog_activation_waits_for_existing_readers():
         reader.result(timeout=3)
         writer.result(timeout=3)
     assert writer_entered.is_set()
+
+
+def test_the_fallback_index_is_built_on_first_use_not_at_start(publication, monkeypatch):
+    root, stage, database, _ = publication
+    builds = []
+    original = search_module.InMemoryCatalogIndex.build_from_root
+    monkeypatch.setattr(search_module.InMemoryCatalogIndex, "build_from_root",
+                        lambda self, *a, **k: builds.append(1) or original(self, *a, **k))
+
+    service = SearchService()
+    assert builds == []
+    # With the database up, a publish has no in-memory index to refresh.
+    assert service.publish_catalog("acme", str(stage))["ok"]
+    assert builds == []
+    # The first reader builds it, from the catalog that is now published.
+    assert {row["sku"] for row in service.local_index.products} == {"NEW-300", "OTHER-200"}
+    assert len(builds) == 1
+    service.local_index
+    assert len(builds) == 1

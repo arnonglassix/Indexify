@@ -2,6 +2,7 @@
 
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Header, HTTPException, Query, Request
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, StringConstraints
 from typing import Annotated
 
@@ -227,7 +228,11 @@ async def _do_ingest(request: Request, company_id: str) -> Dict[str, Any]:
     items = body if isinstance(body, list) else body.get("items", []) if isinstance(body, dict) else None
     if not isinstance(items, list):
         raise HTTPException(status_code=400, detail="'items' must be a list of product/catalog objects")
+    # Copying the catalog forward, writing and indexing take seconds; off the event loop.
+    return await run_in_threadpool(_stage_and_ingest, cid, items)
 
+
+def _stage_and_ingest(cid: str, items: List[Any]) -> Dict[str, Any]:
     import json
     from pathlib import Path
     from ..core.config import settings

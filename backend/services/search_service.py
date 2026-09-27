@@ -598,6 +598,20 @@ def _dot_product(vec_a: List[float], vec_b: List[float]) -> float:
     return sum(a * b for a, b in zip(vec_a, vec_b))
 
 
+def _index_embedding_text(row: Dict[str, Any]) -> str:
+    """What the in-memory index embeds for a row. A page is its title and text; a
+    product is name-forward (repeated) so its identity and type drive similarity more
+    than the marketing description does."""
+    vendor = str(row.get("vendor") or "unknown").lower()
+    name = str(row.get("product_name") or row.get("title") or "")
+    desc = str(row.get("product_description") or row.get("description") or "")
+    if row.get("doc_type") in {"page", "media"}:
+        return f"{name}. {desc}"[:2000]
+    specs = _norm(row.get("specs") or row.get("specifications_text") or {})
+    category = str(row.get("category") or row.get("product_type") or "")
+    return f"{name}. {name}. {category} {vendor}. {desc[:220]} {specs[:120]}"
+
+
 class InMemoryCatalogIndex:
     """Ultra-fast in-memory vector matrix and inverted index for sub-millisecond local search."""
 
@@ -683,6 +697,15 @@ class InMemoryCatalogIndex:
         if not all_rows:
             return 0
 
+        fingerprint = embedding_service.fingerprint
+        stale = [row for row in all_rows
+                 if not row.get("embedding") or len(row["embedding"]) != embedding_service.dim
+                 or row.get("embedding_model") != fingerprint]
+        if stale:
+            for row, vector in zip(stale, embedding_service.embed_batch([_index_embedding_text(row) for row in stale])):
+                row["embedding"] = vector
+                row["embedding_model"] = fingerprint
+
         for idx, row in enumerate(all_rows):
             doc_id = str(row.get("doc_id") or row.get("url") or f"doc_{idx}")
             vendor = str(row.get("vendor") or "unknown").lower()
@@ -695,17 +718,7 @@ class InMemoryCatalogIndex:
             desc = str(row.get("product_description") or row.get("description") or "")
             specs = _norm(row.get("specs") or row.get("specifications_text") or {})
 
-            # Embedding — name-forward (repeated) so the product identity/type
-            # drives semantic similarity over marketing description.
-            emb = row.get("embedding")
-            if not emb or len(emb) != embedding_service.dim or row.get("embedding_model") != embedding_service.fingerprint:
-                category = str(row.get("category") or row.get("product_type") or "")
-                full_text = f"{name}. {desc}"[:2000] if row.get('doc_type') in {'page', 'media'} else f"{name}. {name}. {category} {vendor}. {desc[:220]} {specs[:120]}"
-                emb = embedding_service.embed_text(full_text)
-                row["embedding"] = emb
-                row["embedding_model"] = embedding_service.fingerprint
-
-            all_vecs.append(emb)
+            all_vecs.append(row["embedding"])
             self.products.append(row)
             self.doc_ids.append(doc_id)
             self.vendor_index[vendor].add(idx)
@@ -888,12 +901,35 @@ class InMemoryCatalogIndex:
 class SearchService:
     def __init__(self) -> None:
         self._publication_lock = threading.RLock()
-        self.local_index = InMemoryCatalogIndex()
+        self._index_lock = threading.Lock()
+        self._local_index = InMemoryCatalogIndex()
+
+    @property
+    def local_index(self) -> InMemoryCatalogIndex:
+        """The in-memory catalog, which answers when PostgreSQL cannot. It is built on
+        first use rather than at import: with the database up nothing reads it, and
+        building it meant embedding rows before the server could start."""
         self._ensure_index_loaded()
+        return self._local_index
+
+    @local_index.setter
+    def local_index(self, index: InMemoryCatalogIndex) -> None:
+        self._local_index = index
 
     def _ensure_index_loaded(self) -> None:
-        if self.local_index.total_products == 0:
-            self.local_index.build_from_root()
+        if self._local_index.total_products:
+            return
+        # One build at a time, into a replacement: a reader never sees a half-built index.
+        with self._index_lock:
+            if not self._local_index.total_products:
+                replacement = InMemoryCatalogIndex()
+                replacement.build_from_root()
+                self._local_index = replacement
+
+    def _index_in_use(self) -> bool:
+        """Whether the in-memory index has been built. When it has not, a publish has
+        nothing to refresh: the first reader builds it from the published catalog."""
+        return bool(getattr(self._local_index, "total_products", 0))
 
     def reload_index(self) -> int:
         replacement = InMemoryCatalogIndex()
@@ -1001,7 +1037,7 @@ class SearchService:
         result = {"ok": False, "ingested": 0, "candidate_products": product_count,
                   "candidate_pages": len(page_rows), "candidate_media": len(media_rows), "repeated_sections_dropped": repeated_sections,
                   "vendors": sorted({str(row.get("vendor") or "unknown") for row in all_rows}),
-                  "in_memory_index_size": self.local_index.total_products, "pgvector_active": False}
+                  "in_memory_index_size": self._local_index.total_products, "pgvector_active": False}
         if errors:
             return {**result, "error": "; ".join(errors[:5]), "errors": errors, "rejected": len(errors)}
         if not all_rows:
@@ -1020,7 +1056,7 @@ class SearchService:
         result.update(ok=True, ingested=count, pgvector_active=True,
                       changes={**(getattr(self, "last_ingest_changes", None) or {}),
                                "repeated_sections_dropped": repeated_sections})
-        if refresh_local:
+        if refresh_local and self._index_in_use():
             try:
                 replacement = InMemoryCatalogIndex()
                 replacement.build_from_root(root)
@@ -1257,13 +1293,16 @@ class SearchService:
                 return cur.fetchone()
 
     def _activate_publication(self, cid: str, run_root: str, products: int) -> Dict[str, Any]:
-        replacement = InMemoryCatalogIndex()
-        replacement.build_from_root(str(settings.OUT_ROOT), overrides={cid: Path(run_root) / "companies" / cid})
+        replacement = None
+        if self._index_in_use():
+            replacement = InMemoryCatalogIndex()
+            replacement.build_from_root(str(settings.OUT_ROOT), overrides={cid: Path(run_root) / "companies" / cid})
         # Readers continue on the old catalog while the replacement is built.
         with catalog_write():
             manifest = publish_run(settings.OUT_ROOT, cid, run_root, products=products)
             finish_publication(settings.OUT_ROOT, cid)
-            self.local_index = replacement
+            if replacement is not None:
+                self.local_index = replacement
         return manifest
 
     def publish_catalog(self, cid: str, run_root: str) -> Dict[str, Any]:

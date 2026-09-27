@@ -3,6 +3,7 @@
 import logging
 import os
 import sys
+import threading
 import time
 import html
 from contextlib import asynccontextmanager
@@ -54,18 +55,26 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         if not settings.DISABLE_AUTOMATION:
             automation_service.start()
             media_service.start()
-        try:
-            promoted = automation_service.bootstrap_existing_catalogs()
-            if promoted:
-                logger.info("Existing catalogs ready for MCP: %s", ", ".join(promoted))
-        except Exception as exc:
-            logger.warning("Catalog bootstrap skipped: %s", exc)
+        # Recovering interrupted publications and loading catalogs into an empty
+        # database can take minutes, and nothing needs to wait for it: search skips a
+        # company whose publication is pending. The server answers meanwhile.
+        threading.Thread(target=_bootstrap_catalogs, args=(automation_service,),
+                         name="catalog-bootstrap", daemon=True).start()
     yield
     cloud_backup_service.stop()
     media_service.stop()
     automation_service.stop()
     logger.info("Shutting down Indexify Backend & MCP Service...")
     db_manager.close()
+
+
+def _bootstrap_catalogs(automation_service) -> None:
+    try:
+        promoted = automation_service.bootstrap_existing_catalogs()
+        if promoted:
+            logger.info("Existing catalogs ready for MCP: %s", ", ".join(promoted))
+    except Exception as exc:
+        logger.warning("Catalog bootstrap skipped: %s", exc)
 
 
 app = FastAPI(
