@@ -22,6 +22,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit, quote
 
 from ..core.config import settings
 from .catalog_storage import _company_id, atomic_json, active_company_dir
+from .tenant_sources import contained, real_folder
 from . import media_provider as provider
 
 DEFAULTS = {'model': 'gemini-3.8-flash', 'daily_images': 200, 'daily_video_minutes': 60,
@@ -167,6 +168,7 @@ def source_snapshot(cid, out_root=None):
         index = indexes.get(folder.name.lower())
         if not index or not folder.is_dir():
             continue
+        folder_real = real_folder(folder)
         inventory = _jsonl(folder / 'media.jsonl')
         if not (folder / 'media.jsonl').exists():
             # Existing image references become useful immediately, before a new crawl.
@@ -189,10 +191,10 @@ def source_snapshot(cid, out_root=None):
                 continue
             item = dict(row)
             if item.get('local_path'):
-                path = (folder / item['local_path']).resolve()
-                if not path.is_relative_to(folder.resolve()) or not path.is_file():
+                path = contained(folder_real, item['local_path'])
+                if path is None:
                     continue
-                item['local_path'] = str(path)
+                item['local_path'] = path
             found.append((index, item))
     for upload in list_uploads(cid):
         if upload.get('status') == 'failed':
@@ -201,11 +203,12 @@ def source_snapshot(cid, out_root=None):
         if not index:
             continue
         folder = uploads_root(cid) / upload['file_id']
+        folder_real = real_folder(folder)
         for item in _jsonl(folder / 'media.jsonl'):
-            path = (folder / str(item.get('local_path', ''))).resolve()
-            if not path.is_relative_to(folder.resolve()) or not path.is_file():
+            path = contained(folder_real, str(item.get('local_path', '')))
+            if path is None:
                 continue
-            found.append((index, {**item, 'local_path': str(path), 'upload_id': upload['file_id']}))
+            found.append((index, {**item, 'local_path': path, 'upload_id': upload['file_id']}))
         # Backfill previously uploaded PDFs and Word files without re-uploading them.
         if upload.get('format') in {'pdf', 'docx'} and not (folder / 'media.jsonl').exists() and index.get('media_enabled'):
             path = folder / f'original.{upload["format"]}'

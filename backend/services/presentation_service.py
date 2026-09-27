@@ -12,6 +12,7 @@ from urllib.parse import quote
 
 from ..core.config import settings
 from .catalog_storage import _company_id, active_company_dir, atomic_json
+from .tenant_sources import contained, real_folder
 from pipeline.crawler import presentations as parser
 
 _lock = threading.RLock()
@@ -67,6 +68,7 @@ def sources(cid, out_root=None):
         index = folders.get(folder.name.lower())
         if not index or not folder.is_dir():
             continue
+        folder_real = real_folder(folder)
         for item in _jsonl(folder / 'presentations.jsonl'):
             if curate and curate({'url': item['url'], 'markdown': ''}) is None:
                 continue
@@ -74,10 +76,10 @@ def sources(cid, out_root=None):
                 continue
             value = {**item, 'index': index['name'], 'kind': index['kind']}
             if item.get('local_path'):
-                path = (folder / item['local_path']).resolve()
-                if not path.is_relative_to(folder.resolve()) or not path.is_file():
+                path = contained(folder_real, item['local_path'])
+                if path is None:
                     continue
-                value['path'] = str(path)
+                value['path'] = path
             found.append(value)
     for meta in list_uploads(cid):
         if not meta.get('presentation'):
@@ -85,19 +87,17 @@ def sources(cid, out_root=None):
         index = indexes.get(meta['index_name'].lower())
         if not index:
             continue
-        folder = uploads_root(cid) / meta['file_id']
-        path = (folder / meta['original']).resolve()
-        if path.is_relative_to(folder.resolve()) and path.is_file():
-            found.append({'url': upload_url(meta), 'path': str(path), 'index': index['name'], 'kind': index['kind'],
+        path = contained(real_folder(uploads_root(cid) / meta['file_id']), meta['original'])
+        if path is not None:
+            found.append({'url': upload_url(meta), 'path': path, 'index': index['name'], 'kind': index['kind'],
                           'title': meta['filename'], 'upload_id': meta['file_id'], 'product_id': meta.get('product_id', '')})
     for source in found:
         source['id'] = identity(cid, source['index'], source['url'])
         if not source.get('path'):
             saved = _load(root(cid) / source['id'] / 'state.json').get('downloaded', '')
-            if saved:
-                path = (root(cid) / source['id'] / saved).resolve()
-                if path.is_relative_to((root(cid) / source['id']).resolve()) and path.is_file():
-                    source['path'] = str(path)
+            path = contained(real_folder(root(cid) / source['id']), saved) if saved else None
+            if path is not None:
+                source['path'] = path
     return found
 
 
