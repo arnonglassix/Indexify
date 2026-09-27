@@ -48,5 +48,3 @@ This project is fully set up. Core files and their purpose:
 - `run.sh`
 - `run_browser_qa.ps1`
 - `scripts/browser_qa.py`
-- `scripts/dashboard_control_server.py`
-- `scripts/product_retrieval_service.py`

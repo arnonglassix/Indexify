@@ -214,7 +214,6 @@ def execute_mcp_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         entities_str = " ".join(detected_entities[:3])
         compound_query = f"{part_type} {entities_str} {' '.join(attr_tokens)} {latest_text}".strip()
 
-        allowed_vendors = None
         req = SearchRequest(query=compound_query, limit=10, company_id=company_id)
         res = search_service.search(req)
 

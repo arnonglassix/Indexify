@@ -17,7 +17,6 @@ def _env_bool(name: str, default: bool = False) -> bool:
 
 
 class Settings:
-    APP_NAME: str = "HOLYCOW INDEX"
     VERSION: str = "2.0.0"
 
     # Project paths
@@ -41,10 +40,6 @@ class Settings:
         "DATABASE_URL",
         f"postgresql://{POSTGRES_USER}:{POSTGRES_PASSWORD}@{POSTGRES_HOST}:{POSTGRES_PORT}/{POSTGRES_DB}"
     )
-
-    # Mongo (Optional backward compatibility fallback)
-    MONGO_URI: str = os.environ.get("RETRIEVAL_MONGO_URI") or os.environ.get("MONGO_URI") or "mongodb://localhost:27017"
-    MONGO_DB: str = os.environ.get("RETRIEVAL_MONGO_DB", "holycow_retrieval")
 
     # Startup / DB connection behavior. Lower these to run a search-only or
     # diagnostic node without blocking on an absent PostgreSQL.
@@ -98,7 +93,6 @@ class Settings:
     RERANK_TIMEOUT: float = max(0.1, float(os.environ.get("RETRIEVAL_RERANK_TIMEOUT", "8")))
     QUERY_AI_BUDGET: int = max(0, int(os.environ.get("RETRIEVAL_QUERY_AI_BUDGET", "30")))
     QUERY_CACHE_TTL: int = max(60, int(os.environ.get("RETRIEVAL_QUERY_CACHE_TTL", "604800")))
-    GEMINI_QUERY_FALLBACK: bool = _env_bool("RETRIEVAL_GEMINI_QUERY_FALLBACK", True)
     # Weak-result threshold: a Hebrew query whose top local score is below this asks
     # Gemini to understand & teach the local model. Higher = learn more (more calls).
     GEMINI_FALLBACK_MIN_SCORE: float = max(0.0, float(os.environ.get("RETRIEVAL_GEMINI_FALLBACK_MIN_SCORE", "30")))

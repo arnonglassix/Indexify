@@ -11,7 +11,6 @@ from typing import AsyncGenerator
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
@@ -178,7 +177,7 @@ def get_operator_catalog(request: Request, catalog_path: str):
     return _catalog_file(settings.OUT_ROOT, catalog_path)
 
 
-from fastapi.responses import JSONResponse, RedirectResponse, HTMLResponse
+from fastapi.responses import RedirectResponse, HTMLResponse
 from .services.company_service import company_service
 
 @app.get("/qa/company/{company_id}", response_class=HTMLResponse, dependencies=[Depends(authorize_management)])

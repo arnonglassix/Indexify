@@ -14,7 +14,6 @@ from pathlib import Path
 import re
 import threading
 import time
-import threading
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 try:
@@ -112,7 +111,6 @@ def _expand_english_terms(query: str) -> List[str]:
     """Return English search terms for a (possibly Hebrew) query via the lexicon."""
     q = str(query or "")
     terms: List[str] = []
-    low = q.lower()
     # multi-word phrases first
     for phrase, eng in HE_EN_LEXICON.items():
         if " " in phrase and phrase in q:
@@ -182,8 +180,6 @@ def _hebrew_coverage(query: str, rows: List[Dict[str, Any]]):
     """How much of a Hebrew question each candidate row answers, rare words counting
     more than common ones. In "פרי טיוי עוב על אפל טיוי" the brand name is on every
     page and "אפל" is the actual question, so it must decide the ranking."""
-    import math
-
     groups = _hebrew_word_groups(query)
     if not groups or not rows:
         return lambda row: 0.0

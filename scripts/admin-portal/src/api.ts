@@ -736,111 +736,6 @@ export async function runSearch(
 
 // ── AI Smart Crawler & Google Gemini ───────────────────────────────────────
 
-export interface AiConfigData {
-    ok: boolean;
-    is_configured: boolean;
-    masked_key: string;
-    gemini_model: string;
-    auto_heal_enabled: boolean;
-}
-
-export interface AiDiagnosisResult {
-    ok: boolean;
-    vendor: string;
-    target_url: string;
-    diagnosis: {
-        analysis: string;
-        is_product_detail_page: boolean;
-        use_playwright: boolean;
-        recommended_start_urls: string[];
-        product_keywords: string[];
-        custom_selectors: {
-            product_name?: string;
-            sku?: string;
-            price?: string;
-            image_url?: string;
-            description?: string;
-            specs_table?: string;
-        };
-        sample_extracted_data?: {
-            product_name?: string;
-            sku?: string;
-            price?: string;
-            image_url?: string;
-        };
-    };
-}
-
-export async function getAiConfig(keys: ApiKeys): Promise<AiConfigData> {
-    const resp = await fetch('/v1/admin/ai/config', { method: 'GET', headers: buildHeaders(keys) });
-    return handleResponse<AiConfigData>(resp);
-}
-
-export async function saveAiConfig(keys: ApiKeys, data: {
-    gemini_api_key: string;
-    gemini_model?: string;
-    auto_heal_enabled?: boolean;
-}): Promise<{ ok: boolean; message: string }> {
-    const resp = await fetch('/v1/admin/ai/config', {
-        method: 'POST',
-        headers: buildHeaders(keys),
-        body: JSON.stringify(data),
-    });
-    return handleResponse<{ ok: boolean; message: string }>(resp);
-}
-
-export async function testGeminiKey(keys: ApiKeys, data?: {
-    gemini_api_key?: string;
-    gemini_model?: string;
-}): Promise<{ ok: boolean; error?: string; latency_ms?: number; model?: string; response?: string }> {
-    const resp = await fetch('/v1/admin/ai/test-key', {
-        method: 'POST',
-        headers: buildHeaders(keys),
-        body: JSON.stringify(data || {}),
-    });
-    return handleResponse<{ ok: boolean; error?: string; latency_ms?: number; model?: string; response?: string }>(resp);
-}
-
-export async function diagnoseUrlWithGemini(keys: ApiKeys, data: {
-    vendor_name: string;
-    url: string;
-    gemini_api_key?: string;
-    company_id?: string;
-}): Promise<AiDiagnosisResult> {
-    const resp = await fetch('/v1/admin/ai/diagnose-url', {
-        method: 'POST',
-        headers: buildHeaders(keys, data.company_id),
-        body: JSON.stringify(data),
-    });
-    return handleResponse<AiDiagnosisResult>(resp);
-}
-
-export async function applyHealedVendorRules(keys: ApiKeys, data: {
-    vendor_name: string;
-    start_urls?: string[];
-    use_playwright?: boolean;
-    product_keywords?: string[];
-    custom_selectors?: Record<string, string>;
-    company_id?: string;
-}): Promise<{ ok: boolean; message: string; vendor_name: string }> {
-    const resp = await fetch('/v1/admin/ai/heal-vendor', {
-        method: 'POST',
-        headers: buildHeaders(keys, data.company_id),
-        body: JSON.stringify(data),
-    });
-    return handleResponse<{ ok: boolean; message: string; vendor_name: string }>(resp);
-}
-
-export interface AuthConfigPayload {
-    auth_mode?: string;
-    login_url?: string;
-    username?: string;
-    password?: string;
-    username_selector?: string;
-    password_selector?: string;
-    submit_selector?: string;
-}
-
 export interface SiteRecipeData {
     vendor_name: string;
     target_url: string;
@@ -876,49 +771,6 @@ export interface ContentCalibrationPlan {
     max_requests_per_minute?: number;
     respect_robots?: boolean;
     summary: string;
-}
-
-export async function preCrawlProbeSite(keys: ApiKeys, data: {
-    url: string;
-    vendor_name: string;
-    kind?: 'catalog' | 'content';
-    domain_type?: string;
-    auth_config?: AuthConfigPayload;
-    gemini_api_key?: string;
-    company_id?: string;
-}): Promise<{ ok: boolean; recipe: SiteRecipeData }> {
-    const resp = await fetch('/v1/admin/ai/pre-crawl-probe', {
-        method: 'POST',
-        headers: buildHeaders(keys, data.company_id),
-        body: JSON.stringify(data),
-    });
-    return handleResponse<{ ok: boolean; recipe: SiteRecipeData }>(resp);
-}
-
-export async function testSiteLogin(keys: ApiKeys, data: {
-    vendor_name: string;
-    auth_config: AuthConfigPayload;
-}): Promise<{ ok: boolean; message: string; final_url?: string; cookies_count?: number }> {
-    const resp = await fetch('/v1/admin/ai/test-login', {
-        method: 'POST',
-        headers: buildHeaders(keys),
-        body: JSON.stringify(data),
-    });
-    return handleResponse<{ ok: boolean; message: string; final_url?: string; cookies_count?: number }>(resp);
-}
-
-export async function applySiteRecipe(keys: ApiKeys, data: {
-    vendor_name: string;
-    target_url: string;
-    recipe: SiteRecipeData;
-    company_id?: string;
-}): Promise<{ ok: boolean; message: string; vendor_name: string }> {
-    const resp = await fetch('/v1/admin/ai/apply-recipe', {
-        method: 'POST',
-        headers: buildHeaders(keys, data.company_id),
-        body: JSON.stringify(data),
-    });
-    return handleResponse<{ ok: boolean; message: string; vendor_name: string }>(resp);
 }
 
 export async function calibrateIndex(keys: ApiKeys, data: {
@@ -1243,14 +1095,6 @@ export async function changeUserPassword(current_password: string, new_password:
         'Content-Type': 'application/json', 'x-portal-csrf': portalSession?.csrf || '',
     }, body: JSON.stringify({ current_password, new_password }) }));
     setPortalSession(null);
-}
-
-export async function previewContentPage(keys: ApiKeys, url: string, companyId?: string) {
-    const headers = companyId ? buildCrawlerHeaders(keys, companyId) : buildHeaders(keys);
-    const resp = await fetch('/api/v1/content/preview-page', {
-        method: 'POST', headers, body: JSON.stringify({ url }),
-    });
-    return handleResponse<import('./types').ContentPagePreview>(resp);
 }
 
 export async function mediaBlob(keys: ApiKeys, companyId: string, path: string): Promise<string> {

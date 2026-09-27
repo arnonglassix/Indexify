@@ -42,7 +42,7 @@ Deployment continues to assume one backend process. The process lease avoids dup
 
 ## Validation and pilot status
 
-The isolated test suite covers collection, media-only pages, PDF/Word images, silent video decoding, source reuse, tenant/source permissions, protected streamed uploads, quotas, interrupted work, stale-result rejection, failed refreshes, redacted history, Glassix payload links/retirement and backup staging restore. Portal flows run in Hebrew at desktop and mobile widths. Requirements are in `requirements-media.txt`, included by both backend Dockerfiles: Pillow, pypdfium2 and bundled imageio-ffmpeg.
+The isolated test suite covers collection, media-only pages, PDF/Word images, silent video decoding, source reuse, tenant/source permissions, protected streamed uploads, quotas, interrupted work, stale-result rejection, failed refreshes, redacted history, Glassix payload links/retirement and backup staging restore. Portal flows run in Hebrew at desktop and mobile widths. Requirements are in `requirements-media.txt`, included by the backend Dockerfile: Pillow, pypdfium2 and bundled imageio-ffmpeg.
 
 On 2026-09-16 a real `gemini-3.8-flash` image extraction succeeded. Repeated video attempts returned provider HTTP 503; a `gemini-3.7-flash` diagnostic did not resolve availability. No customer index has been enabled as a result of these tests. A synthetic image/silent-video index passed real PGVector ingestion, hybrid search, MCP citation retrieval and Glassix document construction in a disposable PostgreSQL schema using fixture AI results. This verifies integration, not real video interpretation. Complete a successful Gemini image/video connection test and one-index live pilot before enabling additional indexes.
 

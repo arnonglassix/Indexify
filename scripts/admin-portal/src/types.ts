@@ -300,20 +300,6 @@ export interface CalibrationNote {
     result?: string;
 }
 
-export interface ContentPagePreview {
-    ok: boolean;
-    captured: boolean;
-    url?: string;
-    title?: string;
-    markdown?: string;
-    word_count?: number;
-    tables?: number;
-    lang?: string;
-    images?: { url: string; alt: string }[];
-    source?: string;
-    reason?: string;
-}
-
 export interface AutomationStatus {
     ok: boolean;
     company_id: string;

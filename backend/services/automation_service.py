@@ -731,7 +731,6 @@ class AutomationService:
         active = str(status.active_company_id or "").strip().lower()
         if active and active != cid:
             return {"adopted": False, "company_id": cid, "running": active}
-        now = int(time.time())
         with self._lock:
             if self._running_company:
                 return {

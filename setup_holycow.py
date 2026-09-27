@@ -111,7 +111,6 @@ def build_admin_portal(has_npm):
 
     if has_npm and portal_dir.exists():
         print("  • Compiling TypeScript & bundling frontend with Vite...")
-        npm_cmd = "npm install && npm run build" if os.name == "nt" else ["npm", "run", "build"]
         run_cmd("npm install", cwd=str(portal_dir), exit_on_error=False)
         run_cmd("npm run build", cwd=str(portal_dir), exit_on_error=False)
         if dist_dir.exists():
