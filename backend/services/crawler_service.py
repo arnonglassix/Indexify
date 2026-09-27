@@ -2,6 +2,7 @@
 
 import asyncio
 from collections import deque
+from itertools import islice
 import logging
 import os
 import subprocess
@@ -321,7 +322,7 @@ class CrawlerService:
             stopped = self.is_flag_set("stop")
             elapsed = round(time.time() - self._started_at, 2) if (running and self._started_at) else None
 
-            logs = list(self._log_lines)[-tail_lines:] if tail_lines > 0 else []
+            logs = _tail(self._log_lines, tail_lines)
 
             return CrawlerStatusResponse(
                 running=running,
@@ -340,7 +341,12 @@ class CrawlerService:
         with self._lock:
             if company_id is not None and self._active_company_id != company_id:
                 return []
-            return list(self._log_lines)[-limit:]
+            return _tail(self._log_lines, limit)
+
+
+def _tail(lines: Deque[str], count: int) -> List[str]:
+    """The last `count` lines, read from the end instead of copying the whole buffer."""
+    return list(islice(reversed(lines), count))[::-1] if count > 0 else []
 
 
 crawler_service = CrawlerService()

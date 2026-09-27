@@ -228,7 +228,7 @@ def annotate(store: Optional[Dict[str, Dict[str, Any]]], kind: str, row: Dict[st
     entry = _entry(store, kind, row)
     if not entry:
         return row
-    shown = _edited(kind, row, entry)
+    shown = dict(_edited(kind, row, entry))
     shown["curation"] = {
         "state": "removed" if entry.get("removed") else "edited",
         "edited_fields": sorted((entry.get("fields") or {}).keys()),

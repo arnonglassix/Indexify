@@ -8,6 +8,7 @@ import uuid
 from .portal_store import connection
 
 evaluating = ContextVar('search_quality_evaluating', default=False)
+PRUNE_EVERY = 50
 
 def clean_query(query):
     text = str(query or '').strip()[:500]
@@ -26,10 +27,13 @@ def record(req, count, latency, failed):
     query = clean_query(getattr(req, 'query', None) or getattr(req, 'q', ''))
     if not cid or not query or not has_letters(query) or evaluating.get(): return
     with connection() as db:
-        db.execute('INSERT INTO search_events(company_id,at,query,count,latency,failed) VALUES (?,?,?,?,?,?)',
-                   (cid, time.time(), query, count, latency, int(failed)))
-        db.execute('DELETE FROM search_events WHERE company_id=? AND (at<? OR id NOT IN (SELECT id FROM search_events WHERE company_id=? ORDER BY id DESC LIMIT 10000))',
-                   (cid, time.time() - 90 * 86400, cid))
+        inserted = db.execute('INSERT INTO search_events(company_id,at,query,count,latency,failed) VALUES (?,?,?,?,?,?)',
+                              (cid, time.time(), query, count, latency, int(failed))).lastrowid
+        # Trimming scans up to 10,000 rows, so it runs on one insert in PRUNE_EVERY;
+        # the log may exceed its bound by that many rows at most.
+        if inserted % PRUNE_EVERY == 0:
+            db.execute('DELETE FROM search_events WHERE company_id=? AND (at<? OR id NOT IN (SELECT id FROM search_events WHERE company_id=? ORDER BY id DESC LIMIT 10000))',
+                       (cid, time.time() - 90 * 86400, cid))
 
 def summary(cid, days=7):
     with connection() as db:

@@ -157,19 +157,12 @@ def get_live_products(
                 vendors_found.append(v_name)
             if vendor and v_name.lower() != vendor.lower():
                 continue
-            try:
-                with open(p_file, "r", encoding="utf-8", errors="replace") as f:
-                    for line in f:
-                        line = line.strip()
-                        if not line:
-                            continue
-                        try:
-                            row = json.loads(line)
-                            products.append({"vendor": v_name, "data": annotate_curation(curation, "product", row)})
-                        except Exception:
-                            continue
-            except Exception:
-                continue
+            from ..services.catalog_quality import read_catalog
+
+            # Parsed once per version of the file and shared between requests; rows are
+            # not modified here (annotate_curation copies the ones it marks).
+            rows, _ = read_catalog(p_file)
+            products.extend({"vendor": v_name, "data": annotate_curation(curation, "product", row)} for row in rows)
         if products:
             break
 
@@ -345,8 +338,54 @@ def get_page_text(request: Request, url: str = Query(..., min_length=1), vendor:
     for source_name, page_file in _page_files(request):
         if vendor and source_name.lower() != vendor.lower():
             continue
-        for row in _page_rows(page_file):
-            if row.get("url") == url:
-                shown = annotate_curation(_curation(request.state.company_id or None), "page", row)
-                return {"ok": True, "vendor": source_name, "data": {**shown, "is_pdf": _is_pdf_page(row)}}
+        row = _page_by_url(page_file, url)
+        if row is not None:
+            shown = annotate_curation(_curation(request.state.company_id or None), "page", row)
+            return {"ok": True, "vendor": source_name, "data": {**shown, "is_pdf": _is_pdf_page(row)}}
     raise HTTPException(status_code=404, detail="Page not found")
+
+
+_OFFSET_CACHE: Dict[str, Tuple[int, int, Dict[str, int]]] = {}
+
+
+def _page_by_url(page_file: Path, url: str) -> Optional[Dict[str, Any]]:
+    """One page's row, read at its byte offset. Opening a page used to parse every page
+    of every file, Markdown included, to find it; the offsets are indexed once per
+    version of the file."""
+    try:
+        stat = page_file.stat()
+    except OSError:
+        return None
+    key = str(page_file)
+    with _SUMMARY_LOCK:
+        cached = _OFFSET_CACHE.get(key)
+    if cached and cached[0] == stat.st_mtime_ns and cached[1] == stat.st_size:
+        offsets = cached[2]
+    else:
+        offsets = {}
+        try:
+            with open(page_file, "rb") as handle:
+                position = handle.tell()
+                for raw in iter(handle.readline, b""):
+                    try:
+                        found = json.loads(raw.decode("utf-8", errors="replace"))
+                    except ValueError:
+                        found = None
+                    if isinstance(found, dict) and found.get("url"):
+                        offsets.setdefault(str(found["url"]), position)
+                    position = handle.tell()
+        except OSError:
+            return None
+        with _SUMMARY_LOCK:
+            if len(_OFFSET_CACHE) > 256:
+                _OFFSET_CACHE.clear()
+            _OFFSET_CACHE[key] = (stat.st_mtime_ns, stat.st_size, offsets)
+    if url not in offsets:
+        return None
+    try:
+        with open(page_file, "rb") as handle:
+            handle.seek(offsets[url])
+            row = json.loads(handle.readline().decode("utf-8", errors="replace"))
+    except (OSError, ValueError):
+        return None
+    return row if isinstance(row, dict) and row.get("url") == url else None

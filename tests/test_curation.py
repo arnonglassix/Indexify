@@ -145,3 +145,15 @@ def test_a_catalog_spanning_companies_uses_each_companys_own_decisions(curated):
 def test_an_unknown_action_is_refused_by_the_service():
     with pytest.raises(CurationError):
         curation_service.apply_action("alpha", "page", "https://x.test/a", "explode")
+
+
+
+def test_marking_a_removed_row_never_writes_onto_the_callers_row():
+    """Listed rows can come from a cache shared between requests; a mark written onto
+    one would stay after the row was restored."""
+    from backend.services.curation_service import annotate
+
+    row = {"url": "https://x.test/p1", "product_name": "Lamp"}
+    shown = annotate({"product": {"https://x.test/p1": {"removed": True}}}, "product", row)
+    assert shown["curation"]["state"] == "removed"
+    assert "curation" not in row

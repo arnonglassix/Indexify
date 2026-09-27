@@ -81,3 +81,29 @@ def test_failed_or_stopped_draft_does_not_hide_published_pdf(tenants, monkeypatc
     body = client.get('/api/pages/live', headers=ADMIN).json()
     assert len(body['pages']) == 1 and expected in body['pages'][0]['data']['url']
     assert draft.exists(), 'Interrupted draft remains available for recovery'
+
+
+def test_an_opened_page_follows_the_file_when_it_changes(tenants, monkeypatch):
+    client, _ = tenants
+    monkeypatch.setattr("backend.routers.crawler.crawler_service", CrawlerService())
+    long_text = "word " * 5000
+    write_pages("alpha", "garmin", [page("https://example.com/a", text=long_text),
+                                    page("https://example.com/b", text="Before")])
+    first = client.get("/api/pages/text", params={"url": "https://example.com/b"}, headers=ADMIN).json()
+    assert first["data"]["markdown"] == "Before"
+
+    write_pages("alpha", "garmin", [page("https://example.com/b", text="After, and longer")])
+    again = client.get("/api/pages/text", params={"url": "https://example.com/b"}, headers=ADMIN).json()
+    assert again["data"]["markdown"] == "After, and longer"
+    missing = client.get("/api/pages/text", params={"url": "https://example.com/a"}, headers=ADMIN)
+    assert missing.status_code == 404
+
+
+def test_the_crawl_log_tail_reads_from_the_end():
+    from collections import deque
+
+    from backend.services.crawler_service import _tail
+
+    lines = deque((f"line {n}" for n in range(5000)), maxlen=5000)
+    assert _tail(lines, 3) == ["line 4997", "line 4998", "line 4999"]
+    assert _tail(lines, 0) == [] and len(_tail(lines, 9000)) == 5000

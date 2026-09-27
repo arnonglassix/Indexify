@@ -598,6 +598,12 @@ def _dot_product(vec_a: List[float], vec_b: List[float]) -> float:
     return sum(a * b for a, b in zip(vec_a, vec_b))
 
 
+# Every products column a found row is read with; the vectors and payloads stay in the database.
+PRODUCT_READ_COLUMNS = ("id, doc_id, company_id, vendor, sku, mpn, gtin, catalog_number, product_name, category, "
+                        "price, price_currency, availability, url, image_url, description, specs, standards, pdf_urls, "
+                        "raw_data, created_at, updated_at, embedding_model, doc_type")
+
+
 def _index_embedding_text(row: Dict[str, Any]) -> str:
     """What the in-memory index embeds for a row. A page is its title and text; a
     product is name-forward (repeated) so its identity and type drive similarity more
@@ -1442,7 +1448,7 @@ class SearchService:
                 with db_manager.get_connection() as conn:
                     with conn.cursor() as cur:
                         cur.execute(
-                            "SELECT * FROM products WHERE (%s = '' OR company_id = %s) "
+                            f"SELECT {PRODUCT_READ_COLUMNS} FROM products WHERE (%s = '' OR company_id = %s) "
                             "AND (%s::text[] IS NULL OR vendor = ANY(%s::text[])) "
                             "AND (lower(catalog_number) = lower(%s) OR lower(sku) = lower(%s) OR lower(mpn) = lower(%s)) LIMIT %s",
                             (company_id, company_id, vendors or None, vendors or None, query, query, query, limit),
@@ -1646,7 +1652,7 @@ class SearchService:
                 with db_manager.get_connection() as conn:
                     with conn.cursor() as cur:
                         cur.execute(
-                            "SELECT * FROM products WHERE vendor = %s AND doc_id != %s AND (%s = '' OR company_id = %s) LIMIT %s;",
+                            f"SELECT {PRODUCT_READ_COLUMNS} FROM products WHERE vendor = %s AND doc_id != %s AND (%s = '' OR company_id = %s) LIMIT %s;",
                             (first_vendor, results[0].doc_id, company_id or "", company_id or "", related_k)
                         )
                         for r in cur.fetchall():
@@ -1677,7 +1683,7 @@ class SearchService:
             with db_manager.get_connection() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
-                        "SELECT * FROM products WHERE (%s::text[] IS NULL OR vendor = ANY(%s::text[])) AND (%s = '' OR company_id = %s) ORDER BY updated_at DESC LIMIT %s;",
+                        f"SELECT {PRODUCT_READ_COLUMNS} FROM products WHERE (%s::text[] IS NULL OR vendor = ANY(%s::text[])) AND (%s = '' OR company_id = %s) ORDER BY updated_at DESC LIMIT %s;",
                         (vendor_filter, vendor_filter, company_filter, company_filter, limit)
                     )
                     for r in cur.fetchall():
