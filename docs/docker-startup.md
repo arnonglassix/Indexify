@@ -97,3 +97,39 @@ During browser checks, the generated `scripts/admin-portal/dist/index.html` was 
 The temporary entry-point restoration above later failed again. The local `PORTAL_DIST_HOST` override now binds `%USERPROFILE%/IndexifyRuntime/portal` read-only, outside the synced checkout. A successful portal build publishes assets there and atomically replaces its entry point last through `scripts/admin-portal/scripts/publish-local.cjs`. Other hosts without the override retain the existing build/mount behavior. An earlier AppData candidate appeared empty inside Docker and is not used.
 
 The normal launcher passed unchanged with `-NoBuild -NoBrowser -NoErrorDialog`; all six companies, portal HTML/assets, database readiness and local administrator access were verified. Seven live portal checks remained HTTP 200 during a fresh build/publication. See `portal-static-recovery.md` for evidence, tests and recovery instructions. No persistent company/database volumes were replaced.
+
+## The update dialog on every start, and pCloud (2026-09-29)
+
+**Update dialog.** Docker Desktop showed "An error occurred while applying the update.
+The previous version of Docker Desktop has been restored" on every start. The cause was
+`C:\ProgramData\DockerDesktop\update-state.json`. It still recorded the failed update of
+2026-09-23 ("Insufficient disk space for update. Available: 1517 MB, Required: 3339 MB")
+with `"Failed": true`, and Docker Desktop reads it at start to decide whether to show
+the recovery dialog.
+
+- The folder is writable only by administrators. With the user's approval (UAC), the
+  file was renamed, not deleted, to `update-state.failed-20260929-130014.json`.
+- Automatic updates were already off in `%APPDATA%\Docker\settings-store.json`
+  (`AutoDownloadUpdates: false`, `DisableUpdate: true`).
+- The next start showed no dialog. If it returns, look for a new `update-state.json`
+  with `"Failed": true` before anything else.
+
+**Socket lock.** The same start hit the known `docker-secrets-engine` socket lock again.
+- The folder was moved aside as `docker-secrets-engine-stale-20260929-125523`.
+- The launcher had stopped with "The Docker socket directory could not be verified",
+  because the failure it found in the log (15 minutes back) came from before that
+  folder was moved. It now restarts Docker Desktop in that case (`607b575`).
+- The durable fix is still the user's: an ESET exclusion for `%LOCALAPPDATA%\Docker`
+  and `%LOCALAPPDATA%\docker-secrets-engine`.
+
+**pCloud.** pCloud synchronises the Desktop, and so this checkout.
+- **Cost:** it used about 25,000 CPU seconds that day, and the full test suite took 35
+  minutes instead of about 10.
+- **Test failures:** tests failed with `PermissionError` on renames inside `artifacts/`.
+- **Renamed files:** a file that was deleted and then created again was renamed to
+  `name [conflicted].py`. The `.coverage` copies in the root and the earlier portal
+  `index [conflicted N].html` are the same effect.
+- **Workaround:** run pytest with `--basetemp` and `COVERAGE_FILE` outside the Desktop,
+  and after creating files check for `[conflicted]` copies.
+- **Durable fix (the user's):** exclude this project, or at least `artifacts/`,
+  `state/` and `.coverage`, from pCloud.

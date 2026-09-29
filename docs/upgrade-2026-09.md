@@ -195,6 +195,84 @@ Measured inside the container, before any change:
   exclude or retry is still published immediately, and search filters excluded media
   regardless.
 
+## Stage 4: search, measured on the curated questions (2026-09-29)
+
+Every step was measured with the 42 curated questions (`backend/data/search-golden/`),
+search only, exactly as the QA screen grades them: rank 1 scores 100, ranks 2-3 score
+75, ranks 4-5 score 50, and a question passes at 70. The runs were made in a separate
+process under the measurement guard, and none was saved as a QA run. A second guard is
+the page-title set: 60 fixed page titles per company, searched with limit 10.
+
+| Step | Commit | ronlight | gamida |
+|---|---|---:|---:|
+| Baseline (2026-09-27) | | 52.9% (14/26) | 18.8% (3/16) |
+| Rows of another embedding model embedded again | `0cc7969` | 52.9% | 31.2% (5) |
+| Real top-k halves, 40 candidates scored | `a8568b0` | 56.7% (15) | 25.0% (3) |
+| Accessory plurals | `6f59612` | 56.7% | 34.4% (5) |
+| Catalog number inside a question | `6f59612` | 56.7% | 46.9% (7) |
+| Model numbers as whole words | `6f59612` | 60.6% (16) | 50.0% (7) |
+| Hebrew spellings of catalog names | `2a77cd2` | 70.2% (19) | 60.9% (9) |
+| Glued-prefix pass through the index | `629a5e1` | 71.2% (19) | 60.9% (9) |
+| Sibling models ranked below the one asked | `b868c45` | 72.1% (20) | 60.9% (9) |
+
+At the end, ronlight has hit@5 76.9, top1 57.7 and MRR 0.660. gamida has hit@5 68.8,
+top1 50.0 and MRR 0.556.
+
+**Page-title sets, before and after stage 4 (limit 10):**
+
+| Company | hit@5 | top1 | hit@10 | median |
+|---|---:|---:|---:|---:|
+| freetv | 93.3 -> 93.3 | 83.3 -> 85.0 | 98.3 -> 100 | 347 -> 145 ms |
+| consist_ltd | 75.0 -> 93.3 | 58.3 -> 76.7 | 93.3 -> 96.7 | 239 -> 178 ms |
+| ronlight | 90.0 -> 90.0 | 68.3 -> 71.7 | 95.0 -> 95.0 | 4,593 -> 888 ms |
+
+### What each step found
+
+- **gamida's vectors were never searched.** Its 626 rows were stored on 2026-09-03 with
+  an empty model name, and search compares only vectors of the current model. The
+  backend now embeds such rows again after start-up, and never with the offline hash
+  fallback.
+- **The vector half returned at most 40 rows, before the company filter.** It put
+  `ROW_NUMBER()` beside a bare `LIMIT 60`. The halves are now real `ORDER BY ... LIMIT`
+  subqueries, using pgvector 0.8's iterative scan, with ties broken by id.
+- **The scoring saw only the caller's limit.** A search for 5 scored 5 fused rows. It
+  now scores 40 (`RETRIEVAL_CANDIDATE_BUDGET`; 0 restores the old behaviour).
+  - The wider pool exposed a label printer demoted as an "accessory", since its name
+    holds "Label". Plurals now count, so a question about labels wants them.
+  - It also moved ambiguous "Slide Number N" titles on consist_ltd, which the sibling
+    rule then fixed.
+- **Catalog numbers inside a sentence.** A word with a digit and a letter, or four
+  digits, is looked up exactly, and that product leads the answer.
+- **Hebrew spellings of Latin names** (`transliteration.py`):
+  - *How:* both spellings reduce to one sound skeleton, and a Hebrew word matches only
+    a Latin word in the company's own catalog names.
+  - *Guards:* stopwords, lexicon words and their plurals, words holding ע or ח, and
+    two bare consonants.
+  - *Remaining error:* one wrong spelling on the 42 questions, "אזור" -> "assurer".
+- **The Hebrew LIKE pass took about 3 of ronlight's 3.5 s per question.**
+  - It is replaced by exact indexed words taken from a per-company word list
+    (`company_vocabulary.py`), built once per published version after start-up.
+  - Prefix queries (`לשעון:*`) were tried first. The planner then read every row's
+    index entry instead of using the index.
+
+### Not done yet in stage 4
+
+- **The text half still ranks every matching row with `ts_rank_cd`.** For ronlight a
+  common word ("שעון" is on 3,062 pages) makes that about 1-1.5 s under load. The planner
+  uses the index only for exact words. The next step is to rank by the question's words
+  a row holds, weighted by rarity, from index lookups only.
+- **Remaining misses:**
+  - ronlight: Jimmy floor head, vivomove 3 menstrual tracking, Instinct 3 Solar update
+    (a PDF page against webhelp pages), quatix 7 segments, Edge 1040 first ride, Tacx
+    Antares.
+  - gamida: long-gun light kit, headlamp clips and rubber strap, small AAA light, wall
+    key box. These are mostly Hebrew product words the lexicon does not know.
+- **Later stage-4 items:**
+  - `domain_reasoner` wiring and moving its mappings to per-company files;
+  - the rerank decision;
+  - one deadline per request;
+  - the write path.
+
 ## Quality checks (QA automation)
 
 See `docs/quality-checks.md`. The curated Hebrew questions for ronlight and gamida are in

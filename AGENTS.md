@@ -1,24 +1,43 @@
 # Project memory
 
-## Upgrade status: where to resume (2026-09-27, end of day)
+## Upgrade status: where to resume (2026-09-29)
 
-The plan is 10 stages, run in order, as the user confirmed. **Stages 1, 2 and 3 are done, committed (up to `cc19126`), deployed and verified.**
-- The full suite is green: 614 passed, 75.2% coverage.
-- `/health`, `/ready` and the portal return 200.
-- The published portal matches the source.
+The plan is 10 stages, run in order, as the user confirmed.
+- **Stages 1-3 are done.**
+- **Stage 4 (search) is mostly done:** committed `0cc7969` through `b868c45`, deployed and measured.
 
-**Next is stage 4, search.** The plan is in `docs/upgrade-2026-09.md`, and its measured targets come from the live QA check:
-- a catalog number inside a sentence;
-- Hebrew spellings of Latin model names;
-- Hebrew wording against an English catalog.
+Read the stage 4 section of `docs/upgrade-2026-09.md` before changing search ranking.
+- **Results.** On the 42 curated questions, search only:
 
-After that come:
-- the ranking CTE and the full-scan LIKE;
-- the candidate pool behind `RETRIEVAL_CANDIDATE_BUDGET`;
+  | Company | Before | After |
+  |---|---|---|
+  | ronlight | 52.9% (14/26 passed) | 72.1% (20/26) |
+  | gamida | 18.8% (3/16) | 60.9% (9/16) |
+
+  ronlight's page-title set went from a median of 4.6 s to 0.9 s.
+- **Mechanisms, each with its own commit and measured numbers:**
+  - rows of another embedding model are embedded again after start-up (gamida's 626 had never been searched by vector);
+  - real top-k halves, with 40 candidates scored (`RETRIEVAL_CANDIDATE_BUDGET`);
+  - accessory plurals;
+  - catalog numbers inside a question;
+  - whole-word model numbers, and sibling models ranked below the one asked;
+  - Hebrew spellings of catalog names (`transliteration.py`);
+  - the glued-prefix pass through per-company word lists (`company_vocabulary.py`).
+
+**Next, still stage 4:**
+- rank the text half from index lookups instead of `ts_rank_cd` over every match (about 1-1.5 s for ronlight's common words);
 - `domain_reasoner` wiring, with its mappings moved to per-company files;
-- the rerank decision, taken by measurement.
+- the rerank decision, taken by measurement;
+- one deadline per request;
+- the write path.
 
-Measure every step against the saved QA questions. The latest baseline: ronlight 52.9% overall, 14/26 passed; gamida 18.8%, 3/16. Record before/after numbers in `docs/upgrade-2026-09.md`, and commit each change separately.
+**How to measure.** Grade the curated questions as the QA screen does, in a separate process under `evaluating`, with nothing saved. Record before/after numbers in `docs/upgrade-2026-09.md`, and commit each change separately.
+
+**Environment (2026-09-29).**
+- **pCloud** synchronises this checkout. It slowed the suite about 3 times, caused `PermissionError` in `artifacts/`, and renamed recreated files to `name [conflicted].py`.
+  - Run pytest with `--basetemp` and `COVERAGE_FILE` outside the Desktop.
+  - After creating files, check for `[conflicted]` copies.
+- **Docker Desktop's recurring update dialog** came from a stale `C:\ProgramData\DockerDesktop\update-state.json`, now renamed aside. See `docs/docker-startup.md`.
 
 ## Upgrade stages 1-3 and QA automation (2026-09-27)
 
