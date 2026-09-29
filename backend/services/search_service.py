@@ -492,6 +492,35 @@ def _spelled_names(query: str, company_id: str) -> List[str]:
         return []
 
 
+def _named_models(query: str, company_id: str) -> List[Tuple[str, str]]:
+    """The models a question names as a family word and a number: "quatix 7",
+    "בפוררנר 265" (forerunner 265). A Hebrew family word counts through its spelling."""
+    words = re.findall(r"[^\W_]+", str(query or "").lower())
+    models: List[Tuple[str, str]] = []
+    for word, number in zip(words, words[1:]):
+        if not number.isdigit() or word.isdigit():
+            continue
+        if re.fullmatch(r"[a-z][a-z\-]{2,}", word) and word not in STOPWORDS:
+            families = [word]
+        elif re.search(r"[א-ת]", word):
+            families = _spelled_names(word, company_id)
+        else:
+            families = []
+        models.extend((family, number) for family in families)
+    return models
+
+
+def _other_model(name: str, models: List[Tuple[str, str]]) -> bool:
+    """Whether a result is a sibling of the model asked about: "quatix 6" when the
+    question names "quatix 7". The name may put a word or two between the family and
+    the number ("Forerunner® שעון מסדרה 570")."""
+    for family, number in models:
+        found = re.findall(re.escape(family) + r"\W*(?:[^\W\d]+\W+){0,2}?(\d+)", name)
+        if found and number not in found:
+            return True
+    return False
+
+
 def _catalog_number(row: Dict[str, Any]) -> str:
     for key in ("catalog_number", "sku", "mpn"):
         val = str(row.get(key) or "").strip()
@@ -1786,6 +1815,7 @@ class SearchService:
                     # A model number counts only as a whole word of the name: "quatix 7"
                     # is not "quatix 6", and "Forerunner 70" is not "Forerunner 970".
                     model_numbers = set(re.findall(r"\d+", query))
+                    named_models = _named_models(query, company_id) if model_numbers else []
                     wants_accessory = _query_wants_accessory(query, english_terms)
                     coverage_of = _hebrew_coverage(query, rows)
                     scored = []
@@ -1814,6 +1844,8 @@ class SearchService:
                         # unless the user (per learned intent) actually wants an accessory.
                         is_accessory = bool(_ACCESSORY_RE.search(name)) and not wants_accessory
                         final = base * 0.45 if is_accessory else base
+                        if named_models and _other_model(name, named_models):
+                            final *= 0.75
                         scored.append((final, sim, txt, r))
 
                     scored.sort(key=lambda x: x[0], reverse=True)

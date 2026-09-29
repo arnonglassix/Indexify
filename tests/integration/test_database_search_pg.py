@@ -112,6 +112,21 @@ def test_a_catalog_number_inside_a_question_comes_first(search_database):
     assert len(found.results) == 5          # the rest of the answer is still there
 
 
+def test_the_model_number_decides_between_siblings(search_database):
+    service = SearchService()
+    # The siblings say it in the question's words; only the name tells 7 from 6 and 8.
+    rows = [{"doc_id": f"quatix-{n}", "company_id": "alpha", "vendor": "Vendor", "doc_type": "page",
+             "product_name": f"quatix {n} manual - sensors",
+             "description": "Pairing wireless sensors with the watch: pairing sensors step by step.",
+             "url": f"https://vendor.example/quatix-{n}"} for n in (6, 8, 70, 970)]
+    rows.append({"doc_id": "quatix-7", "company_id": "alpha", "vendor": "Vendor", "doc_type": "page",
+                 "product_name": "quatix 7 manual - sensors", "description": "Connecting an ANT+ accessory.",
+                 "url": "https://vendor.example/quatix-7"})
+    service.ingest_products(rows, is_pg_ready=True)
+    found = service.search(SearchRequest(query="pairing sensors quatix 7", company_id="alpha", limit=3))
+    assert found.results[0].url == "https://vendor.example/quatix-7"
+
+
 def test_a_name_spelled_in_hebrew_finds_the_latin_name(search_database):
     service = SearchService()
     brands = ["Remington 870", "Benelli M4", "Beretta 1301", "Winchester SXP", "Mossberg 500"]

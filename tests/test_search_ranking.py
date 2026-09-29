@@ -40,3 +40,18 @@ def test_a_plural_counts_as_the_accessory_word(monkeypatch):
     # A question about labels wants them, so a label printer is not demoted as one.
     assert search_module._query_wants_accessory("מדפסת תוויות", ["printer", "labels"])
     assert not search_module._query_wants_accessory("מדפסת", ["printer"])
+
+
+def test_a_named_model_is_a_family_word_and_a_number():
+    assert search_module._named_models("pairing sensors quatix 7", "") == [("quatix", "7")]
+    assert search_module._named_models("Edge 1040 first ride", "") == [("edge", "1040")]
+    assert search_module._named_models("2 AAA batteries", "") == []
+
+
+def test_a_sibling_model_is_told_apart_from_the_one_asked_about():
+    asked = [("quatix", "7")]
+    assert search_module._other_model("quatix® 6 מדריך למשתמש", asked)
+    assert not search_module._other_model("quatix® 7 standard/7 pro/7x solar", asked)
+    assert not search_module._other_model("fēnix 7 series", asked)        # another family says nothing
+    # A word or two may sit between the family and its number.
+    assert search_module._other_model("forerunner® שעון מסדרה 570", [("forerunner", "70")])
