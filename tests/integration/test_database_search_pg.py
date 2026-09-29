@@ -86,3 +86,21 @@ def test_rows_of_another_model_are_embedded_again_and_found(search_database):
     found = service.search(SearchRequest(query="industrial padlock", company_id="alpha"))
     assert found.results and found.results[0].product_name == "Industrial safety padlock"
     assert any("PGVector" in reason for reason in found.results[0].matched_fields or [])
+
+
+def _padlocks(extra):
+    rows = [{"doc_id": f"lock-{n}", "company_id": "alpha", "vendor": "Vendor", "sku": f"PL-{n}0{n}",
+             "catalog_number": f"PL-{n}0{n}", "product_name": f"Laminated steel padlock {n}",
+             "description": "A padlock. Lock, padlock, security lock for gates.", "url": f"https://vendor.example/lock-{n}"}
+            for n in range(1, 13)]
+    return rows + extra
+
+
+def test_a_catalog_number_inside_a_question_comes_first(search_database):
+    service = SearchService()
+    service.ingest_products(_padlocks([
+        {"doc_id": "named", "company_id": "alpha", "vendor": "Vendor", "sku": "1630MDRED", "catalog_number": "1630MDRED",
+         "product_name": "Model No. 1630MDRED", "url": "https://vendor.example/1630MDRED"}]), is_pg_ready=True)
+    found = service.search(SearchRequest(query="מנעול 1630MDRED", company_id="alpha", limit=5))
+    assert found.results[0].catalog_number == "1630MDRED"
+    assert len(found.results) == 5          # the rest of the answer is still there

@@ -137,10 +137,11 @@ def _expand_english_terms(query: str) -> List[str]:
 
 
 # Accessory/consumable signals in a product name — lightly demoted at rerank so
-# the main product outranks its spare parts for an intent query.
+# the main product outranks its spare parts for an intent query. Plurals count: a
+# question about "labels" wants labels, so a label printer is then not demoted.
 _ACCESSORY_RE = re.compile(
     r"\b(solution|cloth|bag|brush|filter|spare|accessor\w*|dock|refill|cartridge|"
-    r"sticker|label|mop pad|mop cloth|dust bag|roller|adapter|charger|holster|mount)\b",
+    r"sticker|label|mop pad|mop cloth|dust bag|roller|adapter|charger|holster|mount)(?:e?s)?\b",
     re.IGNORECASE,
 )
 
@@ -391,6 +392,34 @@ STOPWORDS = {
     "a", "an", "and", "or", "the", "for", "with", "from", "all", "of", "to", "in", "on", "by", "at",
     "של", "עם", "או", "את", "על", "זה", "אל", "כל", "הוא", "היא", "הם", "הן"
 }
+
+
+_CODE_TOKEN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9\-_./]*[A-Za-z0-9]")
+
+
+def _catalog_numbers_in(query: str) -> List[str]:
+    """Catalog numbers named inside a longer question: "מנעול 1630MDRED", "ל-X125ML".
+    A word counts when it has a digit and a letter, or at least four digits, so "7" in
+    "fēnix 7" or "500" in "Mossberg 500" is a model, not a number to look up."""
+    found: List[str] = []
+    for token in _CODE_TOKEN_RE.findall(str(query or "")):
+        if not re.search(r"\d", token) or not (re.search(r"[A-Za-z]", token) or len(token) >= 4):
+            continue
+        if _is_plausible_catalog_number(token) and token not in found:
+            found.append(token)
+    return found[:3]
+
+
+def _named_first(named: List[ProductItem], response: SearchResponse, limit: int) -> SearchResponse:
+    """The products a question names by catalog number, ahead of everything else."""
+    if not named:
+        return response
+    seen = {item.doc_id for item in named}
+    merged = (named + [item for item in response.results if item.doc_id not in seen])[:limit]
+    response.results = merged
+    response.count = len(merged)
+    response.total = max(response.total, len(merged))
+    return response
 
 
 def _catalog_number(row: Dict[str, Any]) -> str:
@@ -1444,6 +1473,15 @@ class SearchService:
         exact = self._exact_catalog_search(q, target_vendors, company_id, limit, is_pg_ready) if q and doc_type not in {"page", "media"} else None
         if exact is not None:
             return exact
+        # A question that names a catalog number ("מנעול 1630MDRED") gets that product
+        # first. The number alone was found; inside a sentence it scored as one word
+        # among many and lost to every other padlock.
+        named: List[ProductItem] = []
+        if q and doc_type not in {"page", "media"}:
+            for code in _catalog_numbers_in(q):
+                found = self._exact_catalog_search(code, target_vendors, company_id, limit, is_pg_ready)
+                if found is not None:
+                    named.extend(item for item in found.results if item.doc_id not in {n.doc_id for n in named})
 
         def _dispatch() -> SearchResponse:
             if is_pg_ready and q:
@@ -1481,8 +1519,8 @@ class SearchService:
                         if understanding.get("terms"):
                             retry = _dispatch()
                             if retry.results:
-                                return retry
-        return response
+                                return _named_first(named, retry, limit)
+        return _named_first(named, response, limit)
 
     def _exact_catalog_search(self, query, vendors, company_id, limit, pg_ready):
         if not _is_plausible_catalog_number(query):
@@ -1645,7 +1683,11 @@ class SearchService:
                         )
                         rows = list(rows) + [r for r in cur.fetchall() if r.get("id") not in known]
                     # Terms that signal the intended product (query + English expansion).
-                    boost_terms = {t for t in re.findall(r"[a-z0-9]+", (query + " " + " ".join(english_terms)).lower()) if t not in STOPWORDS and len(t) > 1}
+                    boost_terms = {t for t in re.findall(r"[a-z0-9]+", (query + " " + " ".join(english_terms)).lower())
+                                   if t not in STOPWORDS and len(t) > 1 and not t.isdigit()}
+                    # A model number counts only as a whole word of the name: "quatix 7"
+                    # is not "quatix 6", and "Forerunner 70" is not "Forerunner 970".
+                    model_numbers = set(re.findall(r"\d+", query))
                     wants_accessory = _query_wants_accessory(query, english_terms)
                     coverage_of = _hebrew_coverage(query, rows)
                     scored = []
@@ -1665,6 +1707,8 @@ class SearchService:
                         # Reward the query's terms appearing in the product NAME (identity),
                         # and lightly demote accessories/consumables so the main product wins.
                         name_hits = sum(1 for t in boost_terms if t in name)
+                        if model_numbers:
+                            name_hits += len(model_numbers & set(re.findall(r"\d+", name)))
                         name_boost = min(0.22, 0.08 * name_hits)
                         base = sim * 0.72 + min(txt, 1.0) * 0.28 + name_boost + 0.3 * coverage
                         # Demote accessories/consumables multiplicatively (scales with the
