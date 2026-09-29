@@ -11,6 +11,7 @@ import pytest
 from backend.core.config import settings
 from backend.core.database import DatabaseManager
 from backend.schemas.search import SearchRequest
+from backend.services import company_vocabulary
 from backend.services.embedding_service import embedding_service
 from backend.services.search_service import SearchService
 
@@ -31,7 +32,9 @@ def search_database(tmp_path, monkeypatch):
         assert manager.connect()
         monkeypatch.setattr("backend.services.search_service.db_manager", manager)
         monkeypatch.setattr(settings, "GEMINI_QUERY_FALLBACK", False)
+        company_vocabulary.forget()   # word lists are kept per company id, across schemas
         yield manager
+        company_vocabulary.forget()
     finally:
         manager.close()
         with psycopg.connect(dsn, autocommit=True) as conn:
@@ -104,3 +107,15 @@ def test_a_catalog_number_inside_a_question_comes_first(search_database):
     found = service.search(SearchRequest(query="מנעול 1630MDRED", company_id="alpha", limit=5))
     assert found.results[0].catalog_number == "1630MDRED"
     assert len(found.results) == 5          # the rest of the answer is still there
+
+
+def test_a_name_spelled_in_hebrew_finds_the_latin_name(search_database):
+    service = SearchService()
+    brands = ["Remington 870", "Benelli M4", "Beretta 1301", "Winchester SXP", "Mossberg 500"]
+    rows = [{"doc_id": f"light-{n}", "company_id": "alpha", "vendor": "Vendor", "sku": f"SFL-{n}", "catalog_number": f"SFL-{n}",
+             "product_name": f"SFL-{n}: Shotgun Forend Light for {brand}",
+             "description": "Weapon light that replaces the shotgun forend.", "url": f"https://vendor.example/sfl-{n}"}
+            for n, brand in enumerate(brands, 1)]
+    service.ingest_products(rows, is_pg_ready=True)
+    found = service.search(SearchRequest(query="פנס לרובה מוסברג", company_id="alpha", limit=5))
+    assert found.results[0].product_name.endswith("Mossberg 500")

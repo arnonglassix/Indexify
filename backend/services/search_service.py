@@ -31,7 +31,7 @@ from ..core.database import db_manager
 from ..schemas.search import ProductItem, SearchRequest, SearchResponse
 from .embedding_service import embedding_service
 from .domain_reasoner import domain_reasoner
-from .catalog_storage import catalog_reader, publication_pending
+from .catalog_storage import active_manifest, catalog_reader, publication_pending
 from .query_learning import company_scope, learning_context, learn_once
 from .telemetry import measure_search
 from .catalog_quality import filter_ingestible, is_ingestible_product
@@ -205,7 +205,8 @@ def _build_or_tsquery(query: str, extra_terms: Optional[List[str]] = None) -> st
     tokens = [t for t in re.findall(r"[A-Za-z0-9]+", str(query or "").lower()) if t not in STOPWORDS and len(t) > 1]
     tokens.extend(_hebrew_tsquery_tokens(query))
     for t in (extra_terms or []):
-        for w in re.findall(r"[A-Za-z0-9]+", str(t).lower()):
+        # Letters of any alphabet: a catalog spells "fēnix" and "vívomove" with accents.
+        for w in re.findall(r"[^\W_]+", str(t).lower()):
             if w not in STOPWORDS and len(w) > 1:
                 tokens.append(w)
     seen: Set[str] = set()
@@ -392,6 +393,8 @@ STOPWORDS = {
     "a", "an", "and", "or", "the", "for", "with", "from", "all", "of", "to", "in", "on", "by", "at",
     "של", "עם", "או", "את", "על", "זה", "אל", "כל", "הוא", "היא", "הם", "הן"
 }
+# Hebrew words that are Hebrew, never a spelled-out catalog name.
+_KNOWN_HEBREW = frozenset(_HEBREW_STOPWORDS | set(HE_EN_LEXICON) | STOPWORDS)
 
 
 _CODE_TOKEN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9\-_./]*[A-Za-z0-9]")
@@ -420,6 +423,29 @@ def _named_first(named: List[ProductItem], response: SearchResponse, limit: int)
     response.count = len(merged)
     response.total = max(response.total, len(merged))
     return response
+
+
+def _spelled_names(query: str, company_id: str) -> List[str]:
+    """The company's Latin catalog names that the query spells in Hebrew letters:
+    "פניקס" -> fēnix, "מוסברג" -> mossberg. See transliteration.py."""
+    if not company_id or not re.search(r"[א-ת]", str(query or "")):
+        return []
+    from .transliteration import company_names, spell_query
+
+    def load() -> List[str]:
+        with db_manager.get_connection() as conn, conn.cursor() as cur:
+            cur.execute("SELECT DISTINCT product_name FROM products WHERE company_id = %s", (company_id,))
+            return [str(r["product_name"] or "") for r in cur.fetchall()]
+
+    try:
+        version = active_manifest(settings.OUT_ROOT, company_id).get("version")
+    except (OSError, ValueError):
+        version = None
+    try:
+        return spell_query(company_names(company_id, version, load), query, _KNOWN_HEBREW)
+    except Exception as exc:
+        logger.info("Hebrew spellings of catalog names skipped: %s", exc)
+        return []
 
 
 def _catalog_number(row: Dict[str, Any]) -> str:
@@ -1565,6 +1591,8 @@ class SearchService:
         # Cross-lingual: expand Hebrew terms to English so Hebrew queries match
         # English catalogs via full-text (and augment the embedding text too).
         english_terms = _expand_english_terms(query)
+        spelled = _spelled_names(query, company_id)
+        english_terms = english_terms + [term for term in spelled if term not in english_terms]
         augmented = (str(query or "") + " " + " ".join(english_terms)).strip()
         try:
             query_embedding = embedding_service.embed_text(augmented)
@@ -1684,7 +1712,7 @@ class SearchService:
                         rows = list(rows) + [r for r in cur.fetchall() if r.get("id") not in known]
                     # Terms that signal the intended product (query + English expansion).
                     boost_terms = {t for t in re.findall(r"[a-z0-9]+", (query + " " + " ".join(english_terms)).lower())
-                                   if t not in STOPWORDS and len(t) > 1 and not t.isdigit()}
+                                   if t not in STOPWORDS and len(t) > 1 and not t.isdigit()} | set(spelled)
                     # A model number counts only as a whole word of the name: "quatix 7"
                     # is not "quatix 6", and "Forerunner 70" is not "Forerunner 970".
                     model_numbers = set(re.findall(r"\d+", query))
