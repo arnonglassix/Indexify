@@ -1539,28 +1539,39 @@ class SearchService:
         company_filter = company_id or ""
         doc_type_filter = doc_type if doc_type in {"product", "page", "media"} else ""
 
+        # Each half is its own top-k: an ORDER BY ... LIMIT that the vector index can
+        # serve, numbered afterwards. The window function beside a bare LIMIT used to
+        # decide which rows survived by accident, and the index then gave at most
+        # ef_search (40) rows *before* the company filter -- for a company with 5% of
+        # the rows, almost none.
         sql = """
         WITH semantic_search AS (
-            SELECT id, doc_id, product_name, vendor, sku, mpn, catalog_number, url, image_url, description, specs, category, doc_type, raw_data,
-                   1 - (embedding <=> %s::vector) AS vector_similarity,
-                   ROW_NUMBER() OVER (ORDER BY embedding <=> %s::vector) AS rank_semantic
-            FROM products
-            WHERE (%s::text[] IS NULL OR vendor = ANY(%s::text[]))
-              AND (%s = '' OR company_id = %s)
-              AND (%s = '' OR doc_type = %s)
-              AND embedding_model = %s
-            LIMIT 60
+            SELECT *, 1 - distance AS vector_similarity, ROW_NUMBER() OVER (ORDER BY distance) AS rank_semantic
+            FROM (
+                SELECT id, doc_id, product_name, vendor, sku, mpn, catalog_number, url, image_url, description, specs, category, doc_type, raw_data,
+                       embedding <=> %s::vector AS distance
+                FROM products
+                WHERE (%s::text[] IS NULL OR vendor = ANY(%s::text[]))
+                  AND (%s = '' OR company_id = %s)
+                  AND (%s = '' OR doc_type = %s)
+                  AND embedding_model = %s
+                ORDER BY embedding <=> %s::vector
+                LIMIT %s
+            ) nearest
         ),
         text_search AS (
-            SELECT id, doc_id, product_name, vendor, sku, mpn, catalog_number, url, image_url, description, specs, category, doc_type, raw_data,
-                   ts_rank_cd(tsv_content, to_tsquery('english', %s)) AS text_rank,
-                   ROW_NUMBER() OVER (ORDER BY ts_rank_cd(tsv_content, to_tsquery('english', %s)) DESC) AS rank_text
-            FROM products
-            WHERE tsv_content @@ to_tsquery('english', %s)
-              AND (%s::text[] IS NULL OR vendor = ANY(%s::text[]))
-              AND (%s = '' OR company_id = %s)
-              AND (%s = '' OR doc_type = %s)
-            LIMIT 60
+            SELECT *, ROW_NUMBER() OVER (ORDER BY text_rank DESC) AS rank_text
+            FROM (
+                SELECT id, doc_id, product_name, vendor, sku, mpn, catalog_number, url, image_url, description, specs, category, doc_type, raw_data,
+                       ts_rank_cd(tsv_content, to_tsquery('english', %s)) AS text_rank
+                FROM products
+                WHERE tsv_content @@ to_tsquery('english', %s)
+                  AND (%s::text[] IS NULL OR vendor = ANY(%s::text[]))
+                  AND (%s = '' OR company_id = %s)
+                  AND (%s = '' OR doc_type = %s)
+                ORDER BY text_rank DESC, id
+                LIMIT %s
+            ) matching
         )
         SELECT 
             coalesce(s.id, t.id) AS id,
@@ -1582,22 +1593,28 @@ class SearchService:
             (coalesce(1.0 / (60 + s.rank_semantic), 0.0) + coalesce(1.0 / (60 + t.rank_text), 0.0)) AS rrf_score
         FROM semantic_search s
         FULL OUTER JOIN text_search t ON s.id = t.id
-        ORDER BY rrf_score DESC
+        ORDER BY rrf_score DESC, coalesce(s.id, t.id)
         LIMIT %s;
         """
+        candidates = max(limit, limit * 4, settings.CANDIDATE_BUDGET) if settings.CANDIDATE_BUDGET else limit
+        per_half = max(60, candidates)
 
         results: List[ProductItem] = []
         try:
-            with db_manager.get_connection() as conn:
+            with db_manager.get_connection() as conn, conn.transaction():
                 with conn.cursor() as cur:
+                    # Filtered nearest-neighbour search: keep walking the index until the
+                    # filtered rows fill the limit (pgvector 0.8), from a wider start.
+                    cur.execute("SELECT set_config('hnsw.iterative_scan', 'relaxed_order', true), "
+                                "set_config('hnsw.ef_search', '100', true)")
                     cur.execute(
                         sql,
                         (
-                            query_embedding, query_embedding, vendor_filter, vendor_filter, company_filter, company_filter,
-                            doc_type_filter, doc_type_filter, embedding_service.fingerprint,
-                            ts_query, ts_query, ts_query, vendor_filter, vendor_filter, company_filter, company_filter,
-                            doc_type_filter, doc_type_filter,
-                            limit,
+                            query_embedding, vendor_filter, vendor_filter, company_filter, company_filter,
+                            doc_type_filter, doc_type_filter, embedding_service.fingerprint, query_embedding, per_half,
+                            ts_query, ts_query, vendor_filter, vendor_filter, company_filter, company_filter,
+                            doc_type_filter, doc_type_filter, per_half,
+                            candidates,
                         )
                     )
                     rows = cur.fetchall()

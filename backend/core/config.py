@@ -91,6 +91,11 @@ class Settings:
     # far more to work with than a page title does.
     RERANK_ENABLED: bool = str(os.environ.get("RETRIEVAL_RERANK_ENABLED", "0")).strip().lower() not in {"0", "false", "no"}
     RERANK_TIMEOUT: float = max(0.1, float(os.environ.get("RETRIEVAL_RERANK_TIMEOUT", "8")))
+    # How many fused candidates the scoring sees before it keeps the caller's limit. The
+    # database used to return exactly the limit, so a search for 5 scored 5 rows and an
+    # exact catalog number ranked 7th by the fusion never reached the scoring that would
+    # have put it first. 0 restores the old behaviour.
+    CANDIDATE_BUDGET: int = max(0, int(os.environ.get("RETRIEVAL_CANDIDATE_BUDGET", "40")))
     QUERY_AI_BUDGET: int = max(0, int(os.environ.get("RETRIEVAL_QUERY_AI_BUDGET", "30")))
     QUERY_CACHE_TTL: int = max(60, int(os.environ.get("RETRIEVAL_QUERY_CACHE_TTL", "604800")))
     # Weak-result threshold: a Hebrew query whose top local score is below this asks
