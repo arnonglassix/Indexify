@@ -44,7 +44,7 @@ def publication_database(tmp_path, monkeypatch):
                 gtin VARCHAR(32), catalog_number VARCHAR(120), price NUMERIC, price_currency VARCHAR(12),
                 availability VARCHAR(120), url TEXT, image_url TEXT, description TEXT, specs JSONB,
                 category VARCHAR(255), pdf_urls TEXT[], embedding vector(384), embedding_model TEXT,
-                raw_data JSONB, updated_at TIMESTAMPTZ)""")
+                raw_data JSONB, doc_type VARCHAR(16) NOT NULL DEFAULT 'product', updated_at TIMESTAMPTZ)""")
         monkeypatch.setattr(db_manager, "get_connection", connection)
         monkeypatch.setattr(db_manager, "is_connected", lambda: True)
         monkeypatch.setattr(settings, "OUT_ROOT", tmp_path / "out")
