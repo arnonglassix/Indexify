@@ -604,6 +604,20 @@ PRODUCT_READ_COLUMNS = ("id, doc_id, company_id, vendor, sku, mpn, gtin, catalog
                         "raw_data, created_at, updated_at, embedding_model, doc_type")
 
 
+def _embedding_text(doc_type: str, name: str, heading: str, description: str, category: Any, vendor: Any, specs: Any) -> str:
+    """What a stored row is embedded as. A page is matched on what it says: the
+    product formula repeats the name and mixes in category, vendor and specs, none of
+    which a content page has, and truncates the body to 220 characters."""
+    if doc_type in {"page", "media"}:
+        return f"{name}. {heading}. {description}"[:2000]
+    return f"{name}. {name}. {category or ''} {vendor or ''}. {description[:220]} {_norm(specs or {})[:120]}"
+
+
+def _heading(row: Dict[str, Any]) -> str:
+    raw = row.get("raw_data")
+    return str(raw.get("heading") or "") if isinstance(raw, dict) else ""
+
+
 def _index_embedding_text(row: Dict[str, Any]) -> str:
     """What the in-memory index embeds for a row. A page is its title and text; a
     product is name-forward (repeated) so its identity and type drive similarity more
@@ -1136,16 +1150,12 @@ class SearchService:
                     reused += 1
             emb = row.get("embedding")
             if row.get("embedding_model") != fingerprint or not emb or len(emb) != settings.VECTOR_DIM:
-                name = str(row.get("product_name") or row.get("title") or "")
-                desc = str(row.get("product_description") or row.get("description") or "")
-                if str(row.get("doc_type") or "product") in {"page", "media"}:
-                    # A page is matched on what it says. The product formula repeats
-                    # the name and mixes in category, vendor and specs, none of which
-                    # a content page has, and truncates the body to 220 characters.
-                    heading = str((row.get("raw_data") or {}).get("heading") or "")
-                    full_text = f"{name}. {heading}. {desc}"[:2000]
-                else:
-                    full_text = f"{name}. {name}. {row.get('category') or ''} {row.get('vendor') or ''}. {desc[:220]} {_norm(row.get('specs') or {})[:120]}"
+                full_text = _embedding_text(
+                    str(row.get("doc_type") or "product"),
+                    str(row.get("product_name") or row.get("title") or ""),
+                    _heading(row),
+                    str(row.get("product_description") or row.get("description") or ""),
+                    row.get("category"), row.get("vendor"), row.get("specs"))
                 row["embedding"] = embedding_service.embed_text(full_text)
                 row["embedding_model"] = fingerprint
         if reused:
@@ -1228,12 +1238,7 @@ class SearchService:
                                 doc_type = str(row.get("doc_type")) if row.get("doc_type") in {"page", "media"} else "product"
                                 emb = row.get("embedding")
                                 if not emb or len(emb) != settings.VECTOR_DIM:
-                                    if doc_type in {"page", "media"}:
-                                        heading = str((row.get("raw_data") or {}).get("heading") or "")
-                                        full_text = f"{name}. {heading}. {desc}"[:2000]
-                                    else:
-                                        full_text = f"{name}. {name}. {cat} {vendor}. {desc[:220]} {_norm(specs)[:120]}"
-                                    emb = embedding_service.embed_text(full_text)
+                                    emb = embedding_service.embed_text(_embedding_text(doc_type, name, _heading(row), desc, cat, vendor, specs))
 
                                 cur.execute(
                                     insert_sql,
@@ -1265,6 +1270,43 @@ class SearchService:
                             changes["unchanged"], changes["updated"], changes["added"], changes["removed"])
 
         return len(rows)
+
+    def refresh_stale_embeddings(self, *, batch_size: int = 128, pause: float = 0.05) -> int:
+        """Embeds again every row stored with another embedding model. Search compares
+        only vectors of the current model, so such a row was invisible to the semantic
+        half of search until its company published again: gamida's whole catalog, stored
+        before the model was recorded, went without it for weeks. Runs in the background
+        after start-up; a row an ingest rewrites meanwhile is left to the ingest."""
+        fingerprint = embedding_service.fingerprint
+        if fingerprint.startswith("hash:"):
+            # The model did not load. Never replace real vectors with the offline fallback.
+            return 0
+        if not (db_manager.is_connected() or db_manager.connect()):
+            return 0
+        done, last_id = 0, 0
+        while True:
+            with db_manager.get_connection() as conn, conn.cursor() as cur:
+                cur.execute("""SELECT id, doc_type, product_name, description, category, vendor, specs,
+                                      raw_data -> 'raw_data' ->> 'heading' AS heading
+                               FROM products WHERE embedding_model <> %s AND id > %s ORDER BY id LIMIT %s""",
+                            (fingerprint, last_id, batch_size))
+                records = cur.fetchall()
+            if not records:
+                break
+            last_id = records[-1]["id"]
+            vectors = embedding_service.embed_batch([
+                _embedding_text(str(r.get("doc_type") or "product"), str(r.get("product_name") or ""),
+                                str(r.get("heading") or ""), str(r.get("description") or ""),
+                                r.get("category"), r.get("vendor"), r.get("specs"))
+                for r in records])
+            with db_manager.get_connection() as conn, conn.transaction(), conn.cursor() as cur:
+                cur.executemany("UPDATE products SET embedding = %s, embedding_model = %s WHERE id = %s AND embedding_model <> %s",
+                                [(vector, fingerprint, r["id"], fingerprint) for r, vector in zip(records, vectors)])
+            done += len(records)
+            time.sleep(pause)
+        if done:
+            logger.info("Embedded %d rows again that were stored with another embedding model", done)
+        return done
 
     @staticmethod
     def _stored_fingerprints(cur: Any, company_id: str, model: str) -> Dict[str, str]:

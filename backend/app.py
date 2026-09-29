@@ -75,6 +75,11 @@ def _bootstrap_catalogs(automation_service) -> None:
             logger.info("Existing catalogs ready for MCP: %s", ", ".join(promoted))
     except Exception as exc:
         logger.warning("Catalog bootstrap skipped: %s", exc)
+    try:
+        from .services.search_service import search_service
+        search_service.refresh_stale_embeddings()
+    except Exception as exc:
+        logger.warning("Refreshing embeddings of another model skipped: %s", exc)
 
 
 app = FastAPI(

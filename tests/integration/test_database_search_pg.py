@@ -67,3 +67,22 @@ def test_incompatible_vectors_do_not_enter_semantic_results(search_database):
         conn.execute("INSERT INTO products(doc_id,company_id,vendor,product_name,embedding,embedding_model) VALUES (%s,%s,%s,%s,%s,%s)",
                      ("legacy", "alpha", "Vendor", "unrelated old product", embedding_service.embed_text("padlock"), "old-model"))
     assert not service.search(SearchRequest(query="padlock", company_id="alpha")).results
+
+
+def test_rows_of_another_model_are_embedded_again_and_found(search_database):
+    service = SearchService()
+    with search_database.get_connection() as conn:
+        conn.execute("INSERT INTO products(doc_id,company_id,vendor,product_name,description,embedding,embedding_model) "
+                     "VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                     ("stored-before", "alpha", "Vendor", "Industrial safety padlock", "Red steel lock",
+                      embedding_service.embed_text("unrelated words"), ""))
+    before = service.search(SearchRequest(query="industrial padlock", company_id="alpha"))
+    assert not any("PGVector" in reason for item in before.results for reason in item.matched_fields or [])
+
+    assert service.refresh_stale_embeddings() == 1
+    assert service.refresh_stale_embeddings() == 0      # nothing left to do the second time
+    with search_database.get_connection() as conn:
+        assert conn.execute("SELECT embedding_model FROM products").fetchone()["embedding_model"] == embedding_service.fingerprint
+    found = service.search(SearchRequest(query="industrial padlock", company_id="alpha"))
+    assert found.results and found.results[0].product_name == "Industrial safety padlock"
+    assert any("PGVector" in reason for reason in found.results[0].matched_fields or [])
