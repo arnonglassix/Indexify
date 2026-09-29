@@ -28,6 +28,9 @@ def search_database(tmp_path, monkeypatch):
     manager = DatabaseManager()
     try:
         monkeypatch.setattr(settings, "POSTGRES_URI", make_conninfo(dsn, options=f"-c search_path={schema},public"))
+        # A first connection from the host through Docker's port forward can take more
+        # than the 2 s the server allows itself inside the Compose network.
+        monkeypatch.setattr(settings, "DB_POOL_TIMEOUT", 15.0)
         monkeypatch.setattr(settings, "OUT_ROOT", tmp_path / "out")
         assert manager.connect()
         monkeypatch.setattr("backend.services.search_service.db_manager", manager)
@@ -119,3 +122,16 @@ def test_a_name_spelled_in_hebrew_finds_the_latin_name(search_database):
     service.ingest_products(rows, is_pg_ready=True)
     found = service.search(SearchRequest(query="פנס לרובה מוסברג", company_id="alpha", limit=5))
     assert found.results[0].product_name.endswith("Mossberg 500")
+
+
+def test_a_hebrew_word_with_a_prefix_glued_on_is_found(search_database):
+    service = SearchService()
+    rows = [{"doc_id": f"page-{n}", "company_id": "alpha", "vendor": "Vendor", "doc_type": "page",
+             "product_name": f"עמוד {n}", "description": "מידע כללי על השירות והחשבון.", "url": f"https://vendor.example/{n}"}
+            for n in range(1, 30)]
+    rows.append({"doc_id": "streamer", "company_id": "alpha", "vendor": "Vendor", "doc_type": "page",
+                 "product_name": "חיבור", "description": "כך מחברים את השלט לסטרימר בפעם הראשונה.",
+                 "url": "https://vendor.example/streamer"})
+    service.ingest_products(rows, is_pg_ready=True)
+    found = service.search(SearchRequest(query="סטרימר", company_id="alpha", limit=3))
+    assert found.results and found.results[0].url == "https://vendor.example/streamer"

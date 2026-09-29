@@ -425,24 +425,68 @@ def _named_first(named: List[ProductItem], response: SearchResponse, limit: int)
     return response
 
 
-def _spelled_names(query: str, company_id: str) -> List[str]:
-    """The company's Latin catalog names that the query spells in Hebrew letters:
-    "פניקס" -> fēnix, "מוסברג" -> mossberg. See transliteration.py."""
-    if not company_id or not re.search(r"[א-ת]", str(query or "")):
-        return []
-    from .transliteration import company_names, spell_query
+def _company_version(company_id: str) -> Optional[str]:
+    try:
+        return active_manifest(settings.OUT_ROOT, company_id).get("version")
+    except (OSError, ValueError):
+        return None
+
+
+def _hebrew_words(company_id: str):
+    """The Hebrew words in the company's text index (company_vocabulary.HebrewWords)."""
+    from .company_vocabulary import HebrewWords, cached
+
+    def load():
+        with db_manager.get_connection() as conn, conn.cursor() as cur:
+            cur.execute("""SELECT word, count(*) AS rows FROM products, unnest(tsvector_to_array(tsv_content)) AS word
+                           WHERE company_id = %s AND word ~ '^[א-ת]+$' GROUP BY word""", (company_id,))
+            counts = [(r["word"], r["rows"]) for r in cur.fetchall()]
+            cur.execute("SELECT count(*) AS rows FROM products WHERE company_id = %s", (company_id,))
+            return HebrewWords(counts, cur.fetchone()["rows"])
+
+    return cached("hebrew-words", company_id, _company_version(company_id), load)
+
+
+# A word held by this share of a company's rows or more -- "שעון" for a watch maker --
+# finds nearly everything and orders nothing, and is the slow part of the lookup.
+_COMMON_WORD_SHARE = 0.4
+
+
+def _glued_word_queries(company_id: str, word_groups: List[List[str]]) -> List[str]:
+    """One text-index query per Hebrew word of a question, naming the indexed words that
+    are it with a prefix glued on or an ending added. The index keeps "לשעון" whole, so
+    "שעון:*" misses it; spelling out every prefix as "לשעון:*" made the database read
+    every page's index entry instead of using the index."""
+    vocabulary = _hebrew_words(company_id)
+    queries = []
+    for forms in word_groups:
+        words = vocabulary.glued(forms)
+        if words and vocabulary.share(words) < _COMMON_WORD_SHARE:
+            queries.append(" | ".join(words))
+    return queries
+
+
+def _catalog_names(company_id: str):
+    """The Latin words of the company's catalog names (transliteration.CatalogNames)."""
+    from .transliteration import company_names
 
     def load() -> List[str]:
         with db_manager.get_connection() as conn, conn.cursor() as cur:
             cur.execute("SELECT DISTINCT product_name FROM products WHERE company_id = %s", (company_id,))
             return [str(r["product_name"] or "") for r in cur.fetchall()]
 
+    return company_names(company_id, _company_version(company_id), load)
+
+
+def _spelled_names(query: str, company_id: str) -> List[str]:
+    """The company's Latin catalog names that the query spells in Hebrew letters:
+    "פניקס" -> fēnix, "מוסברג" -> mossberg. See transliteration.py."""
+    if not company_id or not re.search(r"[א-ת]", str(query or "")):
+        return []
+    from .transliteration import spell_query
+
     try:
-        version = active_manifest(settings.OUT_ROOT, company_id).get("version")
-    except (OSError, ValueError):
-        version = None
-    try:
-        return spell_query(company_names(company_id, version, load), query, _KNOWN_HEBREW)
+        return spell_query(_catalog_names(company_id), query, _KNOWN_HEBREW)
     except Exception as exc:
         logger.info("Hebrew spellings of catalog names skipped: %s", exc)
         return []
@@ -1326,6 +1370,18 @@ class SearchService:
 
         return len(rows)
 
+    def warm_company_words(self) -> None:
+        """Builds each company's word lists before the first question needs them: for
+        ronlight's 11,500 pages the Hebrew list takes about 3 seconds."""
+        if not (db_manager.is_connected() or db_manager.connect()):
+            return
+        with db_manager.get_connection() as conn, conn.cursor() as cur:
+            cur.execute("SELECT DISTINCT company_id FROM products WHERE company_id <> ''")
+            companies = [r["company_id"] for r in cur.fetchall()]
+        for company_id in companies:
+            _hebrew_words(company_id)
+            _catalog_names(company_id)
+
     def refresh_stale_embeddings(self, *, batch_size: int = 128, pause: float = 0.05) -> int:
         """Embeds again every row stored with another embedding model. Search compares
         only vectors of the current model, so such a row was invisible to the semantic
@@ -1685,29 +1741,43 @@ class SearchService:
                     )
                     rows = cur.fetchall()
                     word_groups = _hebrew_word_groups(query)
-                    if word_groups and company_filter:
+                    word_queries = _glued_word_queries(company_filter, word_groups) if word_groups and company_filter else []
+                    if word_queries:
                         # Hebrew glues prefixes onto words ("לסטרימר", "באפל"), and the
                         # text index only matches from the start of a word, so it misses
                         # pages that plainly contain the word. Add the tenant's rows that
-                        # do, most matched words first.
-                        patterns = [f"%{form}%" for forms in word_groups for form in forms]
+                        # do, most matched words first. Asked of the text index with the
+                        # prefixes spelled out: a LIKE over every page's full text took
+                        # about 3 of ronlight's 3.5 seconds per question.
+                        # Each word is looked up in the index on its own and only row ids are
+                        # counted, so no page's text is read; the full rows are read for the
+                        # 120 kept.
+                        one_word = """SELECT id FROM products
+                                      WHERE company_id = %s AND (%s = '' OR doc_type = %s)
+                                        AND (%s::text[] IS NULL OR vendor = ANY(%s::text[]))
+                                        AND embedding_model = %s AND tsv_content @@ to_tsquery('english', %s)"""
+                        word_params = []
+                        for word_query in word_queries:
+                            word_params += [company_filter, doc_type_filter, doc_type_filter, vendor_filter, vendor_filter,
+                                            embedding_service.fingerprint, word_query]
                         known = {r.get("id") for r in rows}
                         cur.execute(
-                            """SELECT id, doc_id, product_name, vendor, sku, mpn, catalog_number, url, image_url, description,
-                                      specs, category, doc_type, raw_data, 1 - (embedding <=> %s::vector) AS vector_similarity,
-                                      0.0 AS text_rank
-                               FROM products
-                               WHERE company_id = %s
-                                 AND (%s = '' OR doc_type = %s)
-                                 AND (%s::text[] IS NULL OR vendor = ANY(%s::text[]))
-                                 AND embedding_model = %s
-                                 AND (coalesce(product_name, '') || ' ' || coalesce(description, '')) LIKE ANY(%s::text[])
-                               ORDER BY (SELECT count(*) FROM unnest(%s::text[]) AS p(pattern)
-                                         WHERE (coalesce(product_name, '') || ' ' || coalesce(description, '')) LIKE p.pattern) DESC,
-                                        embedding <=> %s::vector
-                               LIMIT 120""",
-                            (query_embedding, company_filter, doc_type_filter, doc_type_filter, vendor_filter, vendor_filter,
-                             embedding_service.fingerprint, patterns, patterns, query_embedding),
+                            f"""WITH matched AS (
+                                    SELECT id, count(*) AS words FROM ({" UNION ALL ".join([one_word] * len(word_queries))}) hit
+                                    GROUP BY id
+                                ),
+                                best AS (
+                                    SELECT p.id, m.words, p.embedding <=> %s::vector AS distance
+                                    FROM matched m JOIN products p ON p.id = m.id
+                                    ORDER BY m.words DESC, distance, p.id
+                                    LIMIT 120
+                                )
+                                SELECT p.id, p.doc_id, p.product_name, p.vendor, p.sku, p.mpn, p.catalog_number, p.url, p.image_url,
+                                       p.description, p.specs, p.category, p.doc_type, p.raw_data,
+                                       1 - b.distance AS vector_similarity, 0.0 AS text_rank
+                                FROM best b JOIN products p ON p.id = b.id
+                                ORDER BY b.words DESC, b.distance, p.id""",
+                            (*word_params, query_embedding),
                         )
                         rows = list(rows) + [r for r in cur.fetchall() if r.get("id") not in known]
                     # Terms that signal the intended product (query + English expansion).

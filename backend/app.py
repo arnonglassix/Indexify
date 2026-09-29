@@ -80,6 +80,10 @@ def _bootstrap_catalogs(automation_service) -> None:
         search_service.refresh_stale_embeddings()
     except Exception as exc:
         logger.warning("Refreshing embeddings of another model skipped: %s", exc)
+    try:
+        search_service.warm_company_words()
+    except Exception as exc:
+        logger.warning("Preparing company word lists skipped: %s", exc)
 
 
 app = FastAPI(
