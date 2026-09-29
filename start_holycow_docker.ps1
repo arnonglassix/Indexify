@@ -62,12 +62,17 @@ function Repair-KnownDockerSocketFailure([string]$DirectoryName) {
     $parent = if ($DirectoryName -eq 'run') { Join-Path $env:LOCALAPPDATA 'Docker' } else { $env:LOCALAPPDATA }
     $parent = [IO.Path]::GetFullPath($parent)
     $socketDirectory = [IO.Path]::GetFullPath((Join-Path $parent $DirectoryName))
-    if ((Split-Path -Parent $socketDirectory) -ne $parent -or -not (Test-Path -LiteralPath $socketDirectory)) {
+    if ((Split-Path -Parent $socketDirectory) -ne $parent) {
         throw 'The Docker socket directory could not be verified.'
     }
-    $socketItem = Get-Item -LiteralPath $socketDirectory -Force
-    if (-not $socketItem.PSIsContainer -or ($socketItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-        throw 'The Docker socket directory is not a regular directory.'
+    # A failure logged before an earlier attempt moved the directory aside: there is
+    # nothing left to move, and a fresh Docker Desktop start recreates it.
+    $present = Test-Path -LiteralPath $socketDirectory
+    if ($present) {
+        $socketItem = Get-Item -LiteralPath $socketDirectory -Force
+        if (-not $socketItem.PSIsContainer -or ($socketItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'The Docker socket directory is not a regular directory.'
+        }
     }
     # The failed Docker Desktop instance holds the broken socket. Preserve the
     # directory for diagnosis; never remove it or any Docker image/data volume.
@@ -75,9 +80,13 @@ function Repair-KnownDockerSocketFailure([string]$DirectoryName) {
         Get-Process -Name $name -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     }
     Start-Sleep -Seconds 3
-    $aside = $DirectoryName + '-stale-' + (Get-Date -Format 'yyyyMMddHHmmss')
-    Rename-Item -LiteralPath $socketDirectory -NewName $aside -ErrorAction Stop
-    Write-ProgressLog "Preserved the failed Docker $DirectoryName socket directory and retrying Docker Desktop."
+    if ($present) {
+        $aside = $DirectoryName + '-stale-' + (Get-Date -Format 'yyyyMMddHHmmss')
+        Rename-Item -LiteralPath $socketDirectory -NewName $aside -ErrorAction Stop
+        Write-ProgressLog "Preserved the failed Docker $DirectoryName socket directory and retrying Docker Desktop."
+    } else {
+        Write-ProgressLog "The failed Docker $DirectoryName socket directory was already moved aside; retrying Docker Desktop."
+    }
 }
 
 function Continue-RestoredDockerVersion {
