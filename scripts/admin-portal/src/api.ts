@@ -1125,7 +1125,12 @@ export async function loadIndexTemplates(keys: ApiKeys, companyId?: string): Pro
 }
 
 export async function portalRequest<T>(keys: ApiKeys, path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
-    const send = () => fetch(path, { method, headers: buildHeaders(keys),
+    // A company's key is honoured only together with the company it belongs to, which the
+    // path of a company's own screens names. Without it a company administrator's request
+    // (status, search quality, history) was refused, while the same screens worked for a
+    // person signed in with an account.
+    const company = /\/companies\/([^/?]+)/.exec(path)?.[1];
+    const send = () => fetch(path, { method, headers: buildHeaders(keys, company ? decodeURIComponent(company) : undefined),
         ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal })
         .then(resp => handleResponse<T>(resp));
     if (method !== 'GET') {
