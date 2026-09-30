@@ -5,6 +5,7 @@ import * as api from '../api';
 import { Icon } from './icons';
 import { useI18n } from '../i18n';
 import { formatDateTime } from '../formatting';
+import { Dialog } from './Dialog';
 
 interface CompanyUsersProps {
     company: Company;
@@ -398,151 +399,144 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
 
             {/* Add User Modal */}
             {showModal && (
-                <div className="modal-overlay" onClick={() => setShowModal(false)}>
-                    <div className="modal" role="dialog" aria-modal="true" aria-label={lang === 'he' ? 'פרטי משתמש' : 'User details'} onClick={(e) => e.stopPropagation()} style={{ maxWidth: '520px' }}>
-                        <div className="modal-header">
-                            <h2 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--ink)' }}>
-                                {editingUser ? (lang === 'he' ? 'עדכון משתמש' : 'Update user') : t.addUserBtn} - {company.name}
-                            </h2>
-                            <button className="modal-close" onClick={() => setShowModal(false)}>
-                                <Icon name="close" size={15} />
-                            </button>
-                        </div>
-                        <div className="modal-body">
-                            <p className="modal-hint">
-                                {lang === 'he' ? `המשתמש יקבל גישה מבודדת למרחב החברה הנוכחית (${company.company_id}).` : `User will receive scoped access strictly to ${company.company_id}.`}
-                            </p>
+                <Dialog
+                    title={<>{editingUser ? (lang === 'he' ? 'עדכון משתמש' : 'Update user') : t.addUserBtn} - {company.name}</>}
+                    onClose={() => setShowModal(false)} maxWidth={520}
+                >
+                    <div className="modal-body">
+                        <p className="modal-hint">
+                            {lang === 'he' ? `המשתמש יקבל גישה מבודדת למרחב החברה הנוכחית (${company.company_id}).` : `User will receive scoped access strictly to ${company.company_id}.`}
+                        </p>
 
-                            <form onSubmit={handleCreateUser}>
-                                <div style={{ marginBottom: '14px' }}>
-                                    <label className="label">{lang === 'he' ? 'כתובת אימייל (Username) *' : 'Email Address *'}</label>
-                                    <input
-                                        type="email"
-                                        aria-label={lang === 'he' ? 'דוא״ל המשתמש' : 'User email'}
-                                        readOnly={!!editingUser}
-                                        className="input"
-                                        placeholder="user@company.com"
-                                        value={email}
-                                        onChange={(e) => setEmail(e.target.value)}
-                                        required
-                                        style={{ direction: 'ltr' }}
-                                    />
+                        <form onSubmit={handleCreateUser}>
+                            <div style={{ marginBottom: '14px' }}>
+                                <label className="label">{lang === 'he' ? 'כתובת אימייל (Username) *' : 'Email Address *'}</label>
+                                <input
+                                    type="email"
+                                    aria-label={lang === 'he' ? 'דוא״ל המשתמש' : 'User email'}
+                                    readOnly={!!editingUser}
+                                    className="input"
+                                    placeholder="user@company.com"
+                                    value={email}
+                                    onChange={(e) => setEmail(e.target.value)}
+                                    required
+                                    style={{ direction: 'ltr' }}
+                                />
+                            </div>
+
+                            <div style={{ marginBottom: '14px' }}>
+                                <label className="label">{lang === 'he' ? 'שם מלא *' : 'Full Name *'}</label>
+                                <input
+                                    type="text"
+                                    aria-label={lang === 'he' ? 'שם המשתמש המלא' : 'User full name'}
+                                    className="input"
+                                    placeholder={lang === 'he' ? 'ישראל ישראלי' : 'John Doe'}
+                                    value={fullName}
+                                    onChange={(e) => setFullName(e.target.value)}
+                                    required
+                                />
+                            </div>
+
+                            <div style={{ marginBottom: '14px' }}>
+                                <label className="label">{lang === 'he' ? 'סיסמה מאובטחת *' : 'Secure Password *'}</label>
+                                <input
+                                    type="password"
+                                    aria-label={lang === 'he' ? 'סיסמת המשתמש' : 'User password'}
+                                    className="input"
+                                    placeholder="••••••••••••"
+                                    value={password}
+                                    onChange={(e) => setPassword(e.target.value)}
+                                    required={!editingUser}
+                                    minLength={10}
+                                    maxLength={128}
+                                    style={{ direction: 'ltr' }}
+                                />
+                                <div style={{ fontSize: '11px', color: 'var(--muted)', marginTop: '4px' }}>
+                                    {editingUser ? (lang === 'he' ? 'השאירו ריק כדי לשמור את הסיסמה. שינוי הרשאה או סיסמה יבטל כניסות קודמות.' : 'Leave blank to keep the password. Role or password changes revoke previous sessions.') : (lang === 'he' ? 'יש לבחור סיסמה באורך 10 תווים לפחות. המשתמש יוכל להחליף אותה לאחר הכניסה.' : 'Choose at least 10 characters. Users can change their password after signing in.')}
                                 </div>
+                            </div>
 
-                                <div style={{ marginBottom: '14px' }}>
-                                    <label className="label">{lang === 'he' ? 'שם מלא *' : 'Full Name *'}</label>
-                                    <input
-                                        type="text"
-                                        aria-label={lang === 'he' ? 'שם המשתמש המלא' : 'User full name'}
-                                        className="input"
-                                        placeholder={lang === 'he' ? 'ישראל ישראלי' : 'John Doe'}
-                                        value={fullName}
-                                        onChange={(e) => setFullName(e.target.value)}
-                                        required
-                                    />
-                                </div>
+                            <div style={{ marginBottom: '18px' }}>
+                                <label className="label">{t.colRole}:</label>
+                                <select
+                                    className="select"
+                                    aria-label={lang === 'he' ? 'תפקיד המשתמש' : 'User role'}
+                                    value={role}
+                                    onChange={(e) => setRole(e.target.value as CompanyUser['role'])}
+                                >
+                                    <option value="owner" disabled={api.userRole() === 'admin'}>{t.roleOwner}</option>
+                                    <option value="admin">{t.roleAdmin}</option>
+                                    <option value="catalog_editor">{t.roleEditor}</option>
+                                    <option value="viewer">{t.roleViewer}</option>
+                                </select>
+                            </div>
 
-                                <div style={{ marginBottom: '14px' }}>
-                                    <label className="label">{lang === 'he' ? 'סיסמה מאובטחת *' : 'Secure Password *'}</label>
-                                    <input
-                                        type="password"
-                                        aria-label={lang === 'he' ? 'סיסמת המשתמש' : 'User password'}
-                                        className="input"
-                                        placeholder="••••••••••••"
-                                        value={password}
-                                        onChange={(e) => setPassword(e.target.value)}
-                                        required={!editingUser}
-                                        minLength={10}
-                                        maxLength={128}
-                                        style={{ direction: 'ltr' }}
-                                    />
-                                    <div style={{ fontSize: '11px', color: 'var(--muted)', marginTop: '4px' }}>
-                                        {editingUser ? (lang === 'he' ? 'השאירו ריק כדי לשמור את הסיסמה. שינוי הרשאה או סיסמה יבטל כניסות קודמות.' : 'Leave blank to keep the password. Role or password changes revoke previous sessions.') : (lang === 'he' ? 'יש לבחור סיסמה באורך 10 תווים לפחות. המשתמש יוכל להחליף אותה לאחר הכניסה.' : 'Choose at least 10 characters. Users can change their password after signing in.')}
+                            {role !== 'owner' && role !== 'admin' && (
+                                <fieldset className="access-fieldset" style={{ marginBottom: '18px' }}>
+                                    <legend className="label">{he ? 'מה המשתמש יכול לשנות' : 'What this user may change'}</legend>
+                                    <label className="inline">
+                                        <input
+                                            type="checkbox"
+                                            checked={customActions}
+                                            onChange={(e) => { setCustomActions(e.target.checked); if (e.target.checked) setActions(ROLE_ACTIONS[role]); }}
+                                        />
+                                        {he ? 'הרשאות מותאמות למשתמש, במקום ברירת המחדל של התפקיד' : 'Custom permissions, instead of the role defaults'}
+                                    </label>
+                                    <div className="access-grid">
+                                        {ACTION_DEFINITIONS.map((item) => (
+                                            <label key={item.id} className="inline">
+                                                <input
+                                                    type="checkbox"
+                                                    disabled={!customActions}
+                                                    checked={(customActions ? actions : ROLE_ACTIONS[role]).includes(item.id)}
+                                                    onChange={(e) => setActions((prev) => e.target.checked ? [...prev, item.id] : prev.filter((id) => id !== item.id))}
+                                                />
+                                                {he ? item.he : item.en}
+                                            </label>
+                                        ))}
                                     </div>
-                                </div>
-
-                                <div style={{ marginBottom: '18px' }}>
-                                    <label className="label">{t.colRole}:</label>
-                                    <select
-                                        className="select"
-                                        aria-label={lang === 'he' ? 'תפקיד המשתמש' : 'User role'}
-                                        value={role}
-                                        onChange={(e) => setRole(e.target.value as CompanyUser['role'])}
-                                    >
-                                        <option value="owner" disabled={api.userRole() === 'admin'}>{t.roleOwner}</option>
-                                        <option value="admin">{t.roleAdmin}</option>
-                                        <option value="catalog_editor">{t.roleEditor}</option>
-                                        <option value="viewer">{t.roleViewer}</option>
-                                    </select>
-                                </div>
-
-                                {role !== 'owner' && role !== 'admin' && (
-                                    <fieldset className="access-fieldset" style={{ marginBottom: '18px' }}>
-                                        <legend className="label">{he ? 'מה המשתמש יכול לשנות' : 'What this user may change'}</legend>
-                                        <label className="inline">
-                                            <input
-                                                type="checkbox"
-                                                checked={customActions}
-                                                onChange={(e) => { setCustomActions(e.target.checked); if (e.target.checked) setActions(ROLE_ACTIONS[role]); }}
-                                            />
-                                            {he ? 'הרשאות מותאמות למשתמש, במקום ברירת המחדל של התפקיד' : 'Custom permissions, instead of the role defaults'}
-                                        </label>
+                                    <label className="inline" style={{ marginTop: 12 }}>
+                                        <input type="checkbox" checked={limitSources} onChange={(e) => setLimitSources(e.target.checked)} />
+                                        {he ? 'הגבל למקורות ואינדקסים מסוימים' : 'Limit to some sources and indexes'}
+                                    </label>
+                                    {limitSources && sourceNames === null && (
+                                        <div className="meta" role="status">{he ? 'טוען את מקורות החברה…' : 'Loading the company sources…'}</div>
+                                    )}
+                                    {limitSources && sourceNames !== null && (sourceNames.length ? (
                                         <div className="access-grid">
-                                            {ACTION_DEFINITIONS.map((item) => (
-                                                <label key={item.id} className="inline">
+                                            {sourceNames.map((name) => (
+                                                <label key={name} className="inline">
                                                     <input
                                                         type="checkbox"
-                                                        disabled={!customActions}
-                                                        checked={(customActions ? actions : ROLE_ACTIONS[role]).includes(item.id)}
-                                                        onChange={(e) => setActions((prev) => e.target.checked ? [...prev, item.id] : prev.filter((id) => id !== item.id))}
+                                                        checked={sources.includes(name)}
+                                                        onChange={(e) => setSources((prev) => e.target.checked ? [...prev, name] : prev.filter((item) => item !== name))}
                                                     />
-                                                    {he ? item.he : item.en}
+                                                    <bdi>{name}</bdi>
                                                 </label>
                                             ))}
                                         </div>
-                                        <label className="inline" style={{ marginTop: 12 }}>
-                                            <input type="checkbox" checked={limitSources} onChange={(e) => setLimitSources(e.target.checked)} />
-                                            {he ? 'הגבל למקורות ואינדקסים מסוימים' : 'Limit to some sources and indexes'}
-                                        </label>
-                                        {limitSources && sourceNames === null && (
-                                            <div className="meta" role="status">{he ? 'טוען את מקורות החברה…' : 'Loading the company sources…'}</div>
-                                        )}
-                                        {limitSources && sourceNames !== null && (sourceNames.length ? (
-                                            <div className="access-grid">
-                                                {sourceNames.map((name) => (
-                                                    <label key={name} className="inline">
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={sources.includes(name)}
-                                                            onChange={(e) => setSources((prev) => e.target.checked ? [...prev, name] : prev.filter((item) => item !== name))}
-                                                        />
-                                                        <bdi>{name}</bdi>
-                                                    </label>
-                                                ))}
-                                            </div>
-                                        ) : (
-                                            <div className="meta">{he ? 'אין עדיין מקורות או אינדקסים בחברה.' : 'The company has no sources or indexes yet.'}</div>
-                                        ))}
-                                        {limitSources && (
-                                            <div className="meta" style={{ marginTop: 6 }}>{he
-                                                ? 'משתמש שמוגבל למקורות לא יכול לסחוב את כל החברה או לאשר פרסום.'
-                                                : 'A user limited to some sources cannot crawl the whole company or approve publishing.'}</div>
-                                        )}
-                                    </fieldset>
-                                )}
+                                    ) : (
+                                        <div className="meta">{he ? 'אין עדיין מקורות או אינדקסים בחברה.' : 'The company has no sources or indexes yet.'}</div>
+                                    ))}
+                                    {limitSources && (
+                                        <div className="meta" style={{ marginTop: 6 }}>{he
+                                            ? 'משתמש שמוגבל למקורות לא יכול לסחוב את כל החברה או לאשר פרסום.'
+                                            : 'A user limited to some sources cannot crawl the whole company or approve publishing.'}</div>
+                                    )}
+                                </fieldset>
+                            )}
 
-                                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-                                    <button type="button" className="btn ghost" onClick={() => setShowModal(false)}>
-                                        {lang === 'he' ? 'ביטול' : 'Cancel'}
-                                    </button>
-                                    <button type="submit" className="btn" disabled={saving}>
-                                        {saving ? '...' : editingUser ? (lang === 'he' ? 'שמור שינויים' : 'Save changes') : (lang === 'he' ? 'צור משתמש במרחב' : 'Create Member')}
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                                <button type="button" className="btn ghost" onClick={() => setShowModal(false)}>
+                                    {lang === 'he' ? 'ביטול' : 'Cancel'}
+                                </button>
+                                <button type="submit" className="btn" disabled={saving}>
+                                    {saving ? '...' : editingUser ? (lang === 'he' ? 'שמור שינויים' : 'Save changes') : (lang === 'he' ? 'צור משתמש במרחב' : 'Create Member')}
+                                </button>
+                            </div>
+                        </form>
                     </div>
-                </div>
+                </Dialog>
             )}
         </div>
     );

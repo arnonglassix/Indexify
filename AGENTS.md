@@ -9,11 +9,16 @@ Read `docs/upgrade-2026-09.md` (section "Portal round") and `docs/portal-access-
 - **The launcher builds the portal when its source is newer than the published one.** A portal that does not compile therefore stops `start_holycow_docker.ps1` before Docker starts.
 - **Disk.** On 2026-09-30 C: reached 0 bytes free (a 15.6 GB pagefile after memory pressure, and Docker's 15.5 GB disk file holding about 8 GB). Compacting Docker's disk (administrator approval, Docker stopped) returned about 4 GB. See `docs/docker-startup.md`.
 
-## Upgrade status: where to resume (2026-09-29)
+## Upgrade status: where to resume (2026-09-30)
 
 The plan is 10 stages, run in order, as the user confirmed.
-- **Stages 1-3 are done.**
-- **Stage 4 (search) is mostly done:** committed `0cc7969` through `b868c45`, deployed and measured.
+- **Stages 1-7 and 10 are done, deployed and measured** (7 in part: the polled routes were measured and the two heavy ones fixed). **Stages 8 and 9 remain:** structural splits of the largest files, and `crawl_site` in `pipeline/crawler/engine.py`.
+- **Stage 4 (search):** committed `0cc7969` through `b868c45`, plus the deadline (`801147d`).
+- **Stage 5 (lint):** the gate is whole families of ruff rules, with every rule left out listed in `pyproject.toml` with its count. `ruff format` was not adopted; the reasons are in the doc.
+- **Stage 6 (errors):** every API failure is `{detail, error: {code, message, status}}` (`backend/core/errors.py`); the portal has Hebrew for each code (`src/errorCatalog.ts`), and `tests/test_error_envelope.py` keeps the two sets equal. To word a new sentence: add it to `KNOWN` and its Hebrew to the catalog.
+- **Stage 7 (part):** the live crawl screen fetches its heavy lists every 10 s, not every 2.5 s (`src/listRefresh.ts`); the media inventory takes 0.6-0.95 s instead of 3.4 s.
+- **Stage 10 (dialogs):** every dialog is `src/components/Dialog.tsx`; never write `modal-overlay` markup by hand. It handles focus, Tab, Escape and scroll lock.
+- Read the matching sections of `docs/upgrade-2026-09.md` before changing any of these.
 
 Read the stage 4 section of `docs/upgrade-2026-09.md` before changing search ranking.
 - **Results.** On the 42 curated questions, search only:

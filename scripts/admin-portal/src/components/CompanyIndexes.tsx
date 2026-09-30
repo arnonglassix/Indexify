@@ -9,6 +9,7 @@ import { CrawlTypeChoices } from './CrawlTypeChoices';
 import { CrawlNowButton } from './CrawlNowButton';
 import { PageHeader } from './PageHeader';
 import { CRAWL_TYPES } from '../crawlContentTypes';
+import { Dialog } from './Dialog';
 
 const sourceRunStatusHe: Record<string, string> = { idle: 'ממתין', triggered_running: 'בסחיבה', running: 'בסחיבה', queued: 'בתור', success: 'הושלם', completed: 'הושלם', failed: 'נכשל', error: 'שגיאה', paused: 'מושהה' };
 
@@ -367,89 +368,76 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                 const target = indexes.find((item) => item.name.toLowerCase() === calibrateTarget.name.toLowerCase());
                 const previous = [...(target?.calibration_notes || [])].reverse().slice(0, 8);
                 return (
-                    <div className="modal-overlay" onClick={closeCalibration}>
-                        <div
-                            className="modal"
-                            role="dialog"
-                            aria-modal="true"
-                            aria-labelledby="calibrate-title"
-                            style={{ maxWidth: 640, width: '100%' }}
-                            onClick={(e) => e.stopPropagation()}
-                            onKeyDown={(e) => { if (e.key === 'Escape') closeCalibration(); }}
-                        >
-                            <div className="modal-header">
-                                <h2 id="calibrate-title">{lang === 'he' ? `כיול: ${calibrateTarget.name}` : `Calibrate: ${calibrateTarget.name}`}</h2>
-                                <button className="modal-close" onClick={closeCalibration} disabled={probing} aria-label={lang === 'he' ? 'סגור' : 'Close'}>
-                                    <Icon name="close" size={15} />
-                                </button>
-                            </div>
-                            <div className="meta" style={{ direction: 'ltr', marginBottom: 10 }}>{calibrateTarget.url}</div>
-                            <label className="label" htmlFor="calibration-note">
-                                {lang === 'he' ? 'מה לא נסחב כמו שצריך? (לא חובה)' : 'What did the crawl miss? (optional)'}
-                            </label>
-                            <textarea
-                                id="calibration-note"
-                                className="input"
-                                rows={5}
-                                maxLength={2000}
-                                autoFocus
-                                value={noteText}
-                                onChange={(e) => setNoteText(e.target.value)}
-                                placeholder={isContent
-                                    ? (lang === 'he' ? 'לדוגמה: שאלתי כמה עולה מנוי ולא קיבלתי תשובה. דפי הערוצים לא נסחבו.' : 'e.g. I asked what a subscription costs and got no answer. The channel pages are missing.')
-                                    : (lang === 'he' ? 'לדוגמה: חסרים מוצרים מ-/gloves. אין מק"ט בתוצאות.' : 'e.g. Products under /gloves are missing. Results have no SKU.')}
-                            />
-                            <p className="meta" style={{ marginTop: 6 }}>
-                                {lang === 'he'
-                                    ? 'הכיול קורא את האתר, מנסה לחלץ דף אחד ומציג כאן את התוצאה. ההגדרות נשמרות; דף הניסיון אינו נשלח ל-Glassix. פרסום תוצאות סחיבה ל-Glassix נעשה רק כשהאפשרות מסומנת.'
-                                    : 'Calibration reads the site, extracts one sample page, and shows it here. Settings are saved; the sample is not sent to Glassix. Crawl results are published to Glassix only when that option is enabled.'}
-                            </p>
-                            {calibrationPreview && (
-                                <div className="section" aria-live="polite" style={{ marginTop: 12 }}>
-                                    <div className="label">{lang === 'he' ? 'תוצאת סחיבה לדוגמה · דף אחד' : 'Sample crawl result · one page'}</div>
-                                    <div className={`chip ${calibrationPreview.status === 'captured' ? 'ok' : ''}`}>
-                                        {previewStatusLabel(calibrationPreview)}
+                    <Dialog
+                        title={lang === 'he' ? `כיול: ${calibrateTarget.name}` : `Calibrate: ${calibrateTarget.name}`}
+                        onClose={closeCalibration} maxWidth={640} closeOnOutside={!probing} closeDisabled={probing}
+                    >
+                        <div className="meta" style={{ direction: 'ltr', marginBottom: 10 }}>{calibrateTarget.url}</div>
+                        <label className="label" htmlFor="calibration-note">
+                            {lang === 'he' ? 'מה לא נסחב כמו שצריך? (לא חובה)' : 'What did the crawl miss? (optional)'}
+                        </label>
+                        <textarea
+                            id="calibration-note"
+                            className="input"
+                            rows={5}
+                            maxLength={2000}
+                            autoFocus
+                            value={noteText}
+                            onChange={(e) => setNoteText(e.target.value)}
+                            placeholder={isContent
+                                ? (lang === 'he' ? 'לדוגמה: שאלתי כמה עולה מנוי ולא קיבלתי תשובה. דפי הערוצים לא נסחבו.' : 'e.g. I asked what a subscription costs and got no answer. The channel pages are missing.')
+                                : (lang === 'he' ? 'לדוגמה: חסרים מוצרים מ-/gloves. אין מק"ט בתוצאות.' : 'e.g. Products under /gloves are missing. Results have no SKU.')}
+                        />
+                        <p className="meta" style={{ marginTop: 6 }}>
+                            {lang === 'he'
+                                ? 'הכיול קורא את האתר, מנסה לחלץ דף אחד ומציג כאן את התוצאה. ההגדרות נשמרות; דף הניסיון אינו נשלח ל-Glassix. פרסום תוצאות סחיבה ל-Glassix נעשה רק כשהאפשרות מסומנת.'
+                                : 'Calibration reads the site, extracts one sample page, and shows it here. Settings are saved; the sample is not sent to Glassix. Crawl results are published to Glassix only when that option is enabled.'}
+                        </p>
+                        {calibrationPreview && (
+                            <div className="section" aria-live="polite" style={{ marginTop: 12 }}>
+                                <div className="label">{lang === 'he' ? 'תוצאת סחיבה לדוגמה · דף אחד' : 'Sample crawl result · one page'}</div>
+                                <div className={`chip ${calibrationPreview.status === 'captured' ? 'ok' : ''}`}>
+                                    {previewStatusLabel(calibrationPreview)}
+                                </div>
+                                <div className="meta" dir="ltr" style={{ overflowWrap: 'anywhere', marginTop: 8 }}>{calibrationPreview.url}</div>
+                                {calibrationPreview.title && <div className="product-name" style={{ marginTop: 8 }}>{calibrationPreview.title}</div>}
+                                {calibrationPreview.kind === 'content' && calibrationPreview.status === 'captured' && (
+                                    <div className="meta">{lang === 'he' ? `${calibrationPreview.word_count} מילים` : `${calibrationPreview.word_count} words`}</div>
+                                )}
+                                {Object.entries(calibrationPreview.fields).filter(([key]) => key !== 'product_description').map(([key, value]) => (
+                                    <div key={key} className="meta" style={{ overflowWrap: 'anywhere' }}>
+                                        <strong>{previewFieldLabel(key)}:</strong> {value}
                                     </div>
-                                    <div className="meta" dir="ltr" style={{ overflowWrap: 'anywhere', marginTop: 8 }}>{calibrationPreview.url}</div>
-                                    {calibrationPreview.title && <div className="product-name" style={{ marginTop: 8 }}>{calibrationPreview.title}</div>}
-                                    {calibrationPreview.kind === 'content' && calibrationPreview.status === 'captured' && (
-                                        <div className="meta">{lang === 'he' ? `${calibrationPreview.word_count} מילים` : `${calibrationPreview.word_count} words`}</div>
-                                    )}
-                                    {Object.entries(calibrationPreview.fields).filter(([key]) => key !== 'product_description').map(([key, value]) => (
-                                        <div key={key} className="meta" style={{ overflowWrap: 'anywhere' }}>
-                                            <strong>{previewFieldLabel(key)}:</strong> {value}
-                                        </div>
-                                    ))}
-                                    {calibrationPreview.excerpt && (
-                                        <div dir="auto" style={{ marginTop: 10, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 240, overflowY: 'auto' }}>
-                                            {calibrationPreview.excerpt}
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-                            {previous.length > 0 && (
-                                <div className="section">
-                                    <div className="label">{lang === 'he' ? 'הערות קודמות' : 'Previous notes'}</div>
-                                    <ul style={{ listStyle: 'none', padding: 0, margin: 0, maxHeight: 220, overflowY: 'auto' }}>
-                                        {previous.map((note) => (
-                                            <li key={note.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--line)' }}>
-                                                <span className={`chip ${note.status === 'resolved' ? 'ok' : ''}`}>{noteStatusLabel(note.status)}</span>{' '}
-                                                <span>{note.text}</span>
-                                                {note.explanation ? <div className="meta">{note.explanation}</div> : null}
-                                                {note.result ? <div className="meta">{note.result}</div> : null}
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </div>
-                            )}
-                            <div className="inline" style={{ justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
-                                <button className="btn ghost" onClick={closeCalibration} disabled={probing}>{lang === 'he' ? (calibrationPreview ? 'סגור' : 'ביטול') : (calibrationPreview ? 'Close' : 'Cancel')}</button>
-                                <button className="btn" onClick={() => { void submitCalibration(); }} disabled={probing}>
-                                    {probing ? (lang === 'he' ? 'מכייל ובודק דף...' : 'Calibrating and testing a page...') : (lang === 'he' ? (calibrationPreview ? 'כייל שוב' : 'כייל ושמור') : (calibrationPreview ? 'Calibrate again' : 'Calibrate & save'))}
-                                </button>
+                                ))}
+                                {calibrationPreview.excerpt && (
+                                    <div dir="auto" style={{ marginTop: 10, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 240, overflowY: 'auto' }}>
+                                        {calibrationPreview.excerpt}
+                                    </div>
+                                )}
                             </div>
+                        )}
+                        {previous.length > 0 && (
+                            <div className="section">
+                                <div className="label">{lang === 'he' ? 'הערות קודמות' : 'Previous notes'}</div>
+                                <ul style={{ listStyle: 'none', padding: 0, margin: 0, maxHeight: 220, overflowY: 'auto' }}>
+                                    {previous.map((note) => (
+                                        <li key={note.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--line)' }}>
+                                            <span className={`chip ${note.status === 'resolved' ? 'ok' : ''}`}>{noteStatusLabel(note.status)}</span>{' '}
+                                            <span>{note.text}</span>
+                                            {note.explanation ? <div className="meta">{note.explanation}</div> : null}
+                                            {note.result ? <div className="meta">{note.result}</div> : null}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+                        <div className="inline" style={{ justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
+                            <button className="btn ghost" onClick={closeCalibration} disabled={probing}>{lang === 'he' ? (calibrationPreview ? 'סגור' : 'ביטול') : (calibrationPreview ? 'Close' : 'Cancel')}</button>
+                            <button className="btn" onClick={() => { void submitCalibration(); }} disabled={probing}>
+                                {probing ? (lang === 'he' ? 'מכייל ובודק דף...' : 'Calibrating and testing a page...') : (lang === 'he' ? (calibrationPreview ? 'כייל שוב' : 'כייל ושמור') : (calibrationPreview ? 'Calibrate again' : 'Calibrate & save'))}
+                            </button>
                         </div>
-                    </div>
+                    </Dialog>
                 );
             })()}
 

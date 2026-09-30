@@ -5,6 +5,7 @@ import * as api from '../api';
 import { useI18n } from '../i18n';
 import { formatDateTime } from '../formatting';
 import { Icon } from './icons';
+import { Dialog } from './Dialog';
 
 interface FileUploadDialogProps {
     company: Company;
@@ -49,7 +50,7 @@ function extensionOf(name: string): string {
 }
 
 export function FileUploadDialog({ company, keys, indexName, kind, onClose, onToast }: FileUploadDialogProps) {
-    const { lang, dir } = useI18n();
+    const { lang } = useI18n();
     const he = lang === 'he';
     const companyId = company.company_id;
     const inputRef = useRef<HTMLInputElement>(null);
@@ -87,14 +88,6 @@ export function FileUploadDialog({ company, keys, indexName, kind, onClose, onTo
     }, [keys, companyId, indexName]);
 
     useEffect(() => { void refreshExisting(); }, [refreshExisting]);
-
-    useEffect(() => {
-        const onKey = (event: globalThis.KeyboardEvent) => {
-            if (event.key === 'Escape' && !mappingStep) onClose();
-        };
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-    }, [onClose, mappingStep]);
 
     const update = (id: string, patch: Partial<QueueItem>) => {
         setItems((current) => current.map((item) => (item.id === id ? { ...item, ...patch } : item)));
@@ -246,189 +239,179 @@ export function FileUploadDialog({ company, keys, indexName, kind, onClose, onTo
     };
 
     return (
-        <div className="modal-overlay" onClick={() => { if (!mappingStep && !busy) onClose(); }}>
-            <div
-                className="modal modal-wide"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="upload-title"
-                style={{ direction: dir }}
-                onClick={(event) => event.stopPropagation()}
-            >
-                <div className="modal-header">
-                    <h2 id="upload-title">{he ? `הוספת קבצים: ${indexName}` : `Add files: ${indexName}`}</h2>
-                    <button className="modal-close" onClick={onClose} aria-label={he ? 'סגירה' : 'Close'}><Icon name="close" size={15} /></button>
-                </div>
+        <Dialog
+            title={he ? `הוספת קבצים: ${indexName}` : `Add files: ${indexName}`}
+            onClose={onClose} wide closeOnOutside={!mappingStep && !busy}
+        >
 
-                {mappingStep ? (
-                    <div>
-                        <div className="meta" style={{ marginBottom: 10 }}>
-                            {he
-                                ? `"${mappingStep.upload.filename}" · ${mappingStep.preview.rows} שורות. בדקו שכל עמודה משויכת לשדה הנכון, ואז הוסיפו לאינדקס.`
-                                : `"${mappingStep.upload.filename}" · ${mappingStep.preview.rows} rows. Check each column's field, then add to the index.`}
-                        </div>
-                        <div className="table-wrap" style={{ maxHeight: 360 }}>
+            {mappingStep ? (
+                <div>
+                    <div className="meta" style={{ marginBottom: 10 }}>
+                        {he
+                            ? `"${mappingStep.upload.filename}" · ${mappingStep.preview.rows} שורות. בדקו שכל עמודה משויכת לשדה הנכון, ואז הוסיפו לאינדקס.`
+                            : `"${mappingStep.upload.filename}" · ${mappingStep.preview.rows} rows. Check each column's field, then add to the index.`}
+                    </div>
+                    <div className="table-wrap" style={{ maxHeight: 360 }}>
+                        <table className="table">
+                            <thead>
+                                <tr>
+                                    <th>{he ? 'עמודה בקובץ' : 'Column in file'}</th>
+                                    <th>{he ? 'שדה במוצר' : 'Product field'}</th>
+                                    <th>{he ? 'דוגמאות' : 'Examples'}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {mappingStep.preview.columns.map((column, position) => (
+                                    <tr key={column}>
+                                        <td><strong><bdi>{column}</bdi></strong></td>
+                                        <td>
+                                            <select
+                                                className="select"
+                                                aria-label={he ? `שדה עבור ${column}` : `Field for ${column}`}
+                                                value={mappingStep.mapping[column] || 'specs'}
+                                                onChange={(event) => setMappingStep({
+                                                    ...mappingStep,
+                                                    mapping: { ...mappingStep.mapping, [column]: event.target.value },
+                                                })}
+                                            >
+                                                {mappingStep.preview.fields.map((field) => (
+                                                    <option key={field.key} value={field.key}>{field.label}</option>
+                                                ))}
+                                            </select>
+                                        </td>
+                                        <td className="meta"><bdi>{sampleValues(position)}</bdi></td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                    {mappingError && <div className="status-error" role="alert" style={{ marginTop: 8 }}>{mappingError}</div>}
+                    <div className="inline" style={{ gap: 8, marginTop: 12 }}>
+                        <button className="btn" onClick={confirmMapping} disabled={applying}>
+                            {applying ? '...' : (he ? 'הוסף לאינדקס' : 'Add to index')}
+                        </button>
+                        <button className="btn ghost" onClick={() => { void nextPendingMapping(mappingStep.upload.file_id); }} disabled={applying}>
+                            {he ? 'אחר כך' : 'Later'}
+                        </button>
+                    </div>
+                </div>
+            ) : (
+                <>
+                    <div
+                        className={`upload-drop ${dragging ? 'active' : ''}`}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={he ? 'גררו קבצים לכאן או לחצו לבחירה' : 'Drop files here or click to choose'}
+                        onClick={() => inputRef.current?.click()}
+                        onKeyDown={onDropKey}
+                        onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
+                        onDragEnter={(event) => { event.preventDefault(); setDragging(true); }}
+                        onDragLeave={() => setDragging(false)}
+                        onDrop={onDrop}
+                    >
+                        <Icon name="upload" size={28} />
+                        <strong>{he ? 'גררו קבצים לכאן, או לחצו לבחירה' : 'Drop files here, or click to choose'}</strong>
+                        <span className="meta">
+                            {kind === 'content'
+                                ? (he ? 'PDF, Word (DOCX), Excel (XLSX), CSV · אפשר כמה קבצים יחד · עד 50MB לקובץ' : 'PDF, Word (DOCX), Excel (XLSX), CSV · several at once · up to 50MB each')
+                                : (he ? 'Excel (XLSX) או CSV · שורה = מוצר · אפשר כמה קבצים יחד' : 'Excel (XLSX) or CSV · one row per product · several at once')}
+                        </span>
+                        <label>{he ? 'שיוך מדיה למוצר (מזהה או מק״ט, רשות)' : 'Media product identifier or SKU (optional)'}<input className="input" value={productId} disabled={busy} onChange={e => setProductId(e.target.value)} /></label>
+                <input
+                            ref={inputRef}
+                            type="file"
+                            multiple
+                            accept={accepted.join(',')}
+                            hidden
+                            onChange={(event) => { addFiles(event.target.files); event.target.value = ''; }}
+                        />
+                    </div>
+
+                    {items.length > 0 && (
+                        <ul className="upload-list" aria-label={he ? 'קבצים בהעלאה' : 'Files being uploaded'}>
+                            {items.map((item) => (
+                                <li key={item.id} className={`upload-item ${item.state}`}>
+                                    <Icon name="file" size={16} />
+                                    <div className="upload-item-body">
+                                        <div className="upload-item-head">
+                                            <bdi className="upload-item-name">{item.file.name}</bdi>
+                                            <span className="meta">{formatSize(item.file.size)}</span>
+                                        </div>
+                                        {(item.state === 'uploading' || item.state === 'converting') && (
+                                            <div
+                                                className="crawl-progress-track"
+                                                role="progressbar"
+                                                aria-valuemin={0}
+                                                aria-valuemax={100}
+                                                aria-valuenow={Math.round(item.progress * 100)}
+                                                aria-label={item.file.name}
+                                            >
+                                                <div className="crawl-progress-fill" style={{ width: `${Math.round(item.progress * 100)}%` }} />
+                                            </div>
+                                        )}
+                                        <div className={item.state === 'error' ? 'status-error' : 'meta'} role={item.state === 'error' ? 'alert' : undefined}>
+                                            {statusLabel(item.state)}
+                                            {item.state === 'uploading' ? ` · ${Math.round(item.progress * 100)}%` : ''}
+                                            {item.message ? ` · ${item.message}` : ''}
+                                        </div>
+                                    </div>
+                                    {item.state === 'needs_mapping' && item.upload && (
+                                        <button className="btn btn-xs" onClick={() => { void openMapping(item.upload!); }}>
+                                            {he ? 'מיפוי עמודות' : 'Map columns'}
+                                        </button>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    {publishing && <div className="meta" role="status">{he ? 'מעדכן את החיפוש...' : 'Updating search...'}</div>}
+
+                    <div className="label" style={{ marginTop: 16 }}>{he ? 'קבצים שכבר הועלו לכאן' : 'Files already uploaded here'}</div>
+                    {existing.length === 0 ? (
+                        <div className="meta">{he ? 'עדיין לא הועלו קבצים.' : 'No files uploaded yet.'}</div>
+                    ) : (
+                        <div className="table-wrap" style={{ maxHeight: 260 }}>
                             <table className="table">
                                 <thead>
                                     <tr>
-                                        <th>{he ? 'עמודה בקובץ' : 'Column in file'}</th>
-                                        <th>{he ? 'שדה במוצר' : 'Product field'}</th>
-                                        <th>{he ? 'דוגמאות' : 'Examples'}</th>
+                                        <th>{he ? 'קובץ' : 'File'}</th>
+                                        <th>{he ? 'מצב' : 'Status'}</th>
+                                        <th style={{ textAlign: 'center' }}>{kind === 'content' ? (he ? 'עמודים' : 'Pages') : (he ? 'מוצרים' : 'Products')}</th>
+                                        <th>{he ? 'הועלה' : 'Uploaded'}</th>
+                                        <th />
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {mappingStep.preview.columns.map((column, position) => (
-                                        <tr key={column}>
-                                            <td><strong><bdi>{column}</bdi></strong></td>
+                                    {existing.map((upload) => (
+                                        <tr key={upload.file_id}>
                                             <td>
-                                                <select
-                                                    className="select"
-                                                    aria-label={he ? `שדה עבור ${column}` : `Field for ${column}`}
-                                                    value={mappingStep.mapping[column] || 'specs'}
-                                                    onChange={(event) => setMappingStep({
-                                                        ...mappingStep,
-                                                        mapping: { ...mappingStep.mapping, [column]: event.target.value },
-                                                    })}
-                                                >
-                                                    {mappingStep.preview.fields.map((field) => (
-                                                        <option key={field.key} value={field.key}>{field.label}</option>
-                                                    ))}
-                                                </select>
+                                                <bdi>{upload.filename}</bdi>
+                                                <div className="meta">{upload.format.toUpperCase()} · {formatSize(upload.size)}</div>
                                             </td>
-                                            <td className="meta"><bdi>{sampleValues(position)}</bdi></td>
+                                            <td>
+                                                <span className={`pill ${upload.status === 'ready' ? 'ok' : ''}`}>{statusLabel(upload.status)}</span>
+                                                {upload.error ? <div className="status-error">{upload.error}</div> : null}
+                                            </td>
+                                            <td style={{ textAlign: 'center' }}>{upload.rows}</td>
+                                            <td className="meta">{formatDateTime(upload.uploaded_at, he ? 'he' : 'en')}</td>
+                                            <td>
+                                                <div className="inline" style={{ gap: 6, justifyContent: 'flex-end' }}>
+                                                    {upload.status === 'needs_mapping' && (
+                                                        <button className="btn btn-xs" onClick={() => { void openMapping(upload); }}>{he ? 'מיפוי' : 'Map'}</button>
+                                                    )}
+                                                    <button className="btn ghost btn-xs" aria-label={he ? `מחק ${upload.filename}` : `Delete ${upload.filename}`} onClick={() => { void removeUpload(upload); }}>
+                                                        <Icon name="trash" size={14} />
+                                                    </button>
+                                                </div>
+                                            </td>
                                         </tr>
                                     ))}
                                 </tbody>
                             </table>
                         </div>
-                        {mappingError && <div className="status-error" role="alert" style={{ marginTop: 8 }}>{mappingError}</div>}
-                        <div className="inline" style={{ gap: 8, marginTop: 12 }}>
-                            <button className="btn" onClick={confirmMapping} disabled={applying}>
-                                {applying ? '...' : (he ? 'הוסף לאינדקס' : 'Add to index')}
-                            </button>
-                            <button className="btn ghost" onClick={() => { void nextPendingMapping(mappingStep.upload.file_id); }} disabled={applying}>
-                                {he ? 'אחר כך' : 'Later'}
-                            </button>
-                        </div>
-                    </div>
-                ) : (
-                    <>
-                        <div
-                            className={`upload-drop ${dragging ? 'active' : ''}`}
-                            role="button"
-                            tabIndex={0}
-                            aria-label={he ? 'גררו קבצים לכאן או לחצו לבחירה' : 'Drop files here or click to choose'}
-                            onClick={() => inputRef.current?.click()}
-                            onKeyDown={onDropKey}
-                            onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
-                            onDragEnter={(event) => { event.preventDefault(); setDragging(true); }}
-                            onDragLeave={() => setDragging(false)}
-                            onDrop={onDrop}
-                        >
-                            <Icon name="upload" size={28} />
-                            <strong>{he ? 'גררו קבצים לכאן, או לחצו לבחירה' : 'Drop files here, or click to choose'}</strong>
-                            <span className="meta">
-                                {kind === 'content'
-                                    ? (he ? 'PDF, Word (DOCX), Excel (XLSX), CSV · אפשר כמה קבצים יחד · עד 50MB לקובץ' : 'PDF, Word (DOCX), Excel (XLSX), CSV · several at once · up to 50MB each')
-                                    : (he ? 'Excel (XLSX) או CSV · שורה = מוצר · אפשר כמה קבצים יחד' : 'Excel (XLSX) or CSV · one row per product · several at once')}
-                            </span>
-                            <label>{he ? 'שיוך מדיה למוצר (מזהה או מק״ט, רשות)' : 'Media product identifier or SKU (optional)'}<input className="input" value={productId} disabled={busy} onChange={e => setProductId(e.target.value)} /></label>
-                    <input
-                                ref={inputRef}
-                                type="file"
-                                multiple
-                                accept={accepted.join(',')}
-                                hidden
-                                onChange={(event) => { addFiles(event.target.files); event.target.value = ''; }}
-                            />
-                        </div>
-
-                        {items.length > 0 && (
-                            <ul className="upload-list" aria-label={he ? 'קבצים בהעלאה' : 'Files being uploaded'}>
-                                {items.map((item) => (
-                                    <li key={item.id} className={`upload-item ${item.state}`}>
-                                        <Icon name="file" size={16} />
-                                        <div className="upload-item-body">
-                                            <div className="upload-item-head">
-                                                <bdi className="upload-item-name">{item.file.name}</bdi>
-                                                <span className="meta">{formatSize(item.file.size)}</span>
-                                            </div>
-                                            {(item.state === 'uploading' || item.state === 'converting') && (
-                                                <div
-                                                    className="crawl-progress-track"
-                                                    role="progressbar"
-                                                    aria-valuemin={0}
-                                                    aria-valuemax={100}
-                                                    aria-valuenow={Math.round(item.progress * 100)}
-                                                    aria-label={item.file.name}
-                                                >
-                                                    <div className="crawl-progress-fill" style={{ width: `${Math.round(item.progress * 100)}%` }} />
-                                                </div>
-                                            )}
-                                            <div className={item.state === 'error' ? 'status-error' : 'meta'} role={item.state === 'error' ? 'alert' : undefined}>
-                                                {statusLabel(item.state)}
-                                                {item.state === 'uploading' ? ` · ${Math.round(item.progress * 100)}%` : ''}
-                                                {item.message ? ` · ${item.message}` : ''}
-                                            </div>
-                                        </div>
-                                        {item.state === 'needs_mapping' && item.upload && (
-                                            <button className="btn btn-xs" onClick={() => { void openMapping(item.upload!); }}>
-                                                {he ? 'מיפוי עמודות' : 'Map columns'}
-                                            </button>
-                                        )}
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                        {publishing && <div className="meta" role="status">{he ? 'מעדכן את החיפוש...' : 'Updating search...'}</div>}
-
-                        <div className="label" style={{ marginTop: 16 }}>{he ? 'קבצים שכבר הועלו לכאן' : 'Files already uploaded here'}</div>
-                        {existing.length === 0 ? (
-                            <div className="meta">{he ? 'עדיין לא הועלו קבצים.' : 'No files uploaded yet.'}</div>
-                        ) : (
-                            <div className="table-wrap" style={{ maxHeight: 260 }}>
-                                <table className="table">
-                                    <thead>
-                                        <tr>
-                                            <th>{he ? 'קובץ' : 'File'}</th>
-                                            <th>{he ? 'מצב' : 'Status'}</th>
-                                            <th style={{ textAlign: 'center' }}>{kind === 'content' ? (he ? 'עמודים' : 'Pages') : (he ? 'מוצרים' : 'Products')}</th>
-                                            <th>{he ? 'הועלה' : 'Uploaded'}</th>
-                                            <th />
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {existing.map((upload) => (
-                                            <tr key={upload.file_id}>
-                                                <td>
-                                                    <bdi>{upload.filename}</bdi>
-                                                    <div className="meta">{upload.format.toUpperCase()} · {formatSize(upload.size)}</div>
-                                                </td>
-                                                <td>
-                                                    <span className={`pill ${upload.status === 'ready' ? 'ok' : ''}`}>{statusLabel(upload.status)}</span>
-                                                    {upload.error ? <div className="status-error">{upload.error}</div> : null}
-                                                </td>
-                                                <td style={{ textAlign: 'center' }}>{upload.rows}</td>
-                                                <td className="meta">{formatDateTime(upload.uploaded_at, he ? 'he' : 'en')}</td>
-                                                <td>
-                                                    <div className="inline" style={{ gap: 6, justifyContent: 'flex-end' }}>
-                                                        {upload.status === 'needs_mapping' && (
-                                                            <button className="btn btn-xs" onClick={() => { void openMapping(upload); }}>{he ? 'מיפוי' : 'Map'}</button>
-                                                        )}
-                                                        <button className="btn ghost btn-xs" aria-label={he ? `מחק ${upload.filename}` : `Delete ${upload.filename}`} onClick={() => { void removeUpload(upload); }}>
-                                                            <Icon name="trash" size={14} />
-                                                        </button>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
-                    </>
-                )}
-            </div>
-        </div>
+                    )}
+                </>
+            )}
+        </Dialog>
     );
 }

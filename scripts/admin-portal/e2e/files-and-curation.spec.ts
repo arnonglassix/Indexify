@@ -280,6 +280,36 @@ test('files are uploaded into a content source, and a spreadsheet is mapped into
     expect(pageErrors).toEqual([]);
 });
 
+test('a dialog takes the keyboard, keeps it, closes on Escape and gives it back', async ({ page }) => {
+    const { state, pageErrors } = await fixture(page);
+    state.indexes = [{ name: 'מחירון', kind: 'catalog', start_urls: [], enabled: true } as CompanyIndex];
+    await login(page);
+    await page.locator('.sidebar').getByRole('button', { name: 'אינדקסים', exact: true }).click();
+    const opener = page.getByRole('button', { name: 'הוסף קבצים' }).first();
+    await opener.focus();
+    await opener.press('Enter');
+    const dialog = page.getByRole('dialog', { name: /^הוספת קבצים: / });
+    await expect(dialog).toBeVisible();
+    // Focus is in the dialog at once, and the page behind stops scrolling.
+    await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true);
+    expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden');
+    // Tab and Shift+Tab go round inside the dialog and never out to the page.
+    for (const key of [...Array(14).fill('Tab'), ...Array(14).fill('Shift+Tab')]) {
+        await page.keyboard.press(key);
+        expect(await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true);
+    }
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(opener).toBeFocused();
+    expect(await page.evaluate(() => document.body.style.overflow)).toBe('');
+    // Clicking beside the dialog closes it as well.
+    await opener.click();
+    await expect(dialog).toBeVisible();
+    await page.mouse.click(4, 4);
+    await expect(dialog).toBeHidden();
+    expect(pageErrors).toEqual([]);
+});
+
 test('presentation upload keeps notes and protected slide preview without creating products', async ({ page }) => {
     const { state, pageErrors } = await fixture(page);
     state.indexes = [{ name: 'מחירון', kind: 'catalog', start_urls: [], enabled: true } as CompanyIndex];

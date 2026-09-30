@@ -4,6 +4,7 @@ import { useI18n } from '../i18n';
 import { formatDateTime } from '../formatting';
 import type { CrawledPageRow, CurationAction } from '../api';
 import { buildPageList, documentKey, isPdfRow, sectionNumber, type PageDocument, type PageSort } from '../pageGroups';
+import { Dialog } from './Dialog';
 
 interface PageResultsTableProps {
     rows: CrawledPageRow[];
@@ -323,84 +324,81 @@ export function PageResultsTable({ rows, attachments = {}, emptyLabel, loadText,
                 </nav>
             )}
             {preview ? (
-                <div className="modal-overlay" onClick={() => { if (!editing) setPreview(null); }}>
-                    <div className="modal modal-wide" role="dialog" aria-modal="true" aria-label={preview.data.title || preview.data.url} onClick={(e) => e.stopPropagation()}>
-                        <div className="modal-header">
-                            <h2>{preview.data.title || preview.data.url}</h2>
-                            <button className="modal-close" onClick={() => setPreview(null)} aria-label={he ? 'סגירה' : 'Close'}><Icon name="close" size={15} /></button>
-                        </div>
-                        <div className="meta" style={{ direction: 'ltr', marginBottom: 8 }}>
-                            {attachments[preview.data.url] ? null : preview.data.url.startsWith('upload://')
-                                ? <bdi>{preview.data.source_file || preview.data.url}</bdi>
-                                : <a href={preview.data.url} target="_blank" rel="noopener noreferrer">{preview.data.url}</a>}
-                        </div>
-                        {preview.data.curation && <div style={{ marginBottom: 8 }}><CurationBadge row={preview} he={he} /></div>}
-                        {attachments[preview.data.url] ? attachments[preview.data.url].content : previewError ? (
-                            <div className="empty-state" role="alert">{he ? 'טעינת הטקסט נכשלה: ' : 'Could not load the text: '}{previewError}</div>
-                        ) : preview.data.markdown == null ? (
-                            <div className="meta" role="status">{he ? 'טוען טקסט...' : 'Loading text...'}</div>
-                        ) : editing ? (
-                            <div>
-                                <label className="label" htmlFor="page-edit-title">{he ? 'כותרת' : 'Title'}</label>
-                                <input
-                                    id="page-edit-title"
-                                    className="input"
-                                    value={editing.title}
-                                    onChange={(e) => setEditing({ ...editing, title: e.target.value })}
-                                />
-                                <label className="label" htmlFor="page-edit-text" style={{ marginTop: 10 }}>
-                                    {he ? 'טקסט (Markdown) - זה מה שהחיפוש והעוזר יקראו' : 'Text (Markdown) - what search and the assistant read'}
-                                </label>
-                                <textarea
-                                    id="page-edit-text"
-                                    className="input"
-                                    rows={16}
-                                    style={{ width: '100%', fontFamily: 'inherit', direction: preview.data.lang === 'he' ? 'rtl' : 'ltr' }}
-                                    value={editing.markdown}
-                                    onChange={(e) => setEditing({ ...editing, markdown: e.target.value })}
-                                />
-                                <div className="inline" style={{ gap: 8, marginTop: 10 }}>
-                                    <button
-                                        className="btn"
-                                        disabled={working !== null || !editing.markdown.trim()}
-                                        onClick={() => { void run(preview, 'edit', editing); }}
-                                    >
-                                        {working ? '...' : (he ? 'שמור עריכה' : 'Save edit')}
-                                    </button>
-                                    <button className="btn ghost" disabled={working !== null} onClick={() => setEditing(null)}>{he ? 'ביטול' : 'Cancel'}</button>
-                                </div>
-                                <div className="meta" style={{ marginTop: 6 }}>
-                                    {he ? 'העריכה נשמרת גם כשהאתר ייסחב שוב, עד שתבטלו אותה.' : 'The edit is kept through later crawls until reverted.'}
-                                </div>
-                            </div>
-                        ) : (
-                            <>
-                                {onCurate && (
-                                    <div className="inline" style={{ gap: 8, marginBottom: 10 }}>
-                                        <button className="btn btn-xs" onClick={() => setEditing({ title: preview.data.title || '', markdown: preview.data.markdown || '' })}>
-                                            <span className="inline" style={{ gap: 4 }}><Icon name="edit" size={13} />{he ? 'ערוך' : 'Edit'}</span>
-                                        </button>
-                                        {preview.data.curation?.edited_fields?.length ? (
-                                            <button className="btn ghost btn-xs" disabled={working !== null} onClick={() => { void run(preview, 'revert'); }}>
-                                                {he ? 'בטל עריכה (חזרה לגרסה שנסחבה)' : 'Revert to the crawled version'}
-                                            </button>
-                                        ) : null}
-                                        {isRemoved(preview) ? (
-                                            <button className="btn ghost btn-xs" disabled={working !== null} onClick={() => { void run(preview, 'restore'); }}>{he ? 'שחזר לחיפוש' : 'Restore to search'}</button>
-                                        ) : (
-                                            <button className="btn danger btn-xs" disabled={working !== null} onClick={() => { void run(preview, 'remove').then((saved) => { if (saved) setPreview(null); }); }}>{he ? 'הסר מהחיפוש' : 'Remove from search'}</button>
-                                        )}
-                                    </div>
-                                )}
-                                {/* The stored Markdown verbatim: this is exactly what search indexes
-                                    and what an assistant quotes back, so it is what needs checking. */}
-                                <pre className="json-pre" style={{ whiteSpace: 'pre-wrap', direction: preview.data.lang === 'he' ? 'rtl' : 'ltr' }}>
-                                    {preview.data.markdown}
-                                </pre>
-                            </>
-                        )}
+                <Dialog
+                    title={preview.data.title || preview.data.url}
+                    onClose={() => setPreview(null)} wide closeOnOutside={!editing}
+                >
+                    <div className="meta" style={{ direction: 'ltr', marginBottom: 8 }}>
+                        {attachments[preview.data.url] ? null : preview.data.url.startsWith('upload://')
+                            ? <bdi>{preview.data.source_file || preview.data.url}</bdi>
+                            : <a href={preview.data.url} target="_blank" rel="noopener noreferrer">{preview.data.url}</a>}
                     </div>
-                </div>
+                    {preview.data.curation && <div style={{ marginBottom: 8 }}><CurationBadge row={preview} he={he} /></div>}
+                    {attachments[preview.data.url] ? attachments[preview.data.url].content : previewError ? (
+                        <div className="empty-state" role="alert">{he ? 'טעינת הטקסט נכשלה: ' : 'Could not load the text: '}{previewError}</div>
+                    ) : preview.data.markdown == null ? (
+                        <div className="meta" role="status">{he ? 'טוען טקסט...' : 'Loading text...'}</div>
+                    ) : editing ? (
+                        <div>
+                            <label className="label" htmlFor="page-edit-title">{he ? 'כותרת' : 'Title'}</label>
+                            <input
+                                id="page-edit-title"
+                                className="input"
+                                value={editing.title}
+                                onChange={(e) => setEditing({ ...editing, title: e.target.value })}
+                            />
+                            <label className="label" htmlFor="page-edit-text" style={{ marginTop: 10 }}>
+                                {he ? 'טקסט (Markdown) - זה מה שהחיפוש והעוזר יקראו' : 'Text (Markdown) - what search and the assistant read'}
+                            </label>
+                            <textarea
+                                id="page-edit-text"
+                                className="input"
+                                rows={16}
+                                style={{ width: '100%', fontFamily: 'inherit', direction: preview.data.lang === 'he' ? 'rtl' : 'ltr' }}
+                                value={editing.markdown}
+                                onChange={(e) => setEditing({ ...editing, markdown: e.target.value })}
+                            />
+                            <div className="inline" style={{ gap: 8, marginTop: 10 }}>
+                                <button
+                                    className="btn"
+                                    disabled={working !== null || !editing.markdown.trim()}
+                                    onClick={() => { void run(preview, 'edit', editing); }}
+                                >
+                                    {working ? '...' : (he ? 'שמור עריכה' : 'Save edit')}
+                                </button>
+                                <button className="btn ghost" disabled={working !== null} onClick={() => setEditing(null)}>{he ? 'ביטול' : 'Cancel'}</button>
+                            </div>
+                            <div className="meta" style={{ marginTop: 6 }}>
+                                {he ? 'העריכה נשמרת גם כשהאתר ייסחב שוב, עד שתבטלו אותה.' : 'The edit is kept through later crawls until reverted.'}
+                            </div>
+                        </div>
+                    ) : (
+                        <>
+                            {onCurate && (
+                                <div className="inline" style={{ gap: 8, marginBottom: 10 }}>
+                                    <button className="btn btn-xs" onClick={() => setEditing({ title: preview.data.title || '', markdown: preview.data.markdown || '' })}>
+                                        <span className="inline" style={{ gap: 4 }}><Icon name="edit" size={13} />{he ? 'ערוך' : 'Edit'}</span>
+                                    </button>
+                                    {preview.data.curation?.edited_fields?.length ? (
+                                        <button className="btn ghost btn-xs" disabled={working !== null} onClick={() => { void run(preview, 'revert'); }}>
+                                            {he ? 'בטל עריכה (חזרה לגרסה שנסחבה)' : 'Revert to the crawled version'}
+                                        </button>
+                                    ) : null}
+                                    {isRemoved(preview) ? (
+                                        <button className="btn ghost btn-xs" disabled={working !== null} onClick={() => { void run(preview, 'restore'); }}>{he ? 'שחזר לחיפוש' : 'Restore to search'}</button>
+                                    ) : (
+                                        <button className="btn danger btn-xs" disabled={working !== null} onClick={() => { void run(preview, 'remove').then((saved) => { if (saved) setPreview(null); }); }}>{he ? 'הסר מהחיפוש' : 'Remove from search'}</button>
+                                    )}
+                                </div>
+                            )}
+                            {/* The stored Markdown verbatim: this is exactly what search indexes
+                                and what an assistant quotes back, so it is what needs checking. */}
+                            <pre className="json-pre" style={{ whiteSpace: 'pre-wrap', direction: preview.data.lang === 'he' ? 'rtl' : 'ltr' }}>
+                                {preview.data.markdown}
+                            </pre>
+                        </>
+                    )}
+                </Dialog>
             ) : null}
         </>
     );

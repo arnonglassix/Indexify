@@ -448,6 +448,37 @@ as the crawl screen was open, crawl or no crawl.
 Tests: `e2e/list-refresh.spec.ts` (7 cases, the two decisions above), the thumbnail rule in
 `tests/test_media_knowledge.py`, and all 86 mocked browser cases.
 
+## Stage 10: one dialog, and the keyboard in it (2026-09-30)
+
+**What was there.** Nine dialogs in eight files, each with its own copy of the overlay, box, header and close
+button: the crawl calibration, a company user, the file upload, the page editor, the page preview, the product
+JSON preview, the product editor, the access settings and the password change.
+- Two closed on Escape (one through a listener on the window); none moved the focus into the dialog, kept Tab
+  inside it, gave the focus back to the button that opened it, or stopped the page behind from scrolling.
+- The JSON preview was not a dialog at all for a screen reader (no `role`).
+- Two were named by an `aria-label` that was not the heading a sighted person reads.
+- Three close buttons were an icon with no accessible name at all; the others wrote it two ways.
+
+**What it is now.** `src/components/Dialog.tsx` is the only dialog. It takes a title, `onClose`, and
+`wide`, `maxWidth`, `closeOnOutside` and `closeDisabled`, and:
+- names itself by its heading (`aria-labelledby`);
+- puts the focus in the dialog when it opens (a field that took it with `autoFocus` keeps it; otherwise the first
+  control that is not the close button), keeps Tab and Shift+Tab inside among controls that can really take
+  focus, and gives the focus back to what had it when it closes;
+- closes on Escape and on a click beside it, except where `closeOnOutside` is false: a form with unsaved work (the
+  product and page editors, the password change) and the upload while a file is being mapped or sent. Its close button still works;
+- stops the page behind from scrolling, and restores it after the last open dialog.
+
+All nine use it, and no hand-made `modal-overlay` is left in `src`. The dialogs' names in the specs are the same
+headings (`הוספת קבצים: …`, `כיול: …`), so their tests did not change.
+
+**Guarded by:** `files-and-curation.spec.ts` has a keyboard test (focus in the dialog at once, 28 presses of Tab and
+Shift+Tab never leave it, Escape closes it and the opener has the focus again, the page scroll is locked and freed, a click
+beside it closes it), at both sizes. The 86 other mocked cases and the live walk pass.
+
+**Left as it is.** A confirmation before an edit form closes with unsaved changes (today the close button just closes,
+as before). Nothing else in the portal opens a pop-up: the browser's own `confirm` is still used in a few places.
+
 ## Portal round: sign-in, one status, no repeated screens (2026-09-30)
 
 The request was that the portal opens signed in, everything works, and nothing is shown or done in

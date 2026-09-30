@@ -4,6 +4,7 @@ import { extractProductFields, formatPrice } from '../productDisplay';
 import { ProductThumb } from './ProductThumb';
 import { useI18n } from '../i18n';
 import type { CurationAction, CurationMark } from '../api';
+import { Dialog } from './Dialog';
 
 export interface ProductTableRow {
     vendor: string;
@@ -227,59 +228,53 @@ export function ProductResultsTable({ rows, showScore = false, emptyLabel, onCur
                 </nav>
             )}
             {rawPreview ? (
-                <div className="modal-overlay" onClick={() => setRawPreview(null)}>
-                    <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
-                        <div className="modal-header">
-                            <h2>{rawPreview.title}</h2>
-                            <button className="modal-close" onClick={() => setRawPreview(null)}><Icon name="close" size={15} /></button>
-                        </div>
-                        <pre className="json-pre">{JSON.stringify(rawPreview.data, null, 2)}</pre>
-                    </div>
-                </div>
+                <Dialog
+                    title={rawPreview.title}
+                    onClose={() => setRawPreview(null)} wide
+                >
+                    <pre className="json-pre">{JSON.stringify(rawPreview.data, null, 2)}</pre>
+                </Dialog>
             ) : null}
             {editing ? (
-                <div className="modal-overlay">
-                    <div className="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="product-edit-title" onClick={(e) => e.stopPropagation()}>
-                        <div className="modal-header">
-                            <h2 id="product-edit-title">{he ? 'עריכת מוצר' : 'Edit product'}</h2>
-                            <button className="modal-close" onClick={() => setEditing(null)} aria-label={he ? 'סגירה' : 'Close'}><Icon name="close" size={15} /></button>
-                        </div>
-                        <div className="form-grid">
-                            {EDIT_FIELDS.map((field) => (
-                                <div key={field.key} style={field.long ? { gridColumn: '1 / -1' } : undefined}>
-                                    <label className="label" htmlFor={`product-edit-${field.key}`}>{he ? field.he : field.en}</label>
-                                    {field.long ? (
-                                        <textarea
-                                            id={`product-edit-${field.key}`}
-                                            className="input"
-                                            rows={5}
-                                            style={{ width: '100%', fontFamily: 'inherit' }}
-                                            value={editing.fields[field.key]}
-                                            onChange={(e) => setEditing({ ...editing, fields: { ...editing.fields, [field.key]: e.target.value } })}
-                                        />
-                                    ) : (
-                                        <input
-                                            id={`product-edit-${field.key}`}
-                                            className="input"
-                                            inputMode={field.key === 'price' ? 'decimal' : undefined}
-                                            value={editing.fields[field.key]}
-                                            onChange={(e) => setEditing({ ...editing, fields: { ...editing.fields, [field.key]: e.target.value } })}
-                                        />
-                                    )}
-                                </div>
-                            ))}
-                        </div>
-                        <div className="inline" style={{ gap: 8, marginTop: 12 }}>
-                            <button className="btn" disabled={working || !editing.fields.product_name.trim()} onClick={saveEdit}>
-                                {working ? '...' : (he ? 'שמור עריכה' : 'Save edit')}
-                            </button>
-                            <button className="btn ghost" disabled={working} onClick={() => setEditing(null)}>{he ? 'ביטול' : 'Cancel'}</button>
-                        </div>
-                        <div className="meta" style={{ marginTop: 6 }}>
-                            {he ? 'רק השדות ששיניתם נשמרים, והם נשארים גם כשהאתר ייסחב שוב, עד שתבטלו את העריכה.' : 'Only the fields you changed are saved; they are kept through later crawls until reverted.'}
-                        </div>
+                <Dialog
+                    title={he ? 'עריכת מוצר' : 'Edit product'}
+                    onClose={() => setEditing(null)} wide closeOnOutside={false}
+                >
+                    <div className="form-grid">
+                        {EDIT_FIELDS.map((field) => (
+                            <div key={field.key} style={field.long ? { gridColumn: '1 / -1' } : undefined}>
+                                <label className="label" htmlFor={`product-edit-${field.key}`}>{he ? field.he : field.en}</label>
+                                {field.long ? (
+                                    <textarea
+                                        id={`product-edit-${field.key}`}
+                                        className="input"
+                                        rows={5}
+                                        style={{ width: '100%', fontFamily: 'inherit' }}
+                                        value={editing.fields[field.key]}
+                                        onChange={(e) => setEditing({ ...editing, fields: { ...editing.fields, [field.key]: e.target.value } })}
+                                    />
+                                ) : (
+                                    <input
+                                        id={`product-edit-${field.key}`}
+                                        className="input"
+                                        inputMode={field.key === 'price' ? 'decimal' : undefined}
+                                        value={editing.fields[field.key]}
+                                        onChange={(e) => setEditing({ ...editing, fields: { ...editing.fields, [field.key]: e.target.value } })}
+                                    />
+                                )}
+                            </div>
+                        ))}
                     </div>
-                </div>
+                    <div className="inline" style={{ gap: 8, marginTop: 12 }}>
+                        <button className="btn" disabled={working || !editing.fields.product_name.trim()} onClick={saveEdit}>
+                            {working ? '...' : (he ? 'שמור עריכה' : 'Save edit')}
+                        </button>
+                        <button className="btn ghost" disabled={working} onClick={() => setEditing(null)}>{he ? 'ביטול' : 'Cancel'}</button>
+                    </div>
+                    <div className="meta" style={{ marginTop: 6 }}>
+                        {he ? 'רק השדות ששיניתם נשמרים, והם נשארים גם כשהאתר ייסחב שוב, עד שתבטלו את העריכה.' : 'Only the fields you changed are saved; they are kept through later crawls until reverted.'}
+                    </div>
+                </Dialog>
             ) : null}
         </>
     );
