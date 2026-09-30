@@ -8,8 +8,9 @@ import { TopBar } from './components/TopBar';
 import { Sidebar } from './components/Sidebar';
 import { WelcomePage } from './components/WelcomePage';
 import { Toast } from './components/Toast';
-import { useI18n } from './i18n';
+import { useI18n, fill } from './i18n';
 import { UserAccountBar, UserSignIn } from './components/UserAccess';
+import { SignInPanel, type LocalAccessState } from './components/SignInPanel';
 
 const CompanyOverview = lazy(screenLoaders.companyOverview);
 const Backups = lazy(screenLoaders.companyBackups);
@@ -29,6 +30,10 @@ const KEYS_STORAGE_LEGACY = 'holycrawler_api_keys';
 const DEFAULT_COMPANY_KEYS: CompanyScopedKeys = { companyEndpointKey: '', companyAdminKey: '' };
 const DEFAULT_GLOBAL_KEYS: GlobalKeys = { apiKey: '', superAdminKey: '' };
 const DEFAULT_COMPANY_SCOPE = '__default__';
+// While the local sign-in service is not there yet (a fresh Windows logon, a server that
+// is still starting) the portal shows its sign-in panel and keeps trying in the background.
+const LOCAL_RETRY_MS = 3000;
+const LOCAL_RETRY_BUDGET_MS = 90_000;
 
 interface StoredKeysV2 {
   version: 2;
@@ -195,14 +200,18 @@ function loadKeysFromStorage(): LoadedKeysState {
 }
 
 export default function App() {
-  const { lang, dir } = useI18n();
+  const { lang, dir, t } = useI18n();
   const initialHash = parseLocationHash();
   const [tab, setTab] = useState<TabId>(initialHash.tab);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [companiesError, setCompaniesError] = useState('');
   const companiesRequestVersion = useRef(0);
   const [restoringAccess, setRestoringAccess] = useState(true);
-  const [userMode] = useState(() => localStorage.getItem('holycow_access_mode') === 'user' || window.location.hash.startsWith('#/login'));
+  const [localAccess, setLocalAccess] = useState<LocalAccessState>(null);
+  const [retryTick, setRetryTick] = useState(0);
+  const [refreshAfterKey, setRefreshAfterKey] = useState(false);
+  const signedInRef = useRef(false);
+  const [userMode, setUserMode] = useState(() => localStorage.getItem('holycow_access_mode') === 'user' || window.location.hash.startsWith('#/login'));
   const [userSession, setUserSession] = useState<api.PortalSession | null>(null);
   const [activeCompany, setActiveCompany] = useState<Company | null>(null);
   const [activeRole, setActiveRole] = useState('viewer');
@@ -295,16 +304,15 @@ export default function App() {
       const list = data?.items || data?.companies || [];
       if (requestVersion !== companiesRequestVersion.current) return;
       setCompanies(list);
-      showToast(`${list.length} companies loaded`, 'success');
     } catch (err) {
       if (requestVersion !== companiesRequestVersion.current) return;
       setCompanies([]);
       setCompaniesError(err instanceof Error ? err.message : String(err));
-      showToast(`Failed to load companies: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      showToast(fill(t.toastCompaniesFailed, { error: err instanceof Error ? err.message : String(err) }), 'error');
     } finally {
       setLoading(false);
     }
-  }, [activeApiKeys, activeCompany, showToast, userSession]);
+  }, [activeApiKeys, activeCompany, showToast, t, userSession]);
 
   const acceptUserSession = async (session: api.PortalSession) => {
     const requested = parseLocationHash();
@@ -348,8 +356,9 @@ export default function App() {
   }, [openCompanyId]);
 
   useEffect(() => {
+    let cancelled = false;
     if (userMode) {
-      let cancelled = false;
+      setRestoringAccess(true);
       void api.currentUserSession().then(async session => {
         const requested = window.location.hash.startsWith('#/login/') ? window.location.hash.split('/')[2] : '';
         if (requested && requested !== session.user.company_id) { await api.signOutUser(); return; }
@@ -364,37 +373,49 @@ export default function App() {
       setRestoringAccess(false);
       return;
     }
-    let cancelled = false;
     const restoreLocalSession = async () => {
-      try {
-        const session = await api.restoreLocalSession(globalApiKeys);
-        const restored = { apiKey: session.global?.api_key || '', superAdminKey: session.global?.super_admin_key || '' };
-        if (cancelled || !restored.superAdminKey) return;
-        // Replace stale saved keys with the credentials authorized by this server.
-        applyGlobalKeys(restored, true);
-        ++companiesRequestVersion.current;
-        const data = await api.loadCompanies({ ...restored, ...DEFAULT_COMPANY_KEYS });
-        if (!cancelled) {
-          setCompanies(data?.items || data?.companies || []);
-          setCompaniesError('');
-          setToast(null);
+      const startedAt = Date.now();
+      // The first attempt decides whether the sign-in panel shows. A retry goes on in the
+      // background, and stops once the local service answers or the person signs in.
+      for (let attempt = 0; !cancelled; attempt += 1) {
+        try {
+          const session = await api.restoreLocalSession(globalApiKeys, { native: attempt === 0 });
+          const restored = { apiKey: session.global?.api_key || '', superAdminKey: session.global?.super_admin_key || '' };
+          if (cancelled || !restored.superAdminKey) break;
+          // Replace stale saved keys with the credentials authorized by this server.
+          applyGlobalKeys(restored, true);
+          ++companiesRequestVersion.current;
+          const data = await api.loadCompanies({ ...restored, ...DEFAULT_COMPANY_KEYS });
+          if (!cancelled) {
+            setCompanies(data?.items || data?.companies || []);
+            setCompaniesError('');
+            setToast(null);
+            setLocalAccess(null);
+          }
+          break;
+        } catch (error) {
+          // Servers that disable local bootstrap retain the normal sign-in flow.
+          const reason = error instanceof api.LocalSessionError ? error.reason : 'denied';
+          if (cancelled) break;
+          setLocalAccess(reason);
+          if (attempt === 0) setRestoringAccess(false);
+          const retryable = reason === 'helper_down' || reason === 'server_not_ready';
+          if (!retryable || signedInRef.current || Date.now() - startedAt > LOCAL_RETRY_BUDGET_MS) break;
+          await new Promise<void>((resolve) => { window.setTimeout(resolve, LOCAL_RETRY_MS); });
         }
-      } catch {
-        // Servers that disable local bootstrap retain the normal sign-in flow.
-      } finally {
-        if (!cancelled) setRestoringAccess(false);
       }
+      if (!cancelled) setRestoringAccess(false);
     };
+    setLocalAccess('checking');
     void restoreLocalSession();
     return () => { cancelled = true; };
-    // Recover once when opening the local portal, never while editing credentials.
+    // Recover when opening the local portal, on a mode change or when asked, never while editing credentials.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [userMode, retryTick]);
 
   const handleOpenWorkspace = useCallback(async (companyId: string, nextTab: TabId = 'companyOverview') => {
     preloadScreen(mapTab(nextTab === 'welcome' ? 'companyOverview' : nextTab));
     setLoading(true);
-    showToast(`Opening workspace ${companyId}...`, 'info');
     try {
       // Entering a different company must not read anything cached for the last one.
       clearRequestCache();
@@ -405,13 +426,12 @@ export default function App() {
       const mapped = mapTab(nextTab === 'welcome' ? 'companyOverview' : nextTab);
       setTab(mapped);
       window.location.hash = buildHash(mapped, data.company.company_id || companyId);
-      showToast(`Entered ${data.company.name}`, 'success');
     } catch (err) {
-      showToast(`Failed to open workspace: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      showToast(fill(t.toastOpenFailed, { error: err instanceof Error ? err.message : String(err) }), 'error');
     } finally {
       setLoading(false);
     }
-  }, [globalKeys, companyKeysById, showToast]);
+  }, [globalKeys, companyKeysById, showToast, t]);
 
   const handleCompanyLogin = async (companyId: string, adminKey: string) => {
     const id = normalizeCompanyId(companyId);
@@ -424,7 +444,31 @@ export default function App() {
     setCompanies([data.company]);
     setTab('companyOverview');
     window.location.hash = buildHash('companyOverview', id);
-    showToast(lang === 'he' ? `נכנסת לחברה ${data.company.name}` : `Signed in to ${data.company.name}`, 'success');
+    showToast(fill(t.toastSignedInCompany, { name: data.company.name }), 'success');
+  };
+
+  // A person with their own account signs in on this page, not through a reload.
+  const switchToUserSignIn = () => {
+    localStorage.setItem('holycow_access_mode', 'user');
+    localStorage.removeItem(KEYS_STORAGE_V2); localStorage.removeItem(KEYS_STORAGE_LEGACY);
+    setGlobalKeys({ ...DEFAULT_GLOBAL_KEYS }); setCompanyKeysById({});
+    setUserSession(null); setActiveCompany(null); setCompanies([]); setCompaniesError('');
+    window.location.hash = '#/login';
+    setUserMode(true);
+  };
+
+  const switchToOperator = async () => {
+    await api.signOutUser();
+    localStorage.setItem('holycow_access_mode', 'operator');
+    setUserSession(null); setActiveCompany(null); setCompanies([]);
+    setTab('welcome');
+    window.location.hash = '#/hub';
+    setUserMode(false);
+  };
+
+  const submitOperatorKey = (key: string) => {
+    setGlobalKeys((prev) => ({ ...prev, superAdminKey: key.trim() }));
+    setRefreshAfterKey(true);
   };
 
   const handleCloseWorkspace = useCallback(() => {
@@ -433,8 +477,7 @@ export default function App() {
     setActiveRole('viewer');
     setTab('welcome');
     window.location.hash = '#/hub';
-    showToast('Returned to Super Admin Hub', 'info');
-  }, [showToast, userSession]);
+  }, [userSession]);
 
   useEffect(() => {
     if (userMode) return;
@@ -467,7 +510,7 @@ export default function App() {
   const handleSetTab = (newTab: TabId) => {
     const mapped = mapTab(newTab);
     if (COMPANY_TABS.includes(mapped) && !activeCompany) {
-      showToast(lang === 'he' ? 'פתחו קודם חברה כדי לראות אינדקסים וסחיבה' : 'Open a company first to see indexes and crawl', 'error');
+      showToast(t.toastPickCompanyFirst, 'error');
       setTab('welcome');
       window.location.hash = '#/hub';
       return;
@@ -540,7 +583,9 @@ export default function App() {
         return activeCompany ? <ConfigurationHistory keys={activeApiKeys} company={activeCompany} /> : companyScreenMissing;
       case 'welcome':
         return <WelcomePage accessRequired={!activeApiKeys.superAdminKey && !activeApiKeys.companyAdminKey} loadError={companiesError} companies={companies} onRefresh={refreshCompanies} loading={loading}
-          onOpenWorkspace={handleOpenWorkspace} onNavigate={handleSetTab} />;
+          onOpenWorkspace={handleOpenWorkspace} onNavigate={handleSetTab}
+          accessPanel={<SignInPanel local={localAccess} onRetryLocal={() => setRetryTick((tick) => tick + 1)}
+            onCompanyLogin={handleCompanyLogin} onOperatorKey={submitOperatorKey} onUserSignIn={switchToUserSignIn} />} />;
       case 'companyIndexes':
       case 'vendorSources':
       case 'smartAiCrawler':
@@ -623,6 +668,15 @@ export default function App() {
     hasAnyCompanyKeys
   );
 
+  // Whatever way the person got in, a background retry of the local sign-in has nothing left to do.
+  useEffect(() => { signedInRef.current = hasKeys || !!userSession; }, [hasKeys, userSession]);
+  useEffect(() => {
+    if (refreshAfterKey && activeApiKeys.superAdminKey) {
+      setRefreshAfterKey(false);
+      void refreshCompanies();
+    }
+  }, [refreshAfterKey, activeApiKeys.superAdminKey, refreshCompanies]);
+
   const handleGlobalKeysChange = useCallback((next: GlobalKeys) => {
     setGlobalKeys({
       apiKey: String(next.apiKey || '').trim(),
@@ -647,32 +701,26 @@ export default function App() {
   }, [activeCompany]);
 
   if (userMode && !userSession && !restoringAccess) return <>
-    <UserSignIn onSignIn={acceptUserSession} onOperator={async () => {
-      await api.signOutUser(); localStorage.setItem('holycow_access_mode', 'operator'); window.location.hash = '#/hub'; window.location.reload();
-    }} />
+    <UserSignIn onSignIn={acceptUserSession} onOperator={switchToOperator} />
     <AppFooter />
   </>;
 
   return (
     <div className="app-shell" dir={dir}>
       {userSession ? <UserAccountBar session={userSession} onLogout={signOut} /> : <TopBar
-        onUserSignIn={() => { localStorage.setItem('holycow_access_mode', 'user'); localStorage.removeItem(KEYS_STORAGE_V2); localStorage.removeItem(KEYS_STORAGE_LEGACY); window.location.hash = '#/login'; window.location.reload(); }}
-        restoringAccess={restoringAccess}
         globalKeys={globalKeys}
         companyKeys={activeCompanyKeys}
         onGlobalKeysChange={handleGlobalKeysChange}
         onCompanyKeysChange={handleActiveCompanyKeysChange}
         activeCompany={activeCompany}
         activeRole={activeRole}
-        hasKeys={hasKeys}
-        onCompanyLogin={handleCompanyLogin}
         onCredentialsSaved={() => { void refreshCompanies(); }}
         onProvisionKeys={async (overwrite = true) => {
           try {
             await provisionKeys(activeCompany?.company_id, overwrite);
-            showToast(lang === 'he' ? 'המפתחות הונפקו ומולאו' : 'Keys issued and filled', 'success');
+            showToast(t.toastKeysProvisioned, 'success');
           } catch (err) {
-            showToast(`Key provision failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
+            showToast(fill(t.toastKeyProvisionFailed, { error: err instanceof Error ? err.message : String(err) }), 'error');
           }
         }}
       />}

@@ -45,6 +45,8 @@ async function fixture(page: Page) {
         if (url.pathname === '/api/run/state') return reply({ running: state.phase === 'crawling' });
         if (url.pathname === '/api/run/logs') return reply({ ok: true, text: '' });
         if (url.pathname === '/api/products/live') return reply({ ok: true, products: state.collected ? [{ vendor: 'Fixture', data: product }] : [], total_products: state.collected });
+        // The live crawl screen lists what was captured as products and as pages (no pages here).
+        if (url.pathname === '/api/pages/live') return reply({ ok: true, pages: [], total_pages: 0, selected_vendors: [] });
         if (url.pathname.endsWith('/learning')) {
             if (request.method() === 'POST') { state.terms = request.postDataJSON().terms; state.revision += 1; }
             return reply({ model_version: 'fixture-model', entries: state.revision, revision: state.revision, corrected_entries: state.revision, learning_type: 'local_query_memory' });
@@ -62,15 +64,16 @@ async function fixture(page: Page) {
 
 async function login(page: Page) {
     await page.goto('/');
-    const dialog = page.getByRole('dialog', { name: 'הגדרות גישה' });
-    await expect(dialog).toBeVisible();
-    await dialog.getByLabel('מזהה חברה', { exact: true }).fill(companyId);
-    await dialog.getByLabel('מפתח מנהל חברה', { exact: true }).fill('wrong-key');
-    await dialog.getByRole('button', { name: 'כניסה לחברה' }).click();
-    await expect(dialog.getByRole('alert')).toContainText('מפתח חברה לא תקין');
-    await dialog.getByLabel('מפתח מנהל חברה', { exact: true }).fill('fixture-admin');
-    await dialog.getByRole('button', { name: 'כניסה לחברה' }).click();
-    await expect(dialog).toBeHidden();
+    const panel = page.getByRole('region', { name: 'כניסה ל-Indexify' });
+    await expect(panel).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);   // nothing pops up by itself
+    await panel.getByLabel('מזהה חברה', { exact: true }).fill(companyId);
+    await panel.getByLabel('מפתח מנהל חברה', { exact: true }).fill('wrong-key');
+    await panel.getByRole('button', { name: 'כניסה לחברה' }).click();
+    await expect(panel.getByRole('alert')).toContainText('מפתח חברה לא תקין');
+    await panel.getByLabel('מפתח מנהל חברה', { exact: true }).fill('fixture-admin');
+    await panel.getByRole('button', { name: 'כניסה לחברה' }).click();
+    await expect(panel).toBeHidden();
     await expect(page).toHaveURL(/company\/portal_fixture\/overview/);
 }
 
@@ -190,7 +193,7 @@ test('loads company screen code once a company is open, and pauses hidden-screen
         if (request.resourceType() === 'script') scripts.push(request.url());
     });
     await page.goto('/');
-    await expect(page.getByRole('dialog', { name: 'הגדרות גישה' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'כניסה ל-Indexify' })).toBeVisible();
     // Nothing of a company's screens is fetched before a company is open.
     expect(scripts.some(url => /CompanyOverview-|CrawlerDashboard-|CompanySearch-/.test(url))).toBe(false);
     await login(page);
@@ -299,8 +302,32 @@ test('Docker recovery denied preserves ordinary sign-in', async ({ page }) => {
     await page.route('**/v1/admin/session/bootstrap', route => route.fulfill({ status: 403, json: { detail: 'Administrator credentials are required' } }));
     await page.route('http://127.0.0.1:18777/session', route => route.fulfill({ status: 403, json: { error: 'Forbidden origin' } }));
     await page.goto('/');
-    await expect(page.getByRole('dialog', { name: 'הגדרות גישה' })).toBeVisible();
+    // Refused, not merely absent: the ordinary sign-in panel stays, and says the automatic one was refused.
+    const panel = page.getByRole('region', { name: 'כניסה ל-Indexify' });
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole('status')).toContainText('נדחתה');
     await expect(page.getByRole('heading', { name: 'BUG', exact: true })).toHaveCount(0);
+});
+
+test('an absent local sign-in service is named, with a way to retry, and is retried by itself', async ({ page }) => {
+    const helperCalls: number[] = [];
+    await page.route('**/v1/admin/session/bootstrap', route => route.fulfill({ status: 403, json: { detail: 'Administrator credentials are required' } }));
+    await page.route('http://127.0.0.1:18777/session', route => {
+        helperCalls.push(helperCalls.length);
+        // Nothing listens on the port: the first two attempts fail, the third finds the service.
+        return helperCalls.length < 3
+            ? route.abort('connectionrefused')
+            : route.fulfill({ json: { ok: true, global: { super_admin_key: 'local-fixture-admin' } } });
+    });
+    await page.route('**/v1/admin/companies', route => route.fulfill({ json: { items: [{ ...company, company_id: 'bug', name: 'BUG' }] } }));
+    await page.goto('/');
+    const panel = page.getByRole('region', { name: 'כניסה ל-Indexify' });
+    await expect(panel.getByRole('status')).toContainText('שירות הכניסה המקומית אינו פועל');
+    await expect(panel.getByRole('button', { name: 'נסה שוב עכשיו' })).toBeVisible();
+    // Signed in by itself once the service is there; the person entered nothing.
+    await expect(page.getByRole('heading', { name: 'BUG', exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(panel).toBeHidden();
+    expect(helperCalls.length).toBeGreaterThanOrEqual(3);
 });
 
 test('preloads navigation and limits live product rendering to one page', async ({ page }) => {

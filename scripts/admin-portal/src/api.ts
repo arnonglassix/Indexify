@@ -595,25 +595,50 @@ export async function bootstrapSession(keys: ApiKeys, companyId?: string, rotate
     return handleResponse<SessionBootstrapResponse>(resp);
 }
 
-export async function restoreLocalSession(keys: ApiKeys): Promise<SessionBootstrapResponse> {
-    try {
-        const session = await bootstrapSession(keys);
-        if (session.global?.super_admin_key) return session;
-    } catch {
-        // Docker's network boundary may prevent the native loopback bootstrap.
+/** Why the local administrator session could not be restored. `helper_down` (nothing is
+ *  listening on the helper's port) and `server_not_ready` (the helper answered that the
+ *  server behind it is not ready) are worth retrying; the others are not. */
+export type LocalSessionFailure = 'not_local' | 'helper_down' | 'server_not_ready' | 'denied';
+export class LocalSessionError extends Error {
+    readonly reason: LocalSessionFailure;
+    constructor(reason: LocalSessionFailure, message: string) {
+        super(message);
+        this.name = 'LocalSessionError';
+        this.reason = reason;
+    }
+}
+
+export async function restoreLocalSession(keys: ApiKeys, options: { native?: boolean } = {}): Promise<SessionBootstrapResponse> {
+    // `native: false` on a retry: the server's own bootstrap was already refused once, and
+    // asking again only adds a refused request to the console every few seconds.
+    if (options.native !== false) {
+        try {
+            const session = await bootstrapSession(keys);
+            if (session.global?.super_admin_key) return session;
+        } catch {
+            // Docker's network boundary may prevent the native loopback bootstrap.
+        }
     }
     if (!['127.0.0.1', 'localhost'].includes(window.location.hostname)) {
-        throw new Error('Local session recovery is unavailable');
+        throw new LocalSessionError('not_local', 'Local session recovery is unavailable');
     }
-    // The launcher starts this loopback-only host helper. It accepts only the
-    // local production portal Origin and obtains an authenticated Docker session.
-    // The timeout stays above the helper's own 45s `docker compose exec` budget
-    // (scripts/docker-local-session.cjs); a cold container legitimately takes that
-    // long, so shortening it here would break first launch.
-    const response = await fetch('http://127.0.0.1:18777/session', {
-        method: 'POST', headers: { 'x-holycow-local-session': '1' },
-        credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(50000),
-    });
+    // The launcher (or scripts/install-local-signin.ps1, at Windows logon) starts this
+    // loopback-only host helper. It accepts only the local production portal Origin and
+    // obtains an authenticated Docker session. The timeout stays above the helper's own
+    // 45s `docker compose exec` budget (scripts/docker-local-session.cjs); a cold
+    // container legitimately takes that long, so shortening it here would break first launch.
+    let response: Response;
+    try {
+        response = await fetch('http://127.0.0.1:18777/session', {
+            method: 'POST', headers: { 'x-holycow-local-session': '1' },
+            credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(50000),
+        });
+    } catch (error) {
+        const slow = error instanceof DOMException && (error.name === 'TimeoutError' || error.name === 'AbortError');
+        throw new LocalSessionError(slow ? 'server_not_ready' : 'helper_down', 'The local sign-in service did not answer');
+    }
+    if (response.status === 503) throw new LocalSessionError('server_not_ready', 'The server is not ready yet');
+    if (!response.ok) throw new LocalSessionError('denied', `Local sign-in was refused (HTTP ${response.status})`);
     return handleResponse<SessionBootstrapResponse>(response);
 }
 

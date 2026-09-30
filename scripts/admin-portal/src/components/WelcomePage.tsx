@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, type ReactNode } from 'react';
 import type { Company, TabId } from '../types';
 import { useI18n } from '../i18n';
 
@@ -10,9 +10,11 @@ interface WelcomePageProps {
     onOpenWorkspace: (id: string, tab?: TabId) => void;
     onNavigate: (tab: TabId) => void;
     loading: boolean;
+    /** Shown instead of the company list until the portal has access (see SignInPanel). */
+    accessPanel?: ReactNode;
 }
 
-export function WelcomePage({ companies, onRefresh, onOpenWorkspace, onNavigate, loading, accessRequired, loadError }: WelcomePageProps) {
+export function WelcomePage({ companies, onRefresh, onOpenWorkspace, onNavigate, loading, accessRequired, loadError, accessPanel }: WelcomePageProps) {
     const { t, lang, dir } = useI18n();
     const [filter, setFilter] = useState('');
 
@@ -50,7 +52,7 @@ export function WelcomePage({ companies, onRefresh, onOpenWorkspace, onNavigate,
             </div>
 
             {/* Filter & Refresh Bar */}
-            <div style={{ display: 'flex', gap: '12px', marginBottom: '20px' }}>
+            {!accessRequired && <div style={{ display: 'flex', gap: '12px', marginBottom: '20px' }}>
                 <input
                     className="input"
                     placeholder={t.welcomeSearchPlaceholder}
@@ -68,13 +70,10 @@ export function WelcomePage({ companies, onRefresh, onOpenWorkspace, onNavigate,
                 >
                     {t.welcomeCreateFirstBtn}
                 </button>
-            </div>
+            </div>}
 
             {accessRequired ? (
-                <div className="card" role="status">
-                    <h3>{lang === 'he' ? 'נדרשת כניסה להצגת החברות' : 'Sign in to view companies'}</h3>
-                    <p>{lang === 'he' ? 'פתחו הגדרות והזינו מפתח מנהל מערכת או היכנסו לחברה עם מזהה ומפתח מנהל חברה.' : 'Open Settings and enter an administrator key, or sign in using a company ID and company admin key.'}</p>
-                </div>
+                accessPanel
             ) : loadError ? (
                 <div className="card" role="alert">
                     <h3>{lang === 'he' ? 'לא ניתן לטעון את החברות' : 'Unable to load companies'}</h3>
@@ -86,9 +85,6 @@ export function WelcomePage({ companies, onRefresh, onOpenWorkspace, onNavigate,
                 </div>
             ) : filtered.length === 0 ? (
                 <div className="card" style={{ textAlign: 'center', padding: '50px 20px' }}>
-                    <div style={{ fontSize: '36px', marginBottom: '10px' }}>
-                        {companies.length === 0 ? '' : ''}
-                    </div>
                     <h3 style={{ fontSize: '16px', fontWeight: 800, color: 'var(--ink)', marginBottom: '6px' }}>
                         {companies.length === 0 ? t.welcomeNoCompanies : (lang === 'he' ? 'לא נמצאו תוצאות' : 'No results found')}
                     </h3>

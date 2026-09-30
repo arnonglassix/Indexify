@@ -189,12 +189,12 @@ async function fixture(page: Page) {
 
 async function login(page: Page) {
     await page.goto('/');
-    const dialog = page.getByRole('dialog', { name: 'הגדרות גישה' });
-    await expect(dialog).toBeVisible();
-    await dialog.getByLabel('מזהה חברה', { exact: true }).fill(companyId);
-    await dialog.getByLabel('מפתח מנהל חברה', { exact: true }).fill('fixture-admin');
-    await dialog.getByRole('button', { name: 'כניסה לחברה' }).click();
-    await expect(dialog).toBeHidden();
+    const panel = page.getByRole('region', { name: 'כניסה ל-Indexify' });
+    await expect(panel).toBeVisible();
+    await panel.getByLabel('מזהה חברה', { exact: true }).fill(companyId);
+    await panel.getByLabel('מפתח מנהל חברה', { exact: true }).fill('fixture-admin');
+    await panel.getByRole('button', { name: 'כניסה לחברה' }).click();
+    await expect(panel).toBeHidden();
     await expect(page).toHaveURL(/company\/portal_fixture\/overview/);
 }
 
@@ -487,6 +487,9 @@ test('media knowledge enables after connection test and exposes timed citations 
     await login(page);
     await page.locator('.sidebar').getByRole('button', { name: 'סחיבה חיה', exact: true }).click();
     const content = page.getByRole('region', { name: 'תוכן שנאסף בסחיבה' });
+    // Nothing is selected when the screen opens (see the live-crawl selection test), and a
+    // source's inclusion choices are shown for the sources that are selected.
+    await page.locator('.crawler-vendors-list input[type="checkbox"]').first().check();
     await page.locator('summary').filter({ hasText: 'מה לכלול בסחיבה' }).click();
     const choices = page.getByRole('group', { name: 'מדריכים', exact: true });
     await choices.getByRole('checkbox', { name: 'תמונות', exact: true }).uncheck();

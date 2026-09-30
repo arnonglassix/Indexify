@@ -87,6 +87,27 @@ export interface Translations {
     welcomeCreateFirstBtn: string;
     welcomeNoVendors: string;
     welcomeOpenWorkspaceBtn: string;
+    signInTitle: string;
+    signInSub: string;
+    signInCompanyId: string;
+    signInCompanyKey: string;
+    signInCompanyBtn: string;
+    signInUserBtn: string;
+    signInOperatorSummary: string;
+    signInOperatorKey: string;
+    signInOperatorBtn: string;
+    localChecking: string;
+    localHelperDown: string;
+    localServerNotReady: string;
+    localDenied: string;
+    localRetry: string;
+    toastEnteredCompany: string;
+    toastOpenFailed: string;
+    toastCompaniesFailed: string;
+    toastKeysProvisioned: string;
+    toastKeyProvisionFailed: string;
+    toastSignedInCompany: string;
+    toastPickCompanyFirst: string;
 
     // Company Studio / Form
     studioTitle: string;
@@ -249,6 +270,27 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         welcomeCreateFirstBtn: '+ פתח חברה חדשה',
         welcomeNoVendors: 'אין ספקים',
         welcomeOpenWorkspaceBtn: 'פתח מרחב →',
+        signInTitle: 'כניסה ל-Indexify',
+        signInSub: 'היכנסו לחברה עם מזהה החברה והמפתח שלה, או עם המשתמש האישי שלכם.',
+        signInCompanyId: 'מזהה חברה',
+        signInCompanyKey: 'מפתח מנהל חברה',
+        signInCompanyBtn: 'כניסה לחברה',
+        signInUserBtn: 'כניסת משתמש עם דוא״ל וסיסמה',
+        signInOperatorSummary: 'מנהל מערכת',
+        signInOperatorKey: 'מפתח מנהל מערכת ראשי',
+        signInOperatorBtn: 'כניסת מנהל מערכת',
+        localChecking: 'מתחבר לשרת המקומי…',
+        localHelperDown: 'שירות הכניסה המקומית אינו פועל, ולכן לא נכנסתם אוטומטית. הפעילו את Indexify מהקיצור בשולחן העבודה, או היכנסו כאן. הפורטל ימשיך לנסות להתחבר.',
+        localServerNotReady: 'שרת Indexify עדיין עולה. הפורטל ימשיך לנסות להתחבר, ואפשר גם להיכנס כאן.',
+        localDenied: 'הכניסה האוטומטית במחשב זה נדחתה. היכנסו כאן עם מפתח או משתמש.',
+        localRetry: 'נסה שוב עכשיו',
+        toastEnteredCompany: 'נכנסתם לחברה {name}',
+        toastOpenFailed: 'פתיחת החברה נכשלה: {error}',
+        toastCompaniesFailed: 'טעינת החברות נכשלה: {error}',
+        toastKeysProvisioned: 'המפתחות הונפקו ומולאו',
+        toastKeyProvisionFailed: 'הנפקת המפתחות נכשלה: {error}',
+        toastSignedInCompany: 'נכנסתם לחברה {name}',
+        toastPickCompanyFirst: 'פתחו קודם חברה כדי לראות את המסך הזה',
 
         studioTitle: 'מרכז ניהול והקמת חברות (Client Studio)',
         studioSub: 'הקמת לקוח חדש, שיוך תחום עסקי, הנפקת כתובת Glassix MCP ייעודית, וסנכרון אינדקס.',
@@ -402,6 +444,27 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         welcomeCreateFirstBtn: '+ Create Company',
         welcomeNoVendors: 'No vendors',
         welcomeOpenWorkspaceBtn: 'Open Workspace →',
+        signInTitle: 'Sign in to Indexify',
+        signInSub: 'Sign in to a company with its ID and key, or with your own account.',
+        signInCompanyId: 'Company ID',
+        signInCompanyKey: 'Company admin key',
+        signInCompanyBtn: 'Sign in to company',
+        signInUserBtn: 'Sign in with email and password',
+        signInOperatorSummary: 'System administrator',
+        signInOperatorKey: 'Super admin key',
+        signInOperatorBtn: 'Sign in as administrator',
+        localChecking: 'Connecting to the local server…',
+        localHelperDown: 'The local sign-in service is not running, so you were not signed in automatically. Start Indexify from the desktop shortcut, or sign in here. The portal keeps trying to connect.',
+        localServerNotReady: 'The Indexify server is still starting. The portal keeps trying to connect, and you can also sign in here.',
+        localDenied: 'Automatic sign-in on this computer was refused. Sign in here with a key or an account.',
+        localRetry: 'Try again now',
+        toastEnteredCompany: 'Entered {name}',
+        toastOpenFailed: 'Could not open the company: {error}',
+        toastCompaniesFailed: 'Could not load the companies: {error}',
+        toastKeysProvisioned: 'Keys issued and filled',
+        toastKeyProvisionFailed: 'Could not issue keys: {error}',
+        toastSignedInCompany: 'Signed in to {name}',
+        toastPickCompanyFirst: 'Open a company first to see this screen',
 
         studioTitle: 'Company Management & Provisioning Studio',
         studioSub: 'Onboard new clients, assign business domain, generate dedicated Glassix MCP endpoint, and sync index.',
@@ -490,6 +553,11 @@ export const I18nContext = createContext<I18nContextType>({
     t: TRANSLATIONS.he,
     dir: 'rtl',
 });
+
+/** Fills the {placeholders} of a translation: fill(t.toastEnteredCompany, { name }). */
+export function fill(template: string, values: Record<string, string | number>): string {
+    return template.replace(/\{(\w+)\}/g, (match, key: string) => (key in values ? String(values[key]) : match));
+}
 
 export function useI18n() {
     return useContext(I18nContext);

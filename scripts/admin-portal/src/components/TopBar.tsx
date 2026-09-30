@@ -1,52 +1,32 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Icon } from './icons';
 import type { Company, GlobalKeys, CompanyScopedKeys } from '../types';
 import { useI18n } from '../i18n';
 
 interface TopBarProps {
-    onUserSignIn?: () => void;
     globalKeys: GlobalKeys;
     companyKeys: CompanyScopedKeys;
     onGlobalKeysChange: (keys: GlobalKeys) => void;
     onCompanyKeysChange: (keys: CompanyScopedKeys) => void;
     activeCompany: Company | null;
     activeRole: string;
-    hasKeys: boolean;
-    restoringAccess: boolean;
     onProvisionKeys?: (overwrite?: boolean) => Promise<void> | void;
-    onCompanyLogin: (companyId: string, adminKey: string) => Promise<void>;
     onCredentialsSaved: () => void;
 }
 
 export function TopBar({
-    onUserSignIn,
     globalKeys,
     companyKeys,
     onGlobalKeysChange,
     onCompanyKeysChange,
     activeCompany,
     activeRole,
-    hasKeys,
-    restoringAccess,
     onProvisionKeys,
-    onCompanyLogin,
     onCredentialsSaved,
 }: TopBarProps) {
     const [open, setOpen] = useState(false);
     const [provisioning, setProvisioning] = useState(false);
-    const [loginCompany, setLoginCompany] = useState('');
-    const [loginKey, setLoginKey] = useState('');
-    const [loginError, setLoginError] = useState('');
     const { lang, setLang, t, dir } = useI18n();
-
-    // Auto-open settings if no keys configured on first load
-    useEffect(() => {
-        if (!hasKeys && !restoringAccess) {
-            const timer = setTimeout(() => setOpen(true), 600);
-            return () => clearTimeout(timer);
-        }
-    }, [hasKeys, restoringAccess]);
-
 
     return (
         <>
@@ -57,10 +37,6 @@ export function TopBar({
                         <div className="topbar-company">
                             <span className="topbar-company-dot" />
                             <span className="topbar-company-name">
-                                {activeCompany.domain_type === 'medical_doctors' && ''}
-                                {activeCompany.domain_type === 'auto_parts' && ''}
-                                {activeCompany.domain_type === 'safety_industrial' && ''}
-                                {activeCompany.domain_type === 'ecommerce' && ''}
                                 {activeCompany.name}
                             </span>
                             <span className="topbar-company-role">{`${t.role}: ${activeRole}`}</span>
@@ -68,7 +44,6 @@ export function TopBar({
                     )}
                 </div>
                 <div className="topbar-right">
-                    {onUserSignIn && <button className="topbar-btn" onClick={onUserSignIn}>{lang === 'he' ? 'כניסת משתמש' : 'User sign-in'}</button>}
                     <button className="topbar-btn" onClick={() => setOpen(true)} title={lang === 'he' ? 'הגדרות' : 'Settings'}>
                         {t.settings}
                     </button>
@@ -100,29 +75,6 @@ export function TopBar({
                                     <option value="en">English</option>
                                 </select>
                             </div>
-                            {loginError && <p role="alert" className="status-error">{loginError}</p>}
-                            {!activeCompany && (
-                                <form className="company-login" onSubmit={async (event) => {
-                                    event.preventDefault();
-                                    setLoginError('');
-                                    setProvisioning(true);
-                                    try {
-                                        await onCompanyLogin(loginCompany, loginKey);
-                                        setLoginKey('');
-                                        setOpen(false);
-                                    } catch (error) {
-                                        setLoginError(error instanceof Error ? error.message : String(error));
-                                    } finally {
-                                        setProvisioning(false);
-                                    }
-                                }}>
-                                    <label className="label" htmlFor="login-company">{lang === 'he' ? 'מזהה חברה' : 'Company ID'}</label>
-                                    <input id="login-company" className="input" required value={loginCompany} onChange={(event) => setLoginCompany(event.target.value)} dir="ltr" />
-                                    <label className="label" htmlFor="login-company-key">{lang === 'he' ? 'מפתח מנהל חברה' : 'Company admin key'}</label>
-                                    <input id="login-company-key" className="input" type="password" required value={loginKey} onChange={(event) => setLoginKey(event.target.value)} dir="ltr" autoComplete="off" />
-                                    <button className="btn" disabled={provisioning}>{lang === 'he' ? 'כניסה לחברה' : 'Sign in to company'}</button>
-                                </form>
-                            )}
                             {onProvisionKeys && (globalKeys.superAdminKey || companyKeys.companyAdminKey) ? (
                                 <button
                                     className="btn"
