@@ -1,0 +1,408 @@
+{
+ "calls": [
+  [
+   "sitemap",
+   [
+    "https://help.example/help/index"
+   ]
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/index"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/index",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/p0"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/p0",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/p1"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/p1",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/p2"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/p2",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/p3"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/p3",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/p4"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/p4",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/p5"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/p5",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/p6"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/p6",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/p7"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/p7",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/p8"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/p8",
+   []
+  ],
+  [
+   "sleep_polite"
+  ]
+ ],
+ "events": [
+  [
+   "crawl_start",
+   {
+    "resume": false,
+    "resumed": false,
+    "vendor": "Help"
+   }
+  ],
+  [
+   "crawl_done",
+   {
+    "boilerplate_blocks_removed": 20,
+    "catalog_coverage_pct": 0.0,
+    "catalog_missing": 0,
+    "catalog_pages": 0,
+    "checkpoint_path": "<out>\\Help\\checkpoint.json",
+    "downloads": 0,
+    "downloads_completed": 0,
+    "downloads_failed": 0,
+    "fetch_failures": 0,
+    "finish_reason": "queue_exhausted",
+    "http_not_modified": 0,
+    "kind": "content",
+    "page_words": 146,
+    "pages_captured": 10,
+    "pages_changed": 10,
+    "pages_crawled": 10,
+    "pages_reused": 0,
+    "pages_thin": 0,
+    "products_new": 0,
+    "products_total": 0,
+    "resumed": false,
+    "stopped": false,
+    "vendor": "Help"
+   }
+  ]
+ ],
+ "files": {
+  "catalog_entries.jsonl": null,
+  "catalog_links.txt": [],
+  "checkpoint.json": null,
+  "download_links.txt": [],
+  "media.jsonl": [],
+  "pages.jsonl": [
+   {
+    "changed_at": 1780000000,
+    "content_hash": "b123d9d28b88920d9b9d47442665c821dbf523b20f174069ca9b7b6b56caf245",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/index",
+    "images": [],
+    "lang": "en",
+    "markdown": "# Index\n\n[P0](https://help.example/help/p0)\n\n[P1](https://help.example/help/p1)\n\n[P2](https://help.example/help/p2)\n\n[P3](https://help.example/help/p3)\n\n[P4](https://help.example/help/p4)\n\n[P5](https://help.example/help/p5)\n\n[P6](https://help.example/help/p6)\n\n[P7](https://help.example/help/p7)\n\n[P8](https://help.example/help/p8)",
+    "media": [],
+    "source": "dom",
+    "tables": 0,
+    "title": "Index",
+    "url": "https://help.example/help/index",
+    "word_count": 11
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "66bb84af64db1058ddd0c1355462316080970a340685b66bbf7b1dfe19702afe",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/p0",
+    "images": [],
+    "lang": "en",
+    "markdown": "# Page 0\n\nUnique text of page 0 that only this page carries, in full.",
+    "media": [],
+    "source": "dom",
+    "tables": 0,
+    "title": "Page 0",
+    "url": "https://help.example/help/p0",
+    "word_count": 15
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "91b22abe99af08b45f612832eb7daf3937b52e2f8e7db089b2f50d527b6d63a6",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/p1",
+    "images": [],
+    "lang": "en",
+    "markdown": "# Page 1\n\nUnique text of page 1 that only this page carries, in full.",
+    "media": [],
+    "source": "dom",
+    "tables": 0,
+    "title": "Page 1",
+    "url": "https://help.example/help/p1",
+    "word_count": 15
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "6d77c660d38cec343fda18e1a8aafbe38fd4b2bb1721f7b5ae0f22f8348a19be",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/p2",
+    "images": [],
+    "lang": "en",
+    "markdown": "# Page 2\n\nUnique text of page 2 that only this page carries, in full.",
+    "media": [],
+    "source": "dom",
+    "tables": 0,
+    "title": "Page 2",
+    "url": "https://help.example/help/p2",
+    "word_count": 15
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "96db1b809b67839d5f0c7fc40580510dac731ad953eefeada4f2dd3108feec09",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/p3",
+    "images": [],
+    "lang": "en",
+    "markdown": "# Page 3\n\nUnique text of page 3 that only this page carries, in full.",
+    "media": [],
+    "source": "dom",
+    "tables": 0,
+    "title": "Page 3",
+    "url": "https://help.example/help/p3",
+    "word_count": 15
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "a0406316ff3e0bdc7c0c7eb69dd0230ef86eb98121931e906c82479e59a60d4e",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/p4",
+    "images": [],
+    "lang": "en",
+    "markdown": "# Page 4\n\nUnique text of page 4 that only this page carries, in full.",
+    "media": [],
+    "source": "dom",
+    "tables": 0,
+    "title": "Page 4",
+    "url": "https://help.example/help/p4",
+    "word_count": 15
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "4eb62afe3eeecc95cf12f9a5ee13d63aa8dd95690392518aa0e0d2875f10d05d",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/p5",
+    "images": [],
+    "lang": "en",
+    "markdown": "# Page 5\n\nUnique text of page 5 that only this page carries, in full.",
+    "media": [],
+    "source": "dom",
+    "tables": 0,
+    "title": "Page 5",
+    "url": "https://help.example/help/p5",
+    "word_count": 15
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "7d55468e41c402e2294e8a854f81401297607af4f6ab0844619255eaf33bf817",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/p6",
+    "images": [],
+    "lang": "en",
+    "markdown": "# Page 6\n\nUnique text of page 6 that only this page carries, in full.",
+    "media": [],
+    "source": "dom",
+    "tables": 0,
+    "title": "Page 6",
+    "url": "https://help.example/help/p6",
+    "word_count": 15
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "ad276607c253b322f58834fcad5fcea4edbcb2250494fb937907a2106c9314c7",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/p7",
+    "images": [],
+    "lang": "en",
+    "markdown": "# Page 7\n\nUnique text of page 7 that only this page carries, in full.",
+    "media": [],
+    "source": "dom",
+    "tables": 0,
+    "title": "Page 7",
+    "url": "https://help.example/help/p7",
+    "word_count": 15
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "2ef6bf2601231a7834a6ff2b662f5cac0217664e5a7828625b23fcbd16ddf470",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/p8",
+    "images": [],
+    "lang": "en",
+    "markdown": "# Page 8\n\nUnique text of page 8 that only this page carries, in full.",
+    "media": [],
+    "source": "dom",
+    "tables": 0,
+    "title": "Page 8",
+    "url": "https://help.example/help/p8",
+    "word_count": 15
+   }
+  ],
+  "presentations.jsonl": [],
+  "products.jsonl": null,
+  "report.json": {
+   "boilerplate_blocks_removed": 20,
+   "catalog_coverage_pct": 0.0,
+   "catalog_missing": 0,
+   "catalog_pages": 0,
+   "checkpoint_path": "<out>\\Help\\checkpoint.json",
+   "downloads": 0,
+   "downloads_completed": 0,
+   "downloads_failed": 0,
+   "fetch_failures": 0,
+   "finish_reason": "queue_exhausted",
+   "http_not_modified": 0,
+   "kind": "content",
+   "page_words": 146,
+   "pages_captured": 10,
+   "pages_changed": 10,
+   "pages_crawled": 10,
+   "pages_reused": 0,
+   "pages_thin": 0,
+   "products_new": 0,
+   "products_total": 0,
+   "resumed": false,
+   "stopped": false,
+   "vendor": "Help"
+  }
+ },
+ "healed": [],
+ "result": {
+  "boilerplate_blocks_removed": 20,
+  "catalog_coverage_pct": 0.0,
+  "catalog_missing": 0,
+  "catalog_pages": 0,
+  "checkpoint_path": "Help/checkpoint.json",
+  "downloads": 0,
+  "downloads_completed": 0,
+  "downloads_failed": 0,
+  "fetch_failures": 0,
+  "finish_reason": "queue_exhausted",
+  "http_not_modified": 0,
+  "kind": "content",
+  "page_words": 146,
+  "pages_captured": 10,
+  "pages_changed": 10,
+  "pages_crawled": 10,
+  "pages_reused": 0,
+  "pages_thin": 0,
+  "products_new": 0,
+  "products_total": 0,
+  "resumed": false,
+  "stopped": false,
+  "vendor": "Help"
+ },
+ "tree": [
+  "_page_cache/0a988d0ab45e42cdf7dc4ef0ca36a91867af01106bd20b05709a9eafc32ad8bf.json",
+  "_page_cache/15246d34162940f8f2417a7d3890c19162138e54cc905c48b8b14ef15a51dbe2.json",
+  "_page_cache/2be6ffce53efae69ba6a8e9990fb33e54b2dc546f0c9ae9332581aa2416af941.json",
+  "_page_cache/3d1e5ef798c51cdba397a70395fee5e283749031bf80cfbf2fe44ff399002de7.json",
+  "_page_cache/3ea1ec0e0b3dbc20102ecbf89f062c4fba04ca32fca4b6dbeb6c298468913ba7.json",
+  "_page_cache/4ea5d5e605f80df83c976317a6077aff817974c1fbb5c2fc2add02fcdd8ceb08.json",
+  "_page_cache/544f24014ef78fb496b13d0c47f2052b4dedf50e8751473376a2ae3482cf02f6.json",
+  "_page_cache/68208137a795a4ca6255625570b713cd3e4449851349d9199279aeeb50d059c2.json",
+  "_page_cache/cb3c8b33efee1566317569a249d5168f76a6701b0276f12d1fdd9fe3e8be0b5a.json",
+  "_page_cache/fc00d055c5edc1c0495e6066ca8ed6da3d5544f8cae825106d9f42e563791d10.json",
+  "catalog_links.txt",
+  "download_links.txt",
+  "media.jsonl",
+  "pages.jsonl",
+  "presentations.jsonl",
+  "report.json"
+ ]
+}

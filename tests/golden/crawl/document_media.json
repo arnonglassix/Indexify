@@ -1,0 +1,315 @@
+{
+ "calls": [
+  [
+   "sitemap",
+   [
+    "https://help.example/help/index"
+   ]
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/index"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/index",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/scan.pdf"
+  ],
+  [
+   "download",
+   "https://help.example/help/scan.pdf"
+  ],
+  [
+   "document_media",
+   "https://help.example/help/scan.pdf"
+  ],
+  [
+   "pdf_pages",
+   "https://help.example/help/scan.pdf"
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/broken.pdf"
+  ],
+  [
+   "download",
+   "https://help.example/help/broken.pdf"
+  ],
+  [
+   "document_media",
+   "https://help.example/help/broken.pdf"
+  ],
+  [
+   "pdf_pages",
+   "https://help.example/help/broken.pdf"
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/media.pdf"
+  ],
+  [
+   "download",
+   "https://help.example/help/media.pdf"
+  ],
+  [
+   "document_media",
+   "https://help.example/help/media.pdf"
+  ],
+  [
+   "pdf_pages",
+   "https://help.example/help/media.pdf"
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/nomedia.pdf"
+  ],
+  [
+   "download",
+   "https://help.example/help/nomedia.pdf"
+  ],
+  [
+   "document_media",
+   "https://help.example/help/nomedia.pdf"
+  ],
+  [
+   "pdf_pages",
+   "https://help.example/help/nomedia.pdf"
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "sleep_polite"
+  ]
+ ],
+ "events": [
+  [
+   "crawl_start",
+   {
+    "resume": false,
+    "resumed": false,
+    "vendor": "Help"
+   }
+  ],
+  [
+   "crawl_done",
+   {
+    "boilerplate_blocks_removed": 0,
+    "catalog_coverage_pct": 0.0,
+    "catalog_missing": 0,
+    "catalog_pages": 0,
+    "checkpoint_path": "<out>\\Help\\checkpoint.json",
+    "downloads": 4,
+    "downloads_completed": 4,
+    "downloads_failed": 0,
+    "fetch_failures": 0,
+    "finish_reason": "queue_exhausted",
+    "http_not_modified": 0,
+    "kind": "content",
+    "page_words": 142,
+    "pages_captured": 4,
+    "pages_changed": 1,
+    "pages_crawled": 5,
+    "pages_reused": 0,
+    "pages_thin": 0,
+    "products_new": 0,
+    "products_total": 0,
+    "resumed": false,
+    "stopped": false,
+    "vendor": "Help"
+   }
+  ]
+ ],
+ "files": {
+  "catalog_entries.jsonl": null,
+  "catalog_links.txt": [],
+  "checkpoint.json": null,
+  "download_links.txt": [
+   "https://help.example/help/broken.pdf",
+   "https://help.example/help/media.pdf",
+   "https://help.example/help/nomedia.pdf",
+   "https://help.example/help/scan.pdf"
+  ],
+  "media.jsonl": [
+   {
+    "kind": "image",
+    "local_path": "downloads\\scan.pdf",
+    "provider": "pdf",
+    "url": "https://help.example/help/media.pdf#image"
+   },
+   {
+    "kind": "image",
+    "local_path": "downloads\\media.pdf",
+    "provider": "pdf",
+    "url": "https://help.example/help/media.pdf#image"
+   }
+  ],
+  "pages.jsonl": [
+   {
+    "changed_at": 1780000000,
+    "content_hash": "879a5927367ee6565918a3d12096ee61071e060adcc9bb0b1a8a3ecc217cb9de",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/index",
+    "images": [],
+    "lang": "en",
+    "markdown": "# Index\n\nFit the bracket flush against the frame and tighten both screws evenly until the plate no longer moves under firm hand pressure, then check it once more.\n\nCheck the alignment before drilling, because the mounting holes cannot be moved after the anchors have been seated in the wall.\n\n[Scan](https://help.example/help/scan.pdf)\n\n[Broken](https://help.example/help/broken.pdf)\n\n[Media](https://help.example/help/media.pdf)\n\n[No media](https://help.example/help/nomedia.pdf)",
+    "media": [],
+    "source": "dom",
+    "tables": 0,
+    "title": "Index",
+    "url": "https://help.example/help/index",
+    "word_count": 55
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "59ad1b2fc74287ded1bba7af67765d23ad4a49f1ae51902cc2ed3f8ebee96cfa",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/scan.pdf",
+    "images": [],
+    "lang": "",
+    "markdown": "scan",
+    "media": [
+     {
+      "kind": "image",
+      "local_path": "downloads\\scan.pdf",
+      "provider": "pdf",
+      "url": "https://help.example/help/media.pdf#image"
+     }
+    ],
+    "source": "pdf",
+    "tables": 0,
+    "title": "scan",
+    "url": "https://help.example/help/scan.pdf",
+    "word_count": 1
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "d76301ff5badfbc4e3d333f46a4f92220b412d872d8d917c431ff6cc860bc746",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/media.pdf#page=1",
+    "images": [],
+    "lang": "en",
+    "markdown": "Text of section 1 of the document Text of section 1 of the document Text of section 1 of the document Text of section 1 of the document Text of section 1 of the document Text of section 1 of the document ",
+    "media": [],
+    "source": "pdf",
+    "tables": 0,
+    "title": "Section 1 of media",
+    "url": "https://help.example/help/media.pdf#page=1",
+    "word_count": 43
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "d76301ff5badfbc4e3d333f46a4f92220b412d872d8d917c431ff6cc860bc746",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/nomedia.pdf#page=1",
+    "images": [],
+    "lang": "en",
+    "markdown": "Text of section 1 of the document Text of section 1 of the document Text of section 1 of the document Text of section 1 of the document Text of section 1 of the document Text of section 1 of the document ",
+    "media": [],
+    "source": "pdf",
+    "tables": 0,
+    "title": "Section 1 of nomedia",
+    "url": "https://help.example/help/nomedia.pdf#page=1",
+    "word_count": 43
+   }
+  ],
+  "presentations.jsonl": [],
+  "products.jsonl": null,
+  "report.json": {
+   "boilerplate_blocks_removed": 0,
+   "catalog_coverage_pct": 0.0,
+   "catalog_missing": 0,
+   "catalog_pages": 0,
+   "checkpoint_path": "<out>\\Help\\checkpoint.json",
+   "downloads": 4,
+   "downloads_completed": 4,
+   "downloads_failed": 0,
+   "fetch_failures": 0,
+   "finish_reason": "queue_exhausted",
+   "http_not_modified": 0,
+   "kind": "content",
+   "page_words": 142,
+   "pages_captured": 4,
+   "pages_changed": 1,
+   "pages_crawled": 5,
+   "pages_reused": 0,
+   "pages_thin": 0,
+   "products_new": 0,
+   "products_total": 0,
+   "resumed": false,
+   "stopped": false,
+   "vendor": "Help"
+  }
+ },
+ "healed": [],
+ "result": {
+  "boilerplate_blocks_removed": 0,
+  "catalog_coverage_pct": 0.0,
+  "catalog_missing": 0,
+  "catalog_pages": 0,
+  "checkpoint_path": "Help/checkpoint.json",
+  "downloads": 4,
+  "downloads_completed": 4,
+  "downloads_failed": 0,
+  "fetch_failures": 0,
+  "finish_reason": "queue_exhausted",
+  "http_not_modified": 0,
+  "kind": "content",
+  "page_words": 142,
+  "pages_captured": 4,
+  "pages_changed": 1,
+  "pages_crawled": 5,
+  "pages_reused": 0,
+  "pages_thin": 0,
+  "products_new": 0,
+  "products_total": 0,
+  "resumed": false,
+  "stopped": false,
+  "vendor": "Help"
+ },
+ "tree": [
+  "_page_cache/5b49744d7da12bf8b435a6bea156d0f932d0138b93f770cdb1a9949e14ab3140.json",
+  "_page_cache/68208137a795a4ca6255625570b713cd3e4449851349d9199279aeeb50d059c2.json",
+  "_page_cache/9d4c6c5e7021e3e9dc3b96b58eec859f94d4a0c13afaf99ed23dc9dc7db16fa9.json",
+  "_page_cache/a791da42d04325ebd321c432e830e0e04115528671ea744da3b8c78d6e313257.json",
+  "catalog_links.txt",
+  "download_links.txt",
+  "downloads/broken.pdf",
+  "downloads/media.pdf",
+  "downloads/nomedia.pdf",
+  "downloads/scan.pdf",
+  "media.jsonl",
+  "pages.jsonl",
+  "presentations.jsonl",
+  "report.json"
+ ]
+}

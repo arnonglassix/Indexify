@@ -1,0 +1,229 @@
+{
+ "calls": [
+  [
+   "sitemap",
+   [
+    "https://help.example/help/index"
+   ]
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/index"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/index",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://docs.other.example/manuals/index.html"
+  ],
+  [
+   "fetch",
+   "https://docs.other.example/manuals/index.html",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "download",
+   "https://docs.other.example/files/guide.pdf"
+  ],
+  [
+   "document_media",
+   "https://docs.other.example/files/guide.pdf"
+  ],
+  [
+   "pdf_pages",
+   "https://docs.other.example/files/guide.pdf"
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "download",
+   "https://docs.other.example/files/second.pdf"
+  ],
+  [
+   "document_media",
+   "https://docs.other.example/files/second.pdf"
+  ],
+  [
+   "pdf_pages",
+   "https://docs.other.example/files/second.pdf"
+  ],
+  [
+   "sleep_polite"
+  ]
+ ],
+ "events": [
+  [
+   "crawl_start",
+   {
+    "resume": false,
+    "resumed": false,
+    "vendor": "Help"
+   }
+  ],
+  [
+   "crawl_done",
+   {
+    "boilerplate_blocks_removed": 0,
+    "catalog_coverage_pct": 0.0,
+    "catalog_missing": 0,
+    "catalog_pages": 0,
+    "checkpoint_path": "<out>\\Help\\checkpoint.json",
+    "downloads": 2,
+    "downloads_completed": 2,
+    "downloads_failed": 0,
+    "fetch_failures": 0,
+    "finish_reason": "queue_exhausted",
+    "http_not_modified": 0,
+    "kind": "content",
+    "page_words": 130,
+    "pages_captured": 3,
+    "pages_changed": 2,
+    "pages_crawled": 2,
+    "pages_reused": 0,
+    "pages_thin": 0,
+    "products_new": 0,
+    "products_total": 0,
+    "resumed": false,
+    "stopped": false,
+    "vendor": "Help"
+   }
+  ]
+ ],
+ "files": {
+  "catalog_entries.jsonl": null,
+  "catalog_links.txt": [],
+  "checkpoint.json": null,
+  "download_links.txt": [
+   "https://docs.other.example/files/guide.pdf",
+   "https://docs.other.example/files/second.pdf"
+  ],
+  "media.jsonl": [],
+  "pages.jsonl": [
+   {
+    "changed_at": 1780000000,
+    "content_hash": "d76301ff5badfbc4e3d333f46a4f92220b412d872d8d917c431ff6cc860bc746",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://docs.other.example/files/guide.pdf#page=1",
+    "images": [],
+    "lang": "en",
+    "markdown": "Text of section 1 of the document Text of section 1 of the document Text of section 1 of the document Text of section 1 of the document Text of section 1 of the document Text of section 1 of the document ",
+    "media": [],
+    "source": "pdf",
+    "tables": 0,
+    "title": "Section 1 of guide",
+    "url": "https://docs.other.example/files/guide.pdf#page=1",
+    "word_count": 43
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "8712b32d1d0936877f4c0eecdb6e621533e1741d17b6c277b18626f21149040a",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://docs.other.example/files/guide.pdf#page=2",
+    "images": [],
+    "lang": "en",
+    "markdown": "Text of section 2 of the document Text of section 2 of the document Text of section 2 of the document Text of section 2 of the document Text of section 2 of the document Text of section 2 of the document ",
+    "media": [],
+    "source": "pdf",
+    "tables": 0,
+    "title": "Section 2 of guide",
+    "url": "https://docs.other.example/files/guide.pdf#page=2",
+    "word_count": 44
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "d76301ff5badfbc4e3d333f46a4f92220b412d872d8d917c431ff6cc860bc746",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://docs.other.example/files/second.pdf#page=1",
+    "images": [],
+    "lang": "en",
+    "markdown": "Text of section 1 of the document Text of section 1 of the document Text of section 1 of the document Text of section 1 of the document Text of section 1 of the document Text of section 1 of the document ",
+    "media": [],
+    "source": "pdf",
+    "tables": 0,
+    "title": "Section 1 of second",
+    "url": "https://docs.other.example/files/second.pdf#page=1",
+    "word_count": 43
+   }
+  ],
+  "presentations.jsonl": [],
+  "products.jsonl": null,
+  "report.json": {
+   "boilerplate_blocks_removed": 0,
+   "catalog_coverage_pct": 0.0,
+   "catalog_missing": 0,
+   "catalog_pages": 0,
+   "checkpoint_path": "<out>\\Help\\checkpoint.json",
+   "downloads": 2,
+   "downloads_completed": 2,
+   "downloads_failed": 0,
+   "fetch_failures": 0,
+   "finish_reason": "queue_exhausted",
+   "http_not_modified": 0,
+   "kind": "content",
+   "page_words": 130,
+   "pages_captured": 3,
+   "pages_changed": 2,
+   "pages_crawled": 2,
+   "pages_reused": 0,
+   "pages_thin": 0,
+   "products_new": 0,
+   "products_total": 0,
+   "resumed": false,
+   "stopped": false,
+   "vendor": "Help"
+  }
+ },
+ "healed": [],
+ "result": {
+  "boilerplate_blocks_removed": 0,
+  "catalog_coverage_pct": 0.0,
+  "catalog_missing": 0,
+  "catalog_pages": 0,
+  "checkpoint_path": "Help/checkpoint.json",
+  "downloads": 2,
+  "downloads_completed": 2,
+  "downloads_failed": 0,
+  "fetch_failures": 0,
+  "finish_reason": "queue_exhausted",
+  "http_not_modified": 0,
+  "kind": "content",
+  "page_words": 130,
+  "pages_captured": 3,
+  "pages_changed": 2,
+  "pages_crawled": 2,
+  "pages_reused": 0,
+  "pages_thin": 0,
+  "products_new": 0,
+  "products_total": 0,
+  "resumed": false,
+  "stopped": false,
+  "vendor": "Help"
+ },
+ "tree": [
+  "_page_cache/2677c1d1a7e60ab3d9787d25c20544cd461299fe9f101f5db5954c548d5cfa3a.json",
+  "_page_cache/45c8f49f5107607b05404b2512798ae280ac1ae2fa2c15a7ed0ff4874a215add.json",
+  "_page_cache/68208137a795a4ca6255625570b713cd3e4449851349d9199279aeeb50d059c2.json",
+  "_page_cache/dd280399772ae79961e1678b3c9e849d7653c913236c4bc87c51cc99fec1b2e2.json",
+  "catalog_links.txt",
+  "download_links.txt",
+  "downloads/guide.pdf",
+  "downloads/second.pdf",
+  "media.jsonl",
+  "pages.jsonl",
+  "presentations.jsonl",
+  "report.json"
+ ]
+}

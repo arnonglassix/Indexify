@@ -1,0 +1,394 @@
+{
+ "calls": [
+  [
+   "zendesk_api",
+   "https://shop.example/start"
+  ],
+  [
+   "fetch",
+   "https://shop.example/start",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/gone"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/gone",
+   []
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/files/brochure.pdf"
+  ],
+  [
+   "download",
+   "https://shop.example/files/brochure.pdf"
+  ],
+  [
+   "document_media",
+   "https://shop.example/files/brochure.pdf"
+  ],
+  [
+   "pdf_pages",
+   "https://shop.example/files/brochure.pdf"
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/about"
+  ],
+  [
+   "fetch",
+   "https://shop.example/about",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/b"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/b",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/a"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/a",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/catalog/all"
+  ],
+  [
+   "fetch",
+   "https://shop.example/catalog/all",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/c"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/c",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "sleep_polite"
+  ]
+ ],
+ "events": [
+  [
+   "crawl_start",
+   {
+    "resume": false,
+    "resumed": false,
+    "vendor": "Shop"
+   }
+  ],
+  [
+   "crawl_done",
+   {
+    "boilerplate_blocks_removed": 0,
+    "catalog_coverage_pct": 100.0,
+    "catalog_missing": 0,
+    "catalog_pages": 2,
+    "checkpoint_path": "<out>\\Shop\\checkpoint.json",
+    "downloads": 1,
+    "downloads_completed": 1,
+    "downloads_failed": 0,
+    "fetch_failures": 1,
+    "finish_reason": "queue_exhausted",
+    "http_not_modified": 0,
+    "kind": "catalog",
+    "page_words": 0,
+    "pages_captured": 0,
+    "pages_changed": 6,
+    "pages_crawled": 8,
+    "pages_reused": 0,
+    "pages_thin": 0,
+    "products_new": 5,
+    "products_total": 5,
+    "resumed": false,
+    "stopped": false,
+    "vendor": "Shop"
+   }
+  ]
+ ],
+ "files": {
+  "catalog_entries.jsonl": null,
+  "catalog_links.txt": [
+   "https://shop.example/catalog/all",
+   "https://shop.example/files/brochure.pdf"
+  ],
+  "checkpoint.json": null,
+  "download_links.txt": [
+   "https://shop.example/files/brochure.pdf"
+  ],
+  "media.jsonl": [],
+  "pages.jsonl": null,
+  "presentations.jsonl": [],
+  "products.jsonl": [
+   {
+    "availability": "",
+    "book_code": "",
+    "book_title": "",
+    "brand": "",
+    "breadcrumbs": [],
+    "catalog_from_url": false,
+    "catalog_number": "S-0",
+    "catalog_source": "extracted",
+    "content_type": "web_page",
+    "gtin": "",
+    "h1": "Start",
+    "image_url": "",
+    "image_urls": [],
+    "is_product_detail": true,
+    "jsonld_products": [],
+    "key_features": [],
+    "meta_description": "",
+    "model": "",
+    "mpn": "",
+    "og": {},
+    "og_image": "",
+    "price": "",
+    "price_currency": "",
+    "product_description": "Start Start SKU: S-0 Start in stock, price 19.90 All A B About Brochure Other site Gone App",
+    "product_name": "Start",
+    "sku": "S-0",
+    "source_platform": "Web",
+    "specifications_text": "",
+    "title": "Start",
+    "url": "https://shop.example/start"
+   },
+   {
+    "availability": "",
+    "book_code": "",
+    "book_title": "",
+    "brand": "",
+    "breadcrumbs": [],
+    "catalog_from_url": false,
+    "catalog_number": "B-2",
+    "catalog_source": "extracted",
+    "content_type": "web_page",
+    "gtin": "",
+    "h1": "Beta",
+    "image_url": "",
+    "image_urls": [],
+    "is_product_detail": true,
+    "jsonld_products": [],
+    "key_features": [],
+    "meta_description": "",
+    "model": "",
+    "mpn": "",
+    "og": {},
+    "og_image": "",
+    "price": "",
+    "price_currency": "",
+    "product_description": "Beta Beta SKU: B-2 Beta in stock, price 19.90 A again",
+    "product_name": "Beta",
+    "sku": "B-2",
+    "source_platform": "Web",
+    "specifications_text": "",
+    "title": "Beta",
+    "url": "https://shop.example/products/b"
+   },
+   {
+    "availability": "",
+    "book_code": "",
+    "book_title": "",
+    "brand": "",
+    "breadcrumbs": [],
+    "catalog_from_url": false,
+    "catalog_number": "A-1",
+    "catalog_source": "extracted",
+    "content_type": "web_page",
+    "gtin": "",
+    "h1": "Alpha",
+    "image_url": "",
+    "image_urls": [],
+    "is_product_detail": true,
+    "jsonld_products": [],
+    "key_features": [],
+    "meta_description": "",
+    "model": "",
+    "mpn": "",
+    "og": {},
+    "og_image": "",
+    "price": "",
+    "price_currency": "",
+    "product_description": "Alpha Alpha SKU: A-1 Alpha in stock, price 19.90",
+    "product_name": "Alpha",
+    "sku": "A-1",
+    "source_platform": "Web",
+    "specifications_text": "",
+    "title": "Alpha",
+    "url": "https://shop.example/products/a"
+   },
+   {
+    "availability": "",
+    "book_code": "",
+    "book_title": "",
+    "brand": "",
+    "breadcrumbs": [],
+    "catalog_from_url": false,
+    "catalog_number": "C-1",
+    "catalog_source": "extracted",
+    "content_type": "web_page",
+    "gtin": "",
+    "h1": "Catalog",
+    "image_url": "",
+    "image_urls": [],
+    "is_product_detail": true,
+    "jsonld_products": [],
+    "key_features": [],
+    "meta_description": "",
+    "model": "",
+    "mpn": "",
+    "og": {},
+    "og_image": "",
+    "price": "",
+    "price_currency": "",
+    "product_description": "Catalog Catalog SKU: C-1 Catalog in stock, price 19.90 C",
+    "product_name": "Catalog",
+    "sku": "C-1",
+    "source_platform": "Web",
+    "specifications_text": "",
+    "title": "Catalog",
+    "url": "https://shop.example/catalog/all"
+   },
+   {
+    "availability": "",
+    "book_code": "",
+    "book_title": "",
+    "brand": "",
+    "breadcrumbs": [],
+    "catalog_from_url": false,
+    "catalog_number": "G-3",
+    "catalog_source": "extracted",
+    "content_type": "web_page",
+    "gtin": "",
+    "h1": "Gamma",
+    "image_url": "",
+    "image_urls": [],
+    "is_product_detail": true,
+    "jsonld_products": [],
+    "key_features": [],
+    "meta_description": "",
+    "model": "",
+    "mpn": "",
+    "og": {},
+    "og_image": "",
+    "price": "",
+    "price_currency": "",
+    "product_description": "Gamma Gamma SKU: G-3 Gamma in stock, price 19.90",
+    "product_name": "Gamma",
+    "sku": "G-3",
+    "source_platform": "Web",
+    "specifications_text": "",
+    "title": "Gamma",
+    "url": "https://shop.example/products/c"
+   }
+  ],
+  "report.json": {
+   "boilerplate_blocks_removed": 0,
+   "catalog_coverage_pct": 100.0,
+   "catalog_missing": 0,
+   "catalog_pages": 2,
+   "checkpoint_path": "<out>\\Shop\\checkpoint.json",
+   "downloads": 1,
+   "downloads_completed": 1,
+   "downloads_failed": 0,
+   "fetch_failures": 1,
+   "finish_reason": "queue_exhausted",
+   "http_not_modified": 0,
+   "kind": "catalog",
+   "page_words": 0,
+   "pages_captured": 0,
+   "pages_changed": 6,
+   "pages_crawled": 8,
+   "pages_reused": 0,
+   "pages_thin": 0,
+   "products_new": 5,
+   "products_total": 5,
+   "resumed": false,
+   "stopped": false,
+   "vendor": "Shop"
+  }
+ },
+ "healed": [],
+ "result": {
+  "boilerplate_blocks_removed": 0,
+  "catalog_coverage_pct": 100.0,
+  "catalog_missing": 0,
+  "catalog_pages": 2,
+  "checkpoint_path": "Shop/checkpoint.json",
+  "downloads": 1,
+  "downloads_completed": 1,
+  "downloads_failed": 0,
+  "fetch_failures": 1,
+  "finish_reason": "queue_exhausted",
+  "http_not_modified": 0,
+  "kind": "catalog",
+  "page_words": 0,
+  "pages_captured": 0,
+  "pages_changed": 6,
+  "pages_crawled": 8,
+  "pages_reused": 0,
+  "pages_thin": 0,
+  "products_new": 5,
+  "products_total": 5,
+  "resumed": false,
+  "stopped": false,
+  "vendor": "Shop"
+ },
+ "tree": [
+  "_page_cache/06aed274728765c50e9723500304b6c6c09923a4d8e130ddab053eab7b30fc17.json",
+  "_page_cache/10c627ef182f8a6d2055276cbc9c8bde61be5cf79461fcf4de628c2e32e42dca.json",
+  "_page_cache/2447f1e649658b4b457f3e2070a5a8d0da54894ac44931dfbd5d14a246c4b0c8.json",
+  "_page_cache/254cddf6c647cb1919a21b44403fa9e3225e0e19ee5833ed1e358e17debcb5f0.json",
+  "_page_cache/3221db68e2470b897a38d51c1c3268f23aa30b5e51a058d95ff30839075585cf.json",
+  "_page_cache/c4a2517b875c587178d39bdfee2138267d5ad9dc55b1644a5fe15456a80f2258.json",
+  "_page_cache/dffa7e7a7b6f28da0d031f3c0d405f5c39fc1b74d56cfa09a11c66cc311f445a.json",
+  "catalog_links.txt",
+  "download_links.txt",
+  "downloads/brochure.pdf",
+  "html/06aed274728765c5.html",
+  "html/10c627ef182f8a6d.html",
+  "html/2447f1e649658b4b.html",
+  "html/254cddf6c647cb19.html",
+  "html/3221db68e2470b89.html",
+  "html/dffa7e7a7b6f28da.html",
+  "media.jsonl",
+  "presentations.jsonl",
+  "products.jsonl",
+  "report.json"
+ ]
+}

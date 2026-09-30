@@ -1,0 +1,533 @@
+{
+ "calls": [
+  [
+   "browser_open"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/start"
+  ],
+  [
+   "fetch",
+   "https://shop.example/start",
+   []
+  ],
+  [
+   "render",
+   "https://shop.example/start"
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/8"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/8",
+   []
+  ],
+  [
+   "render",
+   "https://shop.example/products/8"
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/7"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/7",
+   []
+  ],
+  [
+   "render",
+   "https://shop.example/products/7"
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/6"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/6",
+   []
+  ],
+  [
+   "render",
+   "https://shop.example/products/6"
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/5"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/5",
+   []
+  ],
+  [
+   "render",
+   "https://shop.example/products/5"
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/4"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/4",
+   []
+  ],
+  [
+   "render",
+   "https://shop.example/products/4"
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/3"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/3",
+   []
+  ],
+  [
+   "render",
+   "https://shop.example/products/3"
+  ],
+  [
+   "render",
+   "https://shop.example/products/3"
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/2"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/2",
+   []
+  ],
+  [
+   "render",
+   "https://shop.example/products/2"
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/1"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/1",
+   []
+  ],
+  [
+   "render",
+   "https://shop.example/products/1"
+  ],
+  [
+   "sleep_polite"
+  ]
+ ],
+ "events": [
+  [
+   "crawl_start",
+   {
+    "resume": false,
+    "resumed": false,
+    "vendor": "Shop"
+   }
+  ],
+  [
+   "crawl_done",
+   {
+    "boilerplate_blocks_removed": 0,
+    "catalog_coverage_pct": 37.5,
+    "catalog_missing": 5,
+    "catalog_pages": 0,
+    "checkpoint_path": "<out>\\Shop\\checkpoint.json",
+    "downloads": 0,
+    "downloads_completed": 0,
+    "downloads_failed": 0,
+    "fetch_failures": 0,
+    "finish_reason": "queue_exhausted",
+    "http_not_modified": 0,
+    "kind": "catalog",
+    "page_words": 0,
+    "pages_captured": 0,
+    "pages_changed": 9,
+    "pages_crawled": 9,
+    "pages_reused": 0,
+    "pages_thin": 0,
+    "products_new": 8,
+    "products_total": 8,
+    "resumed": false,
+    "stopped": false,
+    "vendor": "Shop"
+   }
+  ]
+ ],
+ "files": {
+  "catalog_entries.jsonl": null,
+  "catalog_links.txt": [],
+  "checkpoint.json": null,
+  "download_links.txt": [],
+  "media.jsonl": [],
+  "pages.jsonl": null,
+  "presentations.jsonl": [],
+  "products.jsonl": [
+   {
+    "availability": "",
+    "book_code": "",
+    "book_title": "",
+    "brand": "",
+    "breadcrumbs": [],
+    "catalog_from_url": false,
+    "catalog_number": "",
+    "catalog_source": "",
+    "content_type": "web_page",
+    "gtin": "",
+    "h1": "",
+    "image_url": "",
+    "image_urls": [],
+    "is_product_detail": true,
+    "jsonld_products": [],
+    "key_features": [],
+    "meta_description": "",
+    "model": "",
+    "mpn": "",
+    "og": {},
+    "og_image": "",
+    "price": "",
+    "price_currency": "",
+    "product_description": "",
+    "product_name": "",
+    "sku": "",
+    "source_platform": "Web",
+    "specifications_text": "",
+    "title": "",
+    "url": "https://shop.example/products/8"
+   },
+   {
+    "availability": "",
+    "book_code": "",
+    "book_title": "",
+    "brand": "",
+    "breadcrumbs": [],
+    "catalog_from_url": false,
+    "catalog_number": "",
+    "catalog_source": "",
+    "content_type": "web_page",
+    "gtin": "",
+    "h1": "",
+    "image_url": "",
+    "image_urls": [],
+    "is_product_detail": true,
+    "jsonld_products": [],
+    "key_features": [],
+    "meta_description": "",
+    "model": "",
+    "mpn": "",
+    "og": {},
+    "og_image": "",
+    "price": "",
+    "price_currency": "",
+    "product_description": "",
+    "product_name": "",
+    "sku": "",
+    "source_platform": "Web",
+    "specifications_text": "",
+    "title": "",
+    "url": "https://shop.example/products/7"
+   },
+   {
+    "availability": "",
+    "book_code": "",
+    "book_title": "",
+    "brand": "",
+    "breadcrumbs": [],
+    "catalog_from_url": false,
+    "catalog_number": "",
+    "catalog_source": "",
+    "content_type": "web_page",
+    "gtin": "",
+    "h1": "Bare three",
+    "image_url": "",
+    "image_urls": [],
+    "is_product_detail": true,
+    "jsonld_products": [],
+    "key_features": [],
+    "meta_description": "",
+    "model": "",
+    "mpn": "",
+    "og": {},
+    "og_image": "",
+    "price": "",
+    "price_currency": "",
+    "product_description": "Bare three",
+    "product_name": "Bare three",
+    "sku": "",
+    "source_platform": "Web",
+    "specifications_text": "",
+    "title": "",
+    "url": "https://shop.example/products/6"
+   },
+   {
+    "availability": "",
+    "book_code": "",
+    "book_title": "",
+    "brand": "",
+    "breadcrumbs": [],
+    "catalog_from_url": false,
+    "catalog_number": "",
+    "catalog_source": "",
+    "content_type": "web_page",
+    "gtin": "",
+    "h1": "Bare too",
+    "image_url": "",
+    "image_urls": [],
+    "is_product_detail": true,
+    "jsonld_products": [],
+    "key_features": [],
+    "meta_description": "",
+    "model": "",
+    "mpn": "",
+    "og": {},
+    "og_image": "",
+    "price": "",
+    "price_currency": "",
+    "product_description": "Bare too",
+    "product_name": "Bare too",
+    "sku": "",
+    "source_platform": "Web",
+    "specifications_text": "",
+    "title": "",
+    "url": "https://shop.example/products/5"
+   },
+   {
+    "availability": "",
+    "book_code": "",
+    "book_title": "",
+    "brand": "",
+    "breadcrumbs": [],
+    "catalog_from_url": false,
+    "catalog_number": "R-4",
+    "catalog_source": "extracted",
+    "content_type": "web_page",
+    "gtin": "",
+    "h1": "Rendered four",
+    "image_url": "",
+    "image_urls": [],
+    "is_product_detail": true,
+    "jsonld_products": [],
+    "key_features": [],
+    "meta_description": "",
+    "model": "",
+    "mpn": "",
+    "og": {},
+    "og_image": "",
+    "price": "",
+    "price_currency": "",
+    "product_description": "Rendered four Rendered four SKU: R-4 Rendered four in stock, price 19.90 Full description of the fourth product with many words to score well",
+    "product_name": "Rendered four",
+    "sku": "R-4",
+    "source_platform": "Web",
+    "specifications_text": "",
+    "title": "Rendered four",
+    "url": "https://shop.example/products/4"
+   },
+   {
+    "availability": "",
+    "book_code": "",
+    "book_title": "",
+    "brand": "",
+    "breadcrumbs": [],
+    "catalog_from_url": false,
+    "catalog_number": "",
+    "catalog_source": "",
+    "content_type": "web_page",
+    "gtin": "",
+    "h1": "",
+    "image_url": "",
+    "image_urls": [],
+    "is_product_detail": true,
+    "jsonld_products": [],
+    "key_features": [],
+    "meta_description": "",
+    "model": "",
+    "mpn": "",
+    "og": {},
+    "og_image": "",
+    "price": "",
+    "price_currency": "",
+    "product_description": "",
+    "product_name": "",
+    "sku": "",
+    "source_platform": "Web",
+    "specifications_text": "",
+    "title": "",
+    "url": "https://shop.example/products/3"
+   },
+   {
+    "availability": "",
+    "book_code": "",
+    "book_title": "",
+    "brand": "",
+    "breadcrumbs": [],
+    "catalog_from_url": false,
+    "catalog_number": "R-2",
+    "catalog_source": "extracted",
+    "content_type": "web_page",
+    "gtin": "",
+    "h1": "Rendered two",
+    "image_url": "",
+    "image_urls": [],
+    "is_product_detail": true,
+    "jsonld_products": [],
+    "key_features": [],
+    "meta_description": "",
+    "model": "",
+    "mpn": "",
+    "og": {},
+    "og_image": "",
+    "price": "",
+    "price_currency": "",
+    "product_description": "Rendered two Rendered two SKU: R-2 Rendered two in stock, price 19.90",
+    "product_name": "Rendered two",
+    "sku": "R-2",
+    "source_platform": "Web",
+    "specifications_text": "",
+    "title": "Rendered two",
+    "url": "https://shop.example/products/2"
+   },
+   {
+    "availability": "",
+    "book_code": "",
+    "book_title": "",
+    "brand": "",
+    "breadcrumbs": [],
+    "catalog_from_url": false,
+    "catalog_number": "R-1",
+    "catalog_source": "extracted",
+    "content_type": "web_page",
+    "gtin": "",
+    "h1": "Rendered one",
+    "image_url": "",
+    "image_urls": [],
+    "is_product_detail": true,
+    "jsonld_products": [],
+    "key_features": [],
+    "meta_description": "",
+    "model": "",
+    "mpn": "",
+    "og": {},
+    "og_image": "",
+    "price": "",
+    "price_currency": "",
+    "product_description": "Rendered one Rendered one SKU: R-1 Rendered one in stock, price 19.90",
+    "product_name": "Rendered one",
+    "sku": "R-1",
+    "source_platform": "Web",
+    "specifications_text": "",
+    "title": "Rendered one",
+    "url": "https://shop.example/products/1"
+   }
+  ],
+  "report.json": {
+   "boilerplate_blocks_removed": 0,
+   "catalog_coverage_pct": 37.5,
+   "catalog_missing": 5,
+   "catalog_pages": 0,
+   "checkpoint_path": "<out>\\Shop\\checkpoint.json",
+   "downloads": 0,
+   "downloads_completed": 0,
+   "downloads_failed": 0,
+   "fetch_failures": 0,
+   "finish_reason": "queue_exhausted",
+   "http_not_modified": 0,
+   "kind": "catalog",
+   "page_words": 0,
+   "pages_captured": 0,
+   "pages_changed": 9,
+   "pages_crawled": 9,
+   "pages_reused": 0,
+   "pages_thin": 0,
+   "products_new": 8,
+   "products_total": 8,
+   "resumed": false,
+   "stopped": false,
+   "vendor": "Shop"
+  }
+ },
+ "healed": [
+  [
+   "Shop",
+   9
+  ]
+ ],
+ "result": {
+  "boilerplate_blocks_removed": 0,
+  "catalog_coverage_pct": 37.5,
+  "catalog_missing": 5,
+  "catalog_pages": 0,
+  "checkpoint_path": "Shop/checkpoint.json",
+  "downloads": 0,
+  "downloads_completed": 0,
+  "downloads_failed": 0,
+  "fetch_failures": 0,
+  "finish_reason": "queue_exhausted",
+  "http_not_modified": 0,
+  "kind": "catalog",
+  "page_words": 0,
+  "pages_captured": 0,
+  "pages_changed": 9,
+  "pages_crawled": 9,
+  "pages_reused": 0,
+  "pages_thin": 0,
+  "products_new": 8,
+  "products_total": 8,
+  "resumed": false,
+  "stopped": false,
+  "vendor": "Shop"
+ },
+ "tree": [
+  "_page_cache/10c627ef182f8a6d2055276cbc9c8bde61be5cf79461fcf4de628c2e32e42dca.json",
+  "_page_cache/26c394e99d16772d1b5c85eb561edf1923ec0b4b2ddbce5ab7bf2b41b41dfcb4.json",
+  "_page_cache/405bcb7c2334f5781953f16e94864bb60f6448039bd7413ce362eb2e5cb447b3.json",
+  "_page_cache/4686bfed6e54a687608cde6438ff58f3e3d5fbc890d128fdd8a4c463d566d1f4.json",
+  "_page_cache/5d49909e405dd71582d7697e3338b22315043e460a891f0925bfecc15089d73b.json",
+  "_page_cache/630354ffa2bfccee423f86a25bba0919fb37008515d06aaad982175d668d5998.json",
+  "_page_cache/6c3feedec38675e06e3c3659a86c2e8ffcc2127c0293abdc096264f914c064fc.json",
+  "_page_cache/8edd7a14c5597586a5b65f3daaba30fef734f6cf2741fdd4d12005c8f6c935a5.json",
+  "_page_cache/f0c67264ca9fc6fbf58f538418bbfb1c3ed5535ab583de675a6847f2570e2481.json",
+  "catalog_links.txt",
+  "download_links.txt",
+  "media.jsonl",
+  "presentations.jsonl",
+  "products.jsonl",
+  "report.json"
+ ]
+}

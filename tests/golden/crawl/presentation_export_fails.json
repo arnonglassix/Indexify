@@ -1,0 +1,231 @@
+{
+ "calls": [
+  [
+   "sitemap",
+   [
+    "https://help.example/help/index",
+    "https://help.example/help/start.pptx"
+   ]
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/index"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/index",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/start.pptx"
+  ],
+  [
+   "presentation",
+   "https://help.example/help/start.pptx"
+  ],
+  [
+   "presentation",
+   "https://help.example/help/deck.pptx"
+  ],
+  [
+   "presentation",
+   "https://help.example/help/other.ppt"
+  ]
+ ],
+ "events": [
+  [
+   "crawl_start",
+   {
+    "resume": false,
+    "resumed": false,
+    "vendor": "Help"
+   }
+  ],
+  [
+   "crawl_done",
+   {
+    "boilerplate_blocks_removed": 0,
+    "catalog_coverage_pct": 0.0,
+    "catalog_missing": 0,
+    "catalog_pages": 0,
+    "checkpoint_path": "<out>\\Help\\checkpoint.json",
+    "downloads": 2,
+    "downloads_completed": 2,
+    "downloads_failed": 0,
+    "fetch_failures": 0,
+    "finish_reason": "queue_exhausted",
+    "http_not_modified": 0,
+    "kind": "content",
+    "page_words": 52,
+    "pages_captured": 1,
+    "pages_changed": 1,
+    "pages_crawled": 2,
+    "pages_reused": 0,
+    "pages_thin": 0,
+    "products_new": 0,
+    "products_total": 0,
+    "resumed": false,
+    "stopped": false,
+    "vendor": "Help"
+   }
+  ]
+ ],
+ "files": {
+  "catalog_entries.jsonl": null,
+  "catalog_links.txt": [],
+  "checkpoint.json": null,
+  "download_links.txt": [
+   "https://help.example/help/deck.pptx",
+   "https://help.example/help/other.ppt"
+  ],
+  "media.jsonl": [],
+  "pages.jsonl": [
+   {
+    "changed_at": 1780000000,
+    "content_hash": "22fed07f81030ef3fd347243bacc3d8215527f44952482cdbc5fabeaa74241c8",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/start.pptx",
+    "images": [],
+    "lang": "",
+    "markdown": "start.pptx",
+    "media": [],
+    "source": "presentation_pending",
+    "tables": 0,
+    "title": "start.pptx",
+    "url": "https://help.example/help/start.pptx",
+    "word_count": 1
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "dbdb4f3ad8e7b716b62dce1e1a12e3401122ff938fc2b0bc254326af8e78b646",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/index",
+    "images": [],
+    "lang": "en",
+    "markdown": "# Index\n\nFit the bracket flush against the frame and tighten both screws evenly until the plate no longer moves under firm hand pressure, then check it once more.\n\nCheck the alignment before drilling, because the mounting holes cannot be moved after the anchors have been seated in the wall.\n\n[Deck](https://help.example/help/deck.pptx)\n\n[Other](https://help.example/help/other.ppt)",
+    "media": [],
+    "source": "dom",
+    "tables": 0,
+    "title": "Index",
+    "url": "https://help.example/help/index",
+    "word_count": 52
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "412f22d9294e62fe8aabcc1c324b5beed4220324aad67ebc9416930463b6d521",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/deck.pptx",
+    "images": [],
+    "lang": "",
+    "markdown": "deck.pptx",
+    "media": [],
+    "source": "presentation_pending",
+    "tables": 0,
+    "title": "deck.pptx",
+    "url": "https://help.example/help/deck.pptx",
+    "word_count": 1
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "b80ea6d0f5a1e5111202ea74f75f8003bf089610478e2488c6a2e8d516b3080c",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/other.ppt",
+    "images": [],
+    "lang": "",
+    "markdown": "other.ppt",
+    "media": [],
+    "source": "presentation_pending",
+    "tables": 0,
+    "title": "other.ppt",
+    "url": "https://help.example/help/other.ppt",
+    "word_count": 1
+   }
+  ],
+  "presentations.jsonl": [
+   {
+    "error": "המצגת אינה זמינה לייבוא ציבורי, חסומה לייצוא או אינה תקינה",
+    "title": "start.pptx",
+    "url": "https://help.example/help/start.pptx"
+   },
+   {
+    "error": "המצגת אינה זמינה לייבוא ציבורי, חסומה לייצוא או אינה תקינה",
+    "title": "deck.pptx",
+    "url": "https://help.example/help/deck.pptx"
+   },
+   {
+    "error": "המצגת אינה זמינה לייבוא ציבורי, חסומה לייצוא או אינה תקינה",
+    "title": "other.ppt",
+    "url": "https://help.example/help/other.ppt"
+   }
+  ],
+  "products.jsonl": null,
+  "report.json": {
+   "boilerplate_blocks_removed": 0,
+   "catalog_coverage_pct": 0.0,
+   "catalog_missing": 0,
+   "catalog_pages": 0,
+   "checkpoint_path": "<out>\\Help\\checkpoint.json",
+   "downloads": 2,
+   "downloads_completed": 2,
+   "downloads_failed": 0,
+   "fetch_failures": 0,
+   "finish_reason": "queue_exhausted",
+   "http_not_modified": 0,
+   "kind": "content",
+   "page_words": 52,
+   "pages_captured": 1,
+   "pages_changed": 1,
+   "pages_crawled": 2,
+   "pages_reused": 0,
+   "pages_thin": 0,
+   "products_new": 0,
+   "products_total": 0,
+   "resumed": false,
+   "stopped": false,
+   "vendor": "Help"
+  }
+ },
+ "healed": [],
+ "result": {
+  "boilerplate_blocks_removed": 0,
+  "catalog_coverage_pct": 0.0,
+  "catalog_missing": 0,
+  "catalog_pages": 0,
+  "checkpoint_path": "Help/checkpoint.json",
+  "downloads": 2,
+  "downloads_completed": 2,
+  "downloads_failed": 0,
+  "fetch_failures": 0,
+  "finish_reason": "queue_exhausted",
+  "http_not_modified": 0,
+  "kind": "content",
+  "page_words": 52,
+  "pages_captured": 1,
+  "pages_changed": 1,
+  "pages_crawled": 2,
+  "pages_reused": 0,
+  "pages_thin": 0,
+  "products_new": 0,
+  "products_total": 0,
+  "resumed": false,
+  "stopped": false,
+  "vendor": "Help"
+ },
+ "tree": [
+  "_page_cache/68208137a795a4ca6255625570b713cd3e4449851349d9199279aeeb50d059c2.json",
+  "catalog_links.txt",
+  "download_links.txt",
+  "media.jsonl",
+  "pages.jsonl",
+  "presentations.jsonl",
+  "report.json"
+ ]
+}

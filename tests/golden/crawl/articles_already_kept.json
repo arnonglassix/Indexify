@@ -1,0 +1,153 @@
+{
+ "calls": [
+  [
+   "zendesk_articles",
+   "https://support.example/hc/en-us/categories/1-Help"
+  ],
+  [
+   "zendesk_api",
+   "https://support.example/hc/en-us/categories/1-Help"
+  ],
+  [
+   "sitemap",
+   [
+    "https://support.example/hc/en-us/categories/1-Help"
+   ]
+  ]
+ ],
+ "events": [
+  [
+   "crawl_start",
+   {
+    "resume": true,
+    "resumed": false,
+    "vendor": "Zen"
+   }
+  ],
+  [
+   "zendesk_articles",
+   {
+    "articles": 2,
+    "limited": false,
+    "pages_captured": 1,
+    "vendor": "Zen"
+   }
+  ],
+  [
+   "crawl_done",
+   {
+    "boilerplate_blocks_removed": 0,
+    "catalog_coverage_pct": 0.0,
+    "catalog_missing": 0,
+    "catalog_pages": 0,
+    "checkpoint_path": "<out>\\Zen\\checkpoint.json",
+    "downloads": 0,
+    "downloads_completed": 0,
+    "downloads_failed": 0,
+    "fetch_failures": 0,
+    "finish_reason": "queue_exhausted",
+    "http_not_modified": 0,
+    "kind": "content",
+    "page_words": 44,
+    "pages_captured": 1,
+    "pages_changed": 0,
+    "pages_crawled": 1,
+    "pages_reused": 0,
+    "pages_thin": 0,
+    "products_new": 0,
+    "products_total": 0,
+    "resumed": false,
+    "stopped": false,
+    "vendor": "Zen"
+   }
+  ]
+ ],
+ "files": {
+  "catalog_entries.jsonl": null,
+  "catalog_links.txt": [],
+  "checkpoint.json": null,
+  "download_links.txt": [],
+  "media.jsonl": null,
+  "pages.jsonl": [
+   {
+    "source": "zendesk_api",
+    "url": "https://support.example/hc/en-us/articles/1-first"
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "7d5619535a2fd1fc27aacef52de922a94886864706742994e1ccf50d14cbaf00",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://support.example/hc/en-us/articles/2-second",
+    "images": [],
+    "lang": "en",
+    "markdown": "# Zen | Second\n\nReset the device by holding the button for ten seconds. Reset the device by holding the button for ten seconds. Reset the device by holding the button for ten seconds. Reset the device by holding the button for ten seconds.",
+    "media": [],
+    "source": "zendesk_api",
+    "tables": 0,
+    "title": "Zen | Second",
+    "url": "https://support.example/hc/en-us/articles/2-second",
+    "word_count": 44
+   }
+  ],
+  "presentations.jsonl": null,
+  "products.jsonl": null,
+  "report.json": {
+   "boilerplate_blocks_removed": 0,
+   "catalog_coverage_pct": 0.0,
+   "catalog_missing": 0,
+   "catalog_pages": 0,
+   "checkpoint_path": "<out>\\Zen\\checkpoint.json",
+   "downloads": 0,
+   "downloads_completed": 0,
+   "downloads_failed": 0,
+   "fetch_failures": 0,
+   "finish_reason": "queue_exhausted",
+   "http_not_modified": 0,
+   "kind": "content",
+   "page_words": 44,
+   "pages_captured": 1,
+   "pages_changed": 0,
+   "pages_crawled": 1,
+   "pages_reused": 0,
+   "pages_thin": 0,
+   "products_new": 0,
+   "products_total": 0,
+   "resumed": false,
+   "stopped": false,
+   "vendor": "Zen"
+  }
+ },
+ "healed": [],
+ "result": {
+  "boilerplate_blocks_removed": 0,
+  "catalog_coverage_pct": 0.0,
+  "catalog_missing": 0,
+  "catalog_pages": 0,
+  "checkpoint_path": "Zen/checkpoint.json",
+  "downloads": 0,
+  "downloads_completed": 0,
+  "downloads_failed": 0,
+  "fetch_failures": 0,
+  "finish_reason": "queue_exhausted",
+  "http_not_modified": 0,
+  "kind": "content",
+  "page_words": 44,
+  "pages_captured": 1,
+  "pages_changed": 0,
+  "pages_crawled": 1,
+  "pages_reused": 0,
+  "pages_thin": 0,
+  "products_new": 0,
+  "products_total": 0,
+  "resumed": false,
+  "stopped": false,
+  "vendor": "Zen"
+ },
+ "tree": [
+  "catalog_links.txt",
+  "download_links.txt",
+  "pages.jsonl",
+  "report.json"
+ ]
+}

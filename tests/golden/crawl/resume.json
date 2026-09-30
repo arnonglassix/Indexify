@@ -1,0 +1,233 @@
+{
+ "calls": [
+  [
+   "zendesk_api",
+   "https://shop.example/products/p2"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/p2",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/p3"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/p3",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "download",
+   "https://shop.example/files/a.pdf"
+  ],
+  [
+   "document_media",
+   "https://shop.example/files/a.pdf"
+  ],
+  [
+   "pdf_pages",
+   "https://shop.example/files/a.pdf"
+  ],
+  [
+   "sleep_polite"
+  ]
+ ],
+ "events": [
+  [
+   "crawl_start",
+   {
+    "resume": true,
+    "resumed": true,
+    "vendor": "Shop"
+   }
+  ],
+  [
+   "crawl_done",
+   {
+    "boilerplate_blocks_removed": 0,
+    "catalog_coverage_pct": 100.0,
+    "catalog_missing": 0,
+    "catalog_pages": 1,
+    "checkpoint_path": "<out>\\Shop\\checkpoint.json",
+    "downloads": 1,
+    "downloads_completed": 1,
+    "downloads_failed": 0,
+    "fetch_failures": 0,
+    "finish_reason": "queue_exhausted",
+    "http_not_modified": 0,
+    "kind": "catalog",
+    "page_words": 0,
+    "pages_captured": 0,
+    "pages_changed": 2,
+    "pages_crawled": 7,
+    "pages_reused": 0,
+    "pages_thin": 0,
+    "products_new": 2,
+    "products_total": 3,
+    "resumed": true,
+    "stopped": false,
+    "vendor": "Shop"
+   }
+  ]
+ ],
+ "files": {
+  "catalog_entries.jsonl": null,
+  "catalog_links.txt": [
+   "https://shop.example/catalog/x"
+  ],
+  "checkpoint.json": null,
+  "download_links.txt": [
+   "https://shop.example/files/a.pdf"
+  ],
+  "media.jsonl": [],
+  "pages.jsonl": [
+   {
+    "source": "pdf",
+    "url": "https://shop.example/doc.pdf#page=2"
+   }
+  ],
+  "presentations.jsonl": null,
+  "products.jsonl": [
+   {
+    "catalog_number": "P-1",
+    "product_name": "First",
+    "url": "https://shop.example/products/p1"
+   },
+   {
+    "availability": "",
+    "book_code": "",
+    "book_title": "",
+    "brand": "",
+    "breadcrumbs": [],
+    "catalog_from_url": false,
+    "catalog_number": "P-2",
+    "catalog_source": "extracted",
+    "content_type": "web_page",
+    "gtin": "",
+    "h1": "Second",
+    "image_url": "",
+    "image_urls": [],
+    "is_product_detail": true,
+    "jsonld_products": [],
+    "key_features": [],
+    "meta_description": "",
+    "model": "",
+    "mpn": "",
+    "og": {},
+    "og_image": "",
+    "price": "",
+    "price_currency": "",
+    "product_description": "Second Second SKU: P-2 Second in stock, price 19.90 Third",
+    "product_name": "Second",
+    "sku": "P-2",
+    "source_platform": "Web",
+    "specifications_text": "",
+    "title": "Second",
+    "url": "https://shop.example/products/p2"
+   },
+   {
+    "availability": "",
+    "book_code": "",
+    "book_title": "",
+    "brand": "",
+    "breadcrumbs": [],
+    "catalog_from_url": false,
+    "catalog_number": "P-3",
+    "catalog_source": "extracted",
+    "content_type": "web_page",
+    "gtin": "",
+    "h1": "Third",
+    "image_url": "",
+    "image_urls": [],
+    "is_product_detail": true,
+    "jsonld_products": [],
+    "key_features": [],
+    "meta_description": "",
+    "model": "",
+    "mpn": "",
+    "og": {},
+    "og_image": "",
+    "price": "",
+    "price_currency": "",
+    "product_description": "Third Third SKU: P-3 Third in stock, price 19.90",
+    "product_name": "Third",
+    "sku": "P-3",
+    "source_platform": "Web",
+    "specifications_text": "",
+    "title": "Third",
+    "url": "https://shop.example/products/p3"
+   }
+  ],
+  "report.json": {
+   "boilerplate_blocks_removed": 0,
+   "catalog_coverage_pct": 100.0,
+   "catalog_missing": 0,
+   "catalog_pages": 1,
+   "checkpoint_path": "<out>\\Shop\\checkpoint.json",
+   "downloads": 1,
+   "downloads_completed": 1,
+   "downloads_failed": 0,
+   "fetch_failures": 0,
+   "finish_reason": "queue_exhausted",
+   "http_not_modified": 0,
+   "kind": "catalog",
+   "page_words": 0,
+   "pages_captured": 0,
+   "pages_changed": 2,
+   "pages_crawled": 7,
+   "pages_reused": 0,
+   "pages_thin": 0,
+   "products_new": 2,
+   "products_total": 3,
+   "resumed": true,
+   "stopped": false,
+   "vendor": "Shop"
+  }
+ },
+ "healed": [],
+ "result": {
+  "boilerplate_blocks_removed": 0,
+  "catalog_coverage_pct": 100.0,
+  "catalog_missing": 0,
+  "catalog_pages": 1,
+  "checkpoint_path": "Shop/checkpoint.json",
+  "downloads": 1,
+  "downloads_completed": 1,
+  "downloads_failed": 0,
+  "fetch_failures": 0,
+  "finish_reason": "queue_exhausted",
+  "http_not_modified": 0,
+  "kind": "catalog",
+  "page_words": 0,
+  "pages_captured": 0,
+  "pages_changed": 2,
+  "pages_crawled": 7,
+  "pages_reused": 0,
+  "pages_thin": 0,
+  "products_new": 2,
+  "products_total": 3,
+  "resumed": true,
+  "stopped": false,
+  "vendor": "Shop"
+ },
+ "tree": [
+  "_page_cache/0f06d0861fe1f7806fcea644d6fc2f097f9f65d3f69332aaba8782928e62be6c.json",
+  "_page_cache/e2b82b4b71932c7cec6790f73eada3b67488415a8be4a4b7bcb24af3ebfa0ac9.json",
+  "_page_cache/eb2ae48bc2436001b6698f79d6d30b1c469d74bc83692d7fd93a04e57104fce0.json",
+  "catalog_links.txt",
+  "download_links.txt",
+  "downloads/a.pdf",
+  "media.jsonl",
+  "pages.jsonl",
+  "products.jsonl",
+  "report.json"
+ ]
+}

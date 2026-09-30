@@ -1,0 +1,185 @@
+{
+ "calls": [
+  [
+   "sitemap",
+   [
+    "https://help.example/help/index"
+   ]
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/index"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/index",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/blocked"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/challenge",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/api-1",
+   []
+  ],
+  [
+   "sleep_polite"
+  ]
+ ],
+ "events": [
+  [
+   "crawl_start",
+   {
+    "resume": false,
+    "resumed": false,
+    "vendor": "Help"
+   }
+  ],
+  [
+   "crawl_done",
+   {
+    "boilerplate_blocks_removed": 0,
+    "catalog_coverage_pct": 0.0,
+    "catalog_missing": 0,
+    "catalog_pages": 0,
+    "checkpoint_path": "<out>\\Help\\checkpoint.json",
+    "downloads": 0,
+    "downloads_completed": 0,
+    "downloads_failed": 0,
+    "fetch_failures": 0,
+    "finish_reason": "queue_exhausted",
+    "http_not_modified": 0,
+    "kind": "content",
+    "page_words": 105,
+    "pages_captured": 2,
+    "pages_changed": 3,
+    "pages_crawled": 4,
+    "pages_reused": 0,
+    "pages_thin": 1,
+    "products_new": 0,
+    "products_total": 0,
+    "resumed": false,
+    "stopped": false,
+    "vendor": "Help"
+   }
+  ]
+ ],
+ "files": {
+  "catalog_entries.jsonl": null,
+  "catalog_links.txt": [],
+  "checkpoint.json": null,
+  "download_links.txt": [],
+  "media.jsonl": [],
+  "pages.jsonl": [
+   {
+    "changed_at": 1780000000,
+    "content_hash": "70b56d19c6c201368d6c5b314e7ef8e653c7ccf72312e8f876d100a914239cdb",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/index",
+    "images": [],
+    "lang": "en",
+    "markdown": "# Index\n\nFit the bracket flush against the frame and tighten both screws evenly until the plate no longer moves under firm hand pressure, then check it once more.\n\nCheck the alignment before drilling, because the mounting holes cannot be moved after the anchors have been seated in the wall.\n\n[Blocked](https://help.example/help/blocked)\n\n[Challenge](https://help.example/help/challenge)",
+    "media": [],
+    "source": "dom",
+    "tables": 0,
+    "title": "Index",
+    "url": "https://help.example/help/index",
+    "word_count": 52
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "d819ff973463551187bf39b01674446fd0535ab55e3efdf4f8f0a9998bee7ab3",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/api-1",
+    "images": [],
+    "lang": "en",
+    "markdown": "# Found through the API\n\nFit the bracket flush against the frame and tighten both screws evenly until the plate no longer moves under firm hand pressure, then check it once more.\n\nCheck the alignment before drilling, because the mounting holes cannot be moved after the anchors have been seated in the wall.",
+    "media": [],
+    "source": "dom",
+    "tables": 0,
+    "title": "Found through the API",
+    "url": "https://help.example/help/api-1",
+    "word_count": 53
+   }
+  ],
+  "presentations.jsonl": [],
+  "products.jsonl": null,
+  "report.json": {
+   "boilerplate_blocks_removed": 0,
+   "catalog_coverage_pct": 0.0,
+   "catalog_missing": 0,
+   "catalog_pages": 0,
+   "checkpoint_path": "<out>\\Help\\checkpoint.json",
+   "downloads": 0,
+   "downloads_completed": 0,
+   "downloads_failed": 0,
+   "fetch_failures": 0,
+   "finish_reason": "queue_exhausted",
+   "http_not_modified": 0,
+   "kind": "content",
+   "page_words": 105,
+   "pages_captured": 2,
+   "pages_changed": 3,
+   "pages_crawled": 4,
+   "pages_reused": 0,
+   "pages_thin": 1,
+   "products_new": 0,
+   "products_total": 0,
+   "resumed": false,
+   "stopped": false,
+   "vendor": "Help"
+  }
+ },
+ "healed": [],
+ "result": {
+  "boilerplate_blocks_removed": 0,
+  "catalog_coverage_pct": 0.0,
+  "catalog_missing": 0,
+  "catalog_pages": 0,
+  "checkpoint_path": "Help/checkpoint.json",
+  "downloads": 0,
+  "downloads_completed": 0,
+  "downloads_failed": 0,
+  "fetch_failures": 0,
+  "finish_reason": "queue_exhausted",
+  "http_not_modified": 0,
+  "kind": "content",
+  "page_words": 105,
+  "pages_captured": 2,
+  "pages_changed": 3,
+  "pages_crawled": 4,
+  "pages_reused": 0,
+  "pages_thin": 1,
+  "products_new": 0,
+  "products_total": 0,
+  "resumed": false,
+  "stopped": false,
+  "vendor": "Help"
+ },
+ "tree": [
+  "_page_cache/68208137a795a4ca6255625570b713cd3e4449851349d9199279aeeb50d059c2.json",
+  "_page_cache/992f88802a094ae28dc330f5dccd8122005f2a002844cac3fa90f2b1b49de17a.json",
+  "_page_cache/b37b60c2226bdfc7f09a7d8bc13fb92cd1912c3992ae1518ba24abecdc8a9cfc.json",
+  "catalog_links.txt",
+  "download_links.txt",
+  "media.jsonl",
+  "pages.jsonl",
+  "presentations.jsonl",
+  "report.json"
+ ]
+}

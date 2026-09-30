@@ -1,0 +1,151 @@
+{
+ "calls": [
+  [
+   "zendesk_articles",
+   "https://support.example/hc/en-us/categories/1-Help"
+  ],
+  [
+   "sitemap",
+   [
+    "https://support.example/hc/en-us/categories/1-Help"
+   ]
+  ],
+  [
+   "zendesk_api",
+   "https://support.example/hc/en-us/categories/1-Help"
+  ],
+  [
+   "fetch",
+   "https://support.example/hc/en-us/categories/1-Help",
+   []
+  ],
+  [
+   "sleep_polite"
+  ]
+ ],
+ "events": [
+  [
+   "crawl_start",
+   {
+    "resume": false,
+    "resumed": false,
+    "vendor": "Zen"
+   }
+  ],
+  [
+   "crawl_done",
+   {
+    "boilerplate_blocks_removed": 0,
+    "catalog_coverage_pct": 0.0,
+    "catalog_missing": 0,
+    "catalog_pages": 0,
+    "checkpoint_path": "<out>\\Zen\\checkpoint.json",
+    "downloads": 0,
+    "downloads_completed": 0,
+    "downloads_failed": 0,
+    "fetch_failures": 0,
+    "finish_reason": "queue_exhausted",
+    "http_not_modified": 0,
+    "kind": "content",
+    "page_words": 50,
+    "pages_captured": 1,
+    "pages_changed": 1,
+    "pages_crawled": 1,
+    "pages_reused": 0,
+    "pages_thin": 0,
+    "products_new": 0,
+    "products_total": 0,
+    "resumed": false,
+    "stopped": false,
+    "vendor": "Zen"
+   }
+  ]
+ ],
+ "files": {
+  "catalog_entries.jsonl": null,
+  "catalog_links.txt": [],
+  "checkpoint.json": null,
+  "download_links.txt": [],
+  "media.jsonl": [],
+  "pages.jsonl": [
+   {
+    "changed_at": 1780000000,
+    "content_hash": "16478bedee826434885583b8239ce05423458bfc0f346f0c299771b4024230ed",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://support.example/hc/en-us/categories/1-Help",
+    "images": [],
+    "lang": "en",
+    "markdown": "# Category\n\nFit the bracket flush against the frame and tighten both screws evenly until the plate no longer moves under firm hand pressure, then check it once more.\n\nCheck the alignment before drilling, because the mounting holes cannot be moved after the anchors have been seated in the wall.",
+    "media": [],
+    "source": "dom",
+    "tables": 0,
+    "title": "Category",
+    "url": "https://support.example/hc/en-us/categories/1-Help",
+    "word_count": 50
+   }
+  ],
+  "presentations.jsonl": [],
+  "products.jsonl": null,
+  "report.json": {
+   "boilerplate_blocks_removed": 0,
+   "catalog_coverage_pct": 0.0,
+   "catalog_missing": 0,
+   "catalog_pages": 0,
+   "checkpoint_path": "<out>\\Zen\\checkpoint.json",
+   "downloads": 0,
+   "downloads_completed": 0,
+   "downloads_failed": 0,
+   "fetch_failures": 0,
+   "finish_reason": "queue_exhausted",
+   "http_not_modified": 0,
+   "kind": "content",
+   "page_words": 50,
+   "pages_captured": 1,
+   "pages_changed": 1,
+   "pages_crawled": 1,
+   "pages_reused": 0,
+   "pages_thin": 0,
+   "products_new": 0,
+   "products_total": 0,
+   "resumed": false,
+   "stopped": false,
+   "vendor": "Zen"
+  }
+ },
+ "healed": [],
+ "result": {
+  "boilerplate_blocks_removed": 0,
+  "catalog_coverage_pct": 0.0,
+  "catalog_missing": 0,
+  "catalog_pages": 0,
+  "checkpoint_path": "Zen/checkpoint.json",
+  "downloads": 0,
+  "downloads_completed": 0,
+  "downloads_failed": 0,
+  "fetch_failures": 0,
+  "finish_reason": "queue_exhausted",
+  "http_not_modified": 0,
+  "kind": "content",
+  "page_words": 50,
+  "pages_captured": 1,
+  "pages_changed": 1,
+  "pages_crawled": 1,
+  "pages_reused": 0,
+  "pages_thin": 0,
+  "products_new": 0,
+  "products_total": 0,
+  "resumed": false,
+  "stopped": false,
+  "vendor": "Zen"
+ },
+ "tree": [
+  "_page_cache/b1117cc714f6abcf3f4729c4a07ff217e763e252812a9d740e7612a6738c79e5.json",
+  "catalog_links.txt",
+  "download_links.txt",
+  "media.jsonl",
+  "pages.jsonl",
+  "presentations.jsonl",
+  "report.json"
+ ]
+}

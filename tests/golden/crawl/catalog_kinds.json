@@ -1,0 +1,191 @@
+{
+ "calls": [
+  [
+   "zendesk_api",
+   "https://shop.example/start"
+  ],
+  [
+   "fetch",
+   "https://shop.example/start",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/plain"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/plain",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/list"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/list",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/flip"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/flip",
+   []
+  ],
+  [
+   "sleep_polite"
+  ]
+ ],
+ "events": [
+  [
+   "crawl_start",
+   {
+    "resume": false,
+    "resumed": false,
+    "vendor": "Shop"
+   }
+  ],
+  [
+   "crawl_done",
+   {
+    "boilerplate_blocks_removed": 0,
+    "catalog_coverage_pct": 100.0,
+    "catalog_missing": 0,
+    "catalog_pages": 0,
+    "checkpoint_path": "<out>\\Shop\\checkpoint.json",
+    "downloads": 0,
+    "downloads_completed": 0,
+    "downloads_failed": 0,
+    "fetch_failures": 0,
+    "finish_reason": "queue_exhausted",
+    "http_not_modified": 0,
+    "kind": "catalog",
+    "page_words": 0,
+    "pages_captured": 0,
+    "pages_changed": 4,
+    "pages_crawled": 4,
+    "pages_reused": 0,
+    "pages_thin": 0,
+    "products_new": 2,
+    "products_total": 2,
+    "resumed": false,
+    "stopped": false,
+    "vendor": "Shop"
+   }
+  ]
+ ],
+ "files": {
+  "catalog_entries.jsonl": [
+   {
+    "catalog_number": "X-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/flip",
+    "product_name": "flip",
+    "sku": "X",
+    "url": "https://shop.example/products/flip"
+   }
+  ],
+  "catalog_links.txt": [],
+  "checkpoint.json": null,
+  "download_links.txt": [],
+  "media.jsonl": [],
+  "pages.jsonl": null,
+  "presentations.jsonl": [],
+  "products.jsonl": [
+   {
+    "catalog_number": "X-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/start",
+    "product_name": "start",
+    "sku": "X",
+    "url": "https://shop.example/start"
+   },
+   {
+    "catalog_number": "X",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/plain",
+    "product_name": "plain",
+    "sku": "X",
+    "url": "https://shop.example/products/plain"
+   }
+  ],
+  "report.json": {
+   "boilerplate_blocks_removed": 0,
+   "catalog_coverage_pct": 100.0,
+   "catalog_missing": 0,
+   "catalog_pages": 0,
+   "checkpoint_path": "<out>\\Shop\\checkpoint.json",
+   "downloads": 0,
+   "downloads_completed": 0,
+   "downloads_failed": 0,
+   "fetch_failures": 0,
+   "finish_reason": "queue_exhausted",
+   "http_not_modified": 0,
+   "kind": "catalog",
+   "page_words": 0,
+   "pages_captured": 0,
+   "pages_changed": 4,
+   "pages_crawled": 4,
+   "pages_reused": 0,
+   "pages_thin": 0,
+   "products_new": 2,
+   "products_total": 2,
+   "resumed": false,
+   "stopped": false,
+   "vendor": "Shop"
+  }
+ },
+ "healed": [],
+ "result": {
+  "boilerplate_blocks_removed": 0,
+  "catalog_coverage_pct": 100.0,
+  "catalog_missing": 0,
+  "catalog_pages": 0,
+  "checkpoint_path": "Shop/checkpoint.json",
+  "downloads": 0,
+  "downloads_completed": 0,
+  "downloads_failed": 0,
+  "fetch_failures": 0,
+  "finish_reason": "queue_exhausted",
+  "http_not_modified": 0,
+  "kind": "catalog",
+  "page_words": 0,
+  "pages_captured": 0,
+  "pages_changed": 4,
+  "pages_crawled": 4,
+  "pages_reused": 0,
+  "pages_thin": 0,
+  "products_new": 2,
+  "products_total": 2,
+  "resumed": false,
+  "stopped": false,
+  "vendor": "Shop"
+ },
+ "tree": [
+  "_page_cache/10c627ef182f8a6d2055276cbc9c8bde61be5cf79461fcf4de628c2e32e42dca.json",
+  "_page_cache/936564f852ff79633eedd0d463bc0801eaefa8503f4c4ef8f75e1ab40438422c.json",
+  "_page_cache/b93c4a92702efbf3752f41d8bcd10efa6e59a7b1781132f3832cf1033848b9b9.json",
+  "_page_cache/e72e6e937bc5d1a64d02e339991053db4fea6ac2e9238ee221cb04ca4c23007b.json",
+  "catalog_entries.jsonl",
+  "catalog_links.txt",
+  "download_links.txt",
+  "media.jsonl",
+  "presentations.jsonl",
+  "products.jsonl",
+  "report.json"
+ ]
+}

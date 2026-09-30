@@ -1,0 +1,182 @@
+{
+ "calls": [
+  [
+   "sitemap",
+   [
+    "https://help.example/help/index",
+    "https://help.example/help/photo.png",
+    "https://help.example/help/clip.mp4",
+    "https://www.youtube.com/watch?v=abcdefghijk"
+   ]
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/index"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/index",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/photo.png"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/clip.mp4"
+  ]
+ ],
+ "events": [
+  [
+   "crawl_start",
+   {
+    "resume": false,
+    "resumed": false,
+    "vendor": "Help"
+   }
+  ],
+  [
+   "crawl_done",
+   {
+    "boilerplate_blocks_removed": 0,
+    "catalog_coverage_pct": 0.0,
+    "catalog_missing": 0,
+    "catalog_pages": 0,
+    "checkpoint_path": "<out>\\Help\\checkpoint.json",
+    "downloads": 0,
+    "downloads_completed": 0,
+    "downloads_failed": 0,
+    "fetch_failures": 0,
+    "finish_reason": "queue_exhausted",
+    "http_not_modified": 0,
+    "kind": "content",
+    "page_words": 50,
+    "pages_captured": 2,
+    "pages_changed": 1,
+    "pages_crawled": 3,
+    "pages_reused": 0,
+    "pages_thin": 0,
+    "products_new": 0,
+    "products_total": 0,
+    "resumed": false,
+    "stopped": false,
+    "vendor": "Help"
+   }
+  ]
+ ],
+ "files": {
+  "catalog_entries.jsonl": null,
+  "catalog_links.txt": [],
+  "checkpoint.json": null,
+  "download_links.txt": [],
+  "media.jsonl": [
+   {
+    "kind": "image",
+    "provider": "direct",
+    "source_url": "https://help.example/help/photo.png",
+    "title": "Help",
+    "url": "https://help.example/help/photo.png"
+   }
+  ],
+  "pages.jsonl": [
+   {
+    "changed_at": 1780000000,
+    "content_hash": "8ed0a5958e367a7c728f767b2c321734f9bc21af1c406d712e2f1e6d51cd32e5",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/index",
+    "images": [],
+    "lang": "en",
+    "markdown": "# Index\n\nFit the bracket flush against the frame and tighten both screws evenly until the plate no longer moves under firm hand pressure, then check it once more.\n\nCheck the alignment before drilling, because the mounting holes cannot be moved after the anchors have been seated in the wall.",
+    "media": [],
+    "source": "dom",
+    "tables": 0,
+    "title": "Index",
+    "url": "https://help.example/help/index",
+    "word_count": 50
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "b79cac926e0b2e347e72cc91d5174037c9e17ae7733fd7bdb570f71b10cd7bfc",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/photo.png",
+    "images": [],
+    "lang": "",
+    "markdown": "Help",
+    "media": [],
+    "source": "media",
+    "tables": 0,
+    "title": "Help",
+    "url": "https://help.example/help/photo.png",
+    "word_count": 1
+   }
+  ],
+  "presentations.jsonl": [],
+  "products.jsonl": null,
+  "report.json": {
+   "boilerplate_blocks_removed": 0,
+   "catalog_coverage_pct": 0.0,
+   "catalog_missing": 0,
+   "catalog_pages": 0,
+   "checkpoint_path": "<out>\\Help\\checkpoint.json",
+   "downloads": 0,
+   "downloads_completed": 0,
+   "downloads_failed": 0,
+   "fetch_failures": 0,
+   "finish_reason": "queue_exhausted",
+   "http_not_modified": 0,
+   "kind": "content",
+   "page_words": 50,
+   "pages_captured": 2,
+   "pages_changed": 1,
+   "pages_crawled": 3,
+   "pages_reused": 0,
+   "pages_thin": 0,
+   "products_new": 0,
+   "products_total": 0,
+   "resumed": false,
+   "stopped": false,
+   "vendor": "Help"
+  }
+ },
+ "healed": [],
+ "result": {
+  "boilerplate_blocks_removed": 0,
+  "catalog_coverage_pct": 0.0,
+  "catalog_missing": 0,
+  "catalog_pages": 0,
+  "checkpoint_path": "Help/checkpoint.json",
+  "downloads": 0,
+  "downloads_completed": 0,
+  "downloads_failed": 0,
+  "fetch_failures": 0,
+  "finish_reason": "queue_exhausted",
+  "http_not_modified": 0,
+  "kind": "content",
+  "page_words": 50,
+  "pages_captured": 2,
+  "pages_changed": 1,
+  "pages_crawled": 3,
+  "pages_reused": 0,
+  "pages_thin": 0,
+  "products_new": 0,
+  "products_total": 0,
+  "resumed": false,
+  "stopped": false,
+  "vendor": "Help"
+ },
+ "tree": [
+  "_page_cache/68208137a795a4ca6255625570b713cd3e4449851349d9199279aeeb50d059c2.json",
+  "catalog_links.txt",
+  "download_links.txt",
+  "media.jsonl",
+  "pages.jsonl",
+  "presentations.jsonl",
+  "report.json"
+ ]
+}

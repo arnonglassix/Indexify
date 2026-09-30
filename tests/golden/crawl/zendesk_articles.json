@@ -1,0 +1,241 @@
+{
+ "calls": [
+  [
+   "zendesk_articles",
+   "https://support.example/hc/en-us/categories/1-Help"
+  ],
+  [
+   "zendesk_api",
+   "https://support.example/hc/en-us/categories/1-Help"
+  ],
+  [
+   "sitemap",
+   [
+    "https://support.example/hc/en-us/categories/1-Help"
+   ]
+  ],
+  [
+   "fetch",
+   "https://support.example/hc/en-us/articles/3-third",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "download",
+   "https://support.example/hc/en-us/article_attachments/9/manual.pdf"
+  ],
+  [
+   "document_media",
+   "https://support.example/hc/en-us/article_attachments/9/manual.pdf"
+  ],
+  [
+   "pdf_pages",
+   "https://support.example/hc/en-us/article_attachments/9/manual.pdf"
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "sleep_polite"
+  ]
+ ],
+ "events": [
+  [
+   "crawl_start",
+   {
+    "resume": false,
+    "resumed": false,
+    "vendor": "Zen"
+   }
+  ],
+  [
+   "zendesk_articles",
+   {
+    "articles": 3,
+    "limited": true,
+    "pages_captured": 2,
+    "vendor": "Zen"
+   }
+  ],
+  [
+   "crawl_done",
+   {
+    "boilerplate_blocks_removed": 0,
+    "catalog_coverage_pct": 0.0,
+    "catalog_missing": 0,
+    "catalog_pages": 0,
+    "checkpoint_path": "<out>\\Zen\\checkpoint.json",
+    "downloads": 1,
+    "downloads_completed": 1,
+    "downloads_failed": 0,
+    "fetch_failures": 0,
+    "finish_reason": "page_budget",
+    "http_not_modified": 0,
+    "kind": "content",
+    "page_words": 136,
+    "pages_captured": 3,
+    "pages_changed": 1,
+    "pages_crawled": 5,
+    "pages_reused": 0,
+    "pages_thin": 1,
+    "products_new": 0,
+    "products_total": 0,
+    "resumed": false,
+    "stopped": false,
+    "vendor": "Zen"
+   }
+  ]
+ ],
+ "files": {
+  "catalog_entries.jsonl": null,
+  "catalog_links.txt": [],
+  "checkpoint.json": null,
+  "download_links.txt": [
+   "https://support.example/hc/en-us/article_attachments/9/manual.pdf"
+  ],
+  "media.jsonl": [
+   {
+    "caption": "",
+    "kind": "image",
+    "label": "a",
+    "link_url": "",
+    "provider": "direct",
+    "source_url": "https://support.example/hc/en-us/articles/1-first",
+    "title": "Zen | First",
+    "url": "https://support.example/a.png"
+   }
+  ],
+  "pages.jsonl": [
+   {
+    "changed_at": 1780000000,
+    "content_hash": "78c28cd7e8218a8d97abb9d56fa2719a915abc9e0a0cbb710158b740837235c4",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://support.example/hc/en-us/articles/1-first",
+    "images": [
+     {
+      "alt": "a",
+      "url": "https://support.example/a.png"
+     }
+    ],
+    "lang": "en",
+    "markdown": "# Zen | First\n\nReset the device by holding the button for ten seconds. Reset the device by holding the button for ten seconds. Reset the device by holding the button for ten seconds. Reset the device by holding the button for ten seconds.\n\n[Third](https://support.example/hc/en-us/articles/3-third)",
+    "media": [
+     {
+      "caption": "",
+      "kind": "image",
+      "label": "a",
+      "link_url": "",
+      "provider": "direct",
+      "source_url": "https://support.example/hc/en-us/articles/1-first",
+      "title": "Zen | First",
+      "url": "https://support.example/a.png"
+     }
+    ],
+    "source": "zendesk_api",
+    "tables": 0,
+    "title": "Zen | First",
+    "url": "https://support.example/hc/en-us/articles/1-first",
+    "word_count": 45
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "8652720d6bd7bfeaff06437f8ffba8f65d17c89f38172732351508bd75e5a14c",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://support.example/hc/en-us/articles/3-third",
+    "images": [],
+    "lang": "en",
+    "markdown": "# Zen | Third\n\nCharge the battery fully before the first use of the device. Charge the battery fully before the first use of the device. Charge the battery fully before the first use of the device. Charge the battery fully before the first use of the device.",
+    "media": [],
+    "source": "zendesk_api",
+    "tables": 0,
+    "title": "Zen | Third",
+    "url": "https://support.example/hc/en-us/articles/3-third",
+    "word_count": 48
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "d76301ff5badfbc4e3d333f46a4f92220b412d872d8d917c431ff6cc860bc746",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://support.example/hc/en-us/article_attachments/9/manual.pdf#page=1",
+    "images": [],
+    "lang": "en",
+    "markdown": "Text of section 1 of the document Text of section 1 of the document Text of section 1 of the document Text of section 1 of the document Text of section 1 of the document Text of section 1 of the document ",
+    "media": [],
+    "source": "pdf",
+    "tables": 0,
+    "title": "Section 1 of manual",
+    "url": "https://support.example/hc/en-us/article_attachments/9/manual.pdf#page=1",
+    "word_count": 43
+   }
+  ],
+  "presentations.jsonl": [],
+  "products.jsonl": null,
+  "report.json": {
+   "boilerplate_blocks_removed": 0,
+   "catalog_coverage_pct": 0.0,
+   "catalog_missing": 0,
+   "catalog_pages": 0,
+   "checkpoint_path": "<out>\\Zen\\checkpoint.json",
+   "downloads": 1,
+   "downloads_completed": 1,
+   "downloads_failed": 0,
+   "fetch_failures": 0,
+   "finish_reason": "page_budget",
+   "http_not_modified": 0,
+   "kind": "content",
+   "page_words": 136,
+   "pages_captured": 3,
+   "pages_changed": 1,
+   "pages_crawled": 5,
+   "pages_reused": 0,
+   "pages_thin": 1,
+   "products_new": 0,
+   "products_total": 0,
+   "resumed": false,
+   "stopped": false,
+   "vendor": "Zen"
+  }
+ },
+ "healed": [],
+ "result": {
+  "boilerplate_blocks_removed": 0,
+  "catalog_coverage_pct": 0.0,
+  "catalog_missing": 0,
+  "catalog_pages": 0,
+  "checkpoint_path": "Zen/checkpoint.json",
+  "downloads": 1,
+  "downloads_completed": 1,
+  "downloads_failed": 0,
+  "fetch_failures": 0,
+  "finish_reason": "page_budget",
+  "http_not_modified": 0,
+  "kind": "content",
+  "page_words": 136,
+  "pages_captured": 3,
+  "pages_changed": 1,
+  "pages_crawled": 5,
+  "pages_reused": 0,
+  "pages_thin": 1,
+  "products_new": 0,
+  "products_total": 0,
+  "resumed": false,
+  "stopped": false,
+  "vendor": "Zen"
+ },
+ "tree": [
+  "_page_cache/2a7fdafd4118a70ae9fdddf6a5b11ce4a0edcd9bd31f2a9ec6e87040970ae1fb.json",
+  "_page_cache/deab952bb9e2f897ad6b9bd955541535e56b4f22ded2e8a0f64610b3ba5f31b5.json",
+  "catalog_links.txt",
+  "download_links.txt",
+  "downloads/manual.pdf",
+  "media.jsonl",
+  "pages.jsonl",
+  "presentations.jsonl",
+  "report.json"
+ ]
+}

@@ -1,0 +1,201 @@
+{
+ "calls": [
+  [
+   "zendesk_api",
+   "https://shop.example/products/0"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/0",
+   []
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/1"
+  ],
+  [
+   "throttle_sleep",
+   10.0
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/1",
+   []
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/2"
+  ],
+  [
+   "throttle_sleep",
+   20.0
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/2",
+   []
+  ]
+ ],
+ "events": [
+  [
+   "crawl_start",
+   {
+    "resume": false,
+    "resumed": false,
+    "vendor": "Shop"
+   }
+  ],
+  [
+   "crawl_rate_limited",
+   {
+    "status": 429,
+    "url": "https://shop.example/products/2",
+    "vendor": "Shop"
+   }
+  ],
+  [
+   "crawl_done",
+   {
+    "boilerplate_blocks_removed": 0,
+    "catalog_coverage_pct": 0.0,
+    "catalog_missing": 0,
+    "catalog_pages": 0,
+    "checkpoint_path": "<out>\\Shop\\checkpoint.json",
+    "downloads": 0,
+    "downloads_completed": 0,
+    "downloads_failed": 0,
+    "fetch_failures": 2,
+    "finish_reason": "rate_limited",
+    "http_not_modified": 0,
+    "kind": "catalog",
+    "page_words": 0,
+    "pages_captured": 0,
+    "pages_changed": 0,
+    "pages_crawled": 2,
+    "pages_reused": 0,
+    "pages_thin": 0,
+    "products_new": 0,
+    "products_total": 0,
+    "resumed": false,
+    "stopped": false,
+    "vendor": "Shop"
+   }
+  ]
+ ],
+ "files": {
+  "catalog_entries.jsonl": null,
+  "catalog_links.txt": [],
+  "checkpoint.json": {
+   "catalog_links": [],
+   "download_links": [],
+   "downloaded_urls": [],
+   "enqueued": [
+    "https://shop.example/products/0",
+    "https://shop.example/products/1",
+    "https://shop.example/products/2",
+    "https://shop.example/products/3",
+    "https://shop.example/products/4",
+    "https://shop.example/products/5"
+   ],
+   "pages_crawled": 2,
+   "parsed_catalog_urls": [],
+   "parsed_product_urls": [],
+   "queue": [
+    [
+     "https://shop.example/products/2",
+     0
+    ],
+    [
+     "https://shop.example/products/3",
+     0
+    ],
+    [
+     "https://shop.example/products/4",
+     0
+    ],
+    [
+     "https://shop.example/products/5",
+     0
+    ],
+    [
+     "https://shop.example/products/0",
+     0
+    ],
+    [
+     "https://shop.example/products/1",
+     0
+    ]
+   ],
+   "seen": []
+  },
+  "download_links.txt": [],
+  "media.jsonl": [],
+  "pages.jsonl": null,
+  "presentations.jsonl": [],
+  "products.jsonl": null,
+  "report.json": {
+   "boilerplate_blocks_removed": 0,
+   "catalog_coverage_pct": 0.0,
+   "catalog_missing": 0,
+   "catalog_pages": 0,
+   "checkpoint_path": "<out>\\Shop\\checkpoint.json",
+   "downloads": 0,
+   "downloads_completed": 0,
+   "downloads_failed": 0,
+   "fetch_failures": 2,
+   "finish_reason": "rate_limited",
+   "http_not_modified": 0,
+   "kind": "catalog",
+   "page_words": 0,
+   "pages_captured": 0,
+   "pages_changed": 0,
+   "pages_crawled": 2,
+   "pages_reused": 0,
+   "pages_thin": 0,
+   "products_new": 0,
+   "products_total": 0,
+   "resumed": false,
+   "stopped": false,
+   "vendor": "Shop"
+  }
+ },
+ "healed": [
+  [
+   "Shop",
+   0
+  ]
+ ],
+ "result": {
+  "boilerplate_blocks_removed": 0,
+  "catalog_coverage_pct": 0.0,
+  "catalog_missing": 0,
+  "catalog_pages": 0,
+  "checkpoint_path": "Shop/checkpoint.json",
+  "downloads": 0,
+  "downloads_completed": 0,
+  "downloads_failed": 0,
+  "fetch_failures": 2,
+  "finish_reason": "rate_limited",
+  "http_not_modified": 0,
+  "kind": "catalog",
+  "page_words": 0,
+  "pages_captured": 0,
+  "pages_changed": 0,
+  "pages_crawled": 2,
+  "pages_reused": 0,
+  "pages_thin": 0,
+  "products_new": 0,
+  "products_total": 0,
+  "resumed": false,
+  "stopped": false,
+  "vendor": "Shop"
+ },
+ "tree": [
+  "catalog_links.txt",
+  "checkpoint.json",
+  "download_links.txt",
+  "media.jsonl",
+  "presentations.jsonl",
+  "report.json"
+ ]
+}

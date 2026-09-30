@@ -1,0 +1,322 @@
+{
+ "calls": [
+  [
+   "sitemap",
+   [
+    "https://help.example/help/index"
+   ]
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/index"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/index",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/gallery"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/gallery",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/export"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/export",
+   []
+  ],
+  [
+   "presentation",
+   "https://help.example/help/export"
+  ],
+  [
+   "presentation",
+   "https://help.example/help/slides.pptx"
+  ]
+ ],
+ "events": [
+  [
+   "crawl_start",
+   {
+    "resume": false,
+    "resumed": false,
+    "vendor": "Help"
+   }
+  ],
+  [
+   "crawl_done",
+   {
+    "boilerplate_blocks_removed": 0,
+    "catalog_coverage_pct": 0.0,
+    "catalog_missing": 0,
+    "catalog_pages": 0,
+    "checkpoint_path": "<out>\\Help\\checkpoint.json",
+    "downloads": 1,
+    "downloads_completed": 1,
+    "downloads_failed": 0,
+    "fetch_failures": 0,
+    "finish_reason": "queue_exhausted",
+    "http_not_modified": 0,
+    "kind": "content",
+    "page_words": 2,
+    "pages_captured": 2,
+    "pages_changed": 2,
+    "pages_crawled": 3,
+    "pages_reused": 0,
+    "pages_thin": 0,
+    "products_new": 0,
+    "products_total": 0,
+    "resumed": false,
+    "stopped": false,
+    "vendor": "Help"
+   }
+  ]
+ ],
+ "files": {
+  "catalog_entries.jsonl": null,
+  "catalog_links.txt": [],
+  "checkpoint.json": null,
+  "download_links.txt": [
+   "https://help.example/help/slides.pptx"
+  ],
+  "media.jsonl": [
+   {
+    "caption": "",
+    "kind": "image",
+    "label": "One",
+    "link_url": "",
+    "provider": "direct",
+    "source_url": "https://help.example/help/index",
+    "title": "Gallery",
+    "url": "https://help.example/gallery/one.png"
+   },
+   {
+    "caption": "",
+    "kind": "video",
+    "label": "",
+    "link_url": "",
+    "provider": "direct",
+    "source_url": "https://help.example/help/index",
+    "title": "Gallery",
+    "url": "https://help.example/gallery/clip.mp4"
+   },
+   {
+    "caption": "",
+    "kind": "image",
+    "label": "One",
+    "link_url": "",
+    "provider": "direct",
+    "source_url": "https://help.example/help/gallery",
+    "title": "Gallery",
+    "url": "https://help.example/gallery/one.png"
+   },
+   {
+    "caption": "",
+    "kind": "video",
+    "label": "",
+    "link_url": "",
+    "provider": "direct",
+    "source_url": "https://help.example/help/gallery",
+    "title": "Gallery",
+    "url": "https://help.example/gallery/clip.mp4"
+   }
+  ],
+  "pages.jsonl": [
+   {
+    "changed_at": 1780000000,
+    "content_hash": "5cd64d8824ec37b5b692696cd5f0987f73fdc7ac430cd3cc9debfde6a6da5871",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/export",
+    "images": [],
+    "lang": "",
+    "markdown": "Deck (export)",
+    "media": [],
+    "source": "presentation_pending",
+    "tables": 0,
+    "title": "Deck (export)",
+    "url": "https://help.example/help/export",
+    "word_count": 2
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "352cfc749e55222e135ee48e67631ba33f834d936c137560fd39063d2e57e5cb",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/index",
+    "images": [],
+    "lang": "",
+    "markdown": "Gallery",
+    "media": [
+     {
+      "caption": "",
+      "kind": "image",
+      "label": "One",
+      "link_url": "",
+      "provider": "direct",
+      "source_url": "https://help.example/help/index",
+      "title": "Gallery",
+      "url": "https://help.example/gallery/one.png"
+     },
+     {
+      "caption": "",
+      "kind": "video",
+      "label": "",
+      "link_url": "",
+      "provider": "direct",
+      "source_url": "https://help.example/help/index",
+      "title": "Gallery",
+      "url": "https://help.example/gallery/clip.mp4"
+     }
+    ],
+    "source": "media",
+    "tables": 0,
+    "title": "Gallery",
+    "url": "https://help.example/help/index",
+    "word_count": 1
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "352cfc749e55222e135ee48e67631ba33f834d936c137560fd39063d2e57e5cb",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/gallery",
+    "images": [],
+    "lang": "",
+    "markdown": "Gallery",
+    "media": [
+     {
+      "caption": "",
+      "kind": "image",
+      "label": "One",
+      "link_url": "",
+      "provider": "direct",
+      "source_url": "https://help.example/help/gallery",
+      "title": "Gallery",
+      "url": "https://help.example/gallery/one.png"
+     },
+     {
+      "caption": "",
+      "kind": "video",
+      "label": "",
+      "link_url": "",
+      "provider": "direct",
+      "source_url": "https://help.example/help/gallery",
+      "title": "Gallery",
+      "url": "https://help.example/gallery/clip.mp4"
+     }
+    ],
+    "source": "media",
+    "tables": 0,
+    "title": "Gallery",
+    "url": "https://help.example/help/gallery",
+    "word_count": 1
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "8498840bc37d800920dee01a4234d5a6d739c0c11b93664e9b23d263a201b145",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/slides.pptx",
+    "images": [],
+    "lang": "",
+    "markdown": "Deck (slides.pptx)",
+    "media": [],
+    "source": "presentation_pending",
+    "tables": 0,
+    "title": "Deck (slides.pptx)",
+    "url": "https://help.example/help/slides.pptx",
+    "word_count": 2
+   }
+  ],
+  "presentations.jsonl": [
+   {
+    "local_path": "downloads\\deck.pptx",
+    "title": "Deck (export)",
+    "url": "https://help.example/help/export"
+   },
+   {
+    "local_path": "downloads\\deck.pptx",
+    "title": "Deck (slides.pptx)",
+    "url": "https://help.example/help/slides.pptx"
+   }
+  ],
+  "products.jsonl": null,
+  "report.json": {
+   "boilerplate_blocks_removed": 0,
+   "catalog_coverage_pct": 0.0,
+   "catalog_missing": 0,
+   "catalog_pages": 0,
+   "checkpoint_path": "<out>\\Help\\checkpoint.json",
+   "downloads": 1,
+   "downloads_completed": 1,
+   "downloads_failed": 0,
+   "fetch_failures": 0,
+   "finish_reason": "queue_exhausted",
+   "http_not_modified": 0,
+   "kind": "content",
+   "page_words": 2,
+   "pages_captured": 2,
+   "pages_changed": 2,
+   "pages_crawled": 3,
+   "pages_reused": 0,
+   "pages_thin": 0,
+   "products_new": 0,
+   "products_total": 0,
+   "resumed": false,
+   "stopped": false,
+   "vendor": "Help"
+  }
+ },
+ "healed": [],
+ "result": {
+  "boilerplate_blocks_removed": 0,
+  "catalog_coverage_pct": 0.0,
+  "catalog_missing": 0,
+  "catalog_pages": 0,
+  "checkpoint_path": "Help/checkpoint.json",
+  "downloads": 1,
+  "downloads_completed": 1,
+  "downloads_failed": 0,
+  "fetch_failures": 0,
+  "finish_reason": "queue_exhausted",
+  "http_not_modified": 0,
+  "kind": "content",
+  "page_words": 2,
+  "pages_captured": 2,
+  "pages_changed": 2,
+  "pages_crawled": 3,
+  "pages_reused": 0,
+  "pages_thin": 0,
+  "products_new": 0,
+  "products_total": 0,
+  "resumed": false,
+  "stopped": false,
+  "vendor": "Help"
+ },
+ "tree": [
+  "_page_cache/21d7daab7c803259dad4e64766e4ee04a8fb1b4f9e8e4daf1a70ebbe3c6145b0.json",
+  "_page_cache/68208137a795a4ca6255625570b713cd3e4449851349d9199279aeeb50d059c2.json",
+  "catalog_links.txt",
+  "download_links.txt",
+  "downloads/deck.pptx",
+  "media.jsonl",
+  "pages.jsonl",
+  "presentations.jsonl",
+  "report.json"
+ ]
+}

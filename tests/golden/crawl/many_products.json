@@ -1,0 +1,2389 @@
+{
+ "calls": [
+  [
+   "zendesk_api",
+   "https://shop.example/start"
+  ],
+  [
+   "fetch",
+   "https://shop.example/start",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/109"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/109",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/108"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/108",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/107"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/107",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/106"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/106",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/105"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/105",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/104"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/104",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/103"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/103",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/102"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/102",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/101"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/101",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/100"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/100",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/99"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/99",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/98"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/98",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/97"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/97",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/96"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/96",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/95"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/95",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/94"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/94",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/93"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/93",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/92"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/92",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/91"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/91",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/90"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/90",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/89"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/89",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/88"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/88",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/87"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/87",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/86"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/86",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/85"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/85",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/84"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/84",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/83"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/83",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/82"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/82",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/81"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/81",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/80"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/80",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/79"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/79",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/78"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/78",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/77"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/77",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/76"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/76",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/75"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/75",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/74"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/74",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/73"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/73",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/72"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/72",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/71"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/71",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/70"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/70",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/69"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/69",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/68"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/68",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/67"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/67",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/66"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/66",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/65"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/65",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/64"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/64",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/63"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/63",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/62"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/62",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/61"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/61",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/60"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/60",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/59"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/59",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/58"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/58",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/57"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/57",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/56"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/56",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/55"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/55",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/54"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/54",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/53"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/53",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/52"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/52",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/51"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/51",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/50"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/50",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/49"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/49",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/48"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/48",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/47"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/47",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/46"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/46",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/45"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/45",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/44"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/44",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/43"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/43",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/42"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/42",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/41"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/41",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/40"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/40",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/39"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/39",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/38"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/38",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/37"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/37",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/36"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/36",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/35"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/35",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/34"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/34",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/33"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/33",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/32"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/32",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/31"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/31",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/30"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/30",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/29"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/29",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/28"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/28",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/27"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/27",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/26"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/26",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/25"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/25",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/24"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/24",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/23"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/23",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/22"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/22",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/21"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/21",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/20"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/20",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/19"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/19",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/18"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/18",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/17"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/17",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/16"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/16",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/15"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/15",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/14"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/14",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/13"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/13",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/12"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/12",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/11"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/11",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/10"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/10",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/9"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/9",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/8"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/8",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/7"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/7",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/6"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/6",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/5"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/5",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/4"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/4",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/3"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/3",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/2"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/2",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/1"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/1",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://shop.example/products/0"
+  ],
+  [
+   "fetch",
+   "https://shop.example/products/0",
+   []
+  ],
+  [
+   "sleep_polite"
+  ]
+ ],
+ "events": [
+  [
+   "crawl_start",
+   {
+    "resume": false,
+    "resumed": false,
+    "vendor": "Shop"
+   }
+  ],
+  [
+   "crawl_done",
+   {
+    "boilerplate_blocks_removed": 0,
+    "catalog_coverage_pct": 100.0,
+    "catalog_missing": 0,
+    "catalog_pages": 0,
+    "checkpoint_path": "<out>\\Shop\\checkpoint.json",
+    "downloads": 0,
+    "downloads_completed": 0,
+    "downloads_failed": 0,
+    "fetch_failures": 0,
+    "finish_reason": "queue_exhausted",
+    "http_not_modified": 0,
+    "kind": "catalog",
+    "page_words": 0,
+    "pages_captured": 0,
+    "pages_changed": 111,
+    "pages_crawled": 111,
+    "pages_reused": 0,
+    "pages_thin": 0,
+    "products_new": 56,
+    "products_total": 56,
+    "resumed": false,
+    "stopped": false,
+    "vendor": "Shop"
+   }
+  ]
+ ],
+ "files": {
+  "catalog_entries.jsonl": [
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/108",
+    "product_name": "108",
+    "url": "https://shop.example/products/108"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/106",
+    "product_name": "106",
+    "url": "https://shop.example/products/106"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/104",
+    "product_name": "104",
+    "url": "https://shop.example/products/104"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/102",
+    "product_name": "102",
+    "url": "https://shop.example/products/102"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/100",
+    "product_name": "100",
+    "url": "https://shop.example/products/100"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/98",
+    "product_name": "98",
+    "url": "https://shop.example/products/98"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/96",
+    "product_name": "96",
+    "url": "https://shop.example/products/96"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/94",
+    "product_name": "94",
+    "url": "https://shop.example/products/94"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/92",
+    "product_name": "92",
+    "url": "https://shop.example/products/92"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/90",
+    "product_name": "90",
+    "url": "https://shop.example/products/90"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/88",
+    "product_name": "88",
+    "url": "https://shop.example/products/88"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/86",
+    "product_name": "86",
+    "url": "https://shop.example/products/86"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/84",
+    "product_name": "84",
+    "url": "https://shop.example/products/84"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/82",
+    "product_name": "82",
+    "url": "https://shop.example/products/82"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/80",
+    "product_name": "80",
+    "url": "https://shop.example/products/80"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/78",
+    "product_name": "78",
+    "url": "https://shop.example/products/78"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/76",
+    "product_name": "76",
+    "url": "https://shop.example/products/76"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/74",
+    "product_name": "74",
+    "url": "https://shop.example/products/74"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/72",
+    "product_name": "72",
+    "url": "https://shop.example/products/72"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/70",
+    "product_name": "70",
+    "url": "https://shop.example/products/70"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/68",
+    "product_name": "68",
+    "url": "https://shop.example/products/68"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/66",
+    "product_name": "66",
+    "url": "https://shop.example/products/66"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/64",
+    "product_name": "64",
+    "url": "https://shop.example/products/64"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/62",
+    "product_name": "62",
+    "url": "https://shop.example/products/62"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/60",
+    "product_name": "60",
+    "url": "https://shop.example/products/60"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/58",
+    "product_name": "58",
+    "url": "https://shop.example/products/58"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/56",
+    "product_name": "56",
+    "url": "https://shop.example/products/56"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/54",
+    "product_name": "54",
+    "url": "https://shop.example/products/54"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/52",
+    "product_name": "52",
+    "url": "https://shop.example/products/52"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/50",
+    "product_name": "50",
+    "url": "https://shop.example/products/50"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/48",
+    "product_name": "48",
+    "url": "https://shop.example/products/48"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/46",
+    "product_name": "46",
+    "url": "https://shop.example/products/46"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/44",
+    "product_name": "44",
+    "url": "https://shop.example/products/44"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/42",
+    "product_name": "42",
+    "url": "https://shop.example/products/42"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/40",
+    "product_name": "40",
+    "url": "https://shop.example/products/40"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/38",
+    "product_name": "38",
+    "url": "https://shop.example/products/38"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/36",
+    "product_name": "36",
+    "url": "https://shop.example/products/36"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/34",
+    "product_name": "34",
+    "url": "https://shop.example/products/34"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/32",
+    "product_name": "32",
+    "url": "https://shop.example/products/32"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/30",
+    "product_name": "30",
+    "url": "https://shop.example/products/30"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/28",
+    "product_name": "28",
+    "url": "https://shop.example/products/28"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/26",
+    "product_name": "26",
+    "url": "https://shop.example/products/26"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/24",
+    "product_name": "24",
+    "url": "https://shop.example/products/24"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/22",
+    "product_name": "22",
+    "url": "https://shop.example/products/22"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/20",
+    "product_name": "20",
+    "url": "https://shop.example/products/20"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/18",
+    "product_name": "18",
+    "url": "https://shop.example/products/18"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/16",
+    "product_name": "16",
+    "url": "https://shop.example/products/16"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/14",
+    "product_name": "14",
+    "url": "https://shop.example/products/14"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/12",
+    "product_name": "12",
+    "url": "https://shop.example/products/12"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/10",
+    "product_name": "10",
+    "url": "https://shop.example/products/10"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/8",
+    "product_name": "8",
+    "url": "https://shop.example/products/8"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/6",
+    "product_name": "6",
+    "url": "https://shop.example/products/6"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/4",
+    "product_name": "4",
+    "url": "https://shop.example/products/4"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/2",
+    "product_name": "2",
+    "url": "https://shop.example/products/2"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "content_type": "interactive_catalog",
+    "doc_id": "https://shop.example/products/0",
+    "product_name": "0",
+    "url": "https://shop.example/products/0"
+   }
+  ],
+  "catalog_links.txt": [],
+  "checkpoint.json": null,
+  "download_links.txt": [],
+  "media.jsonl": [],
+  "pages.jsonl": null,
+  "presentations.jsonl": [],
+  "products.jsonl": [
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/start",
+    "product_name": "start",
+    "url": "https://shop.example/start"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/109",
+    "product_name": "109",
+    "url": "https://shop.example/products/109"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/107",
+    "product_name": "107",
+    "url": "https://shop.example/products/107"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/105",
+    "product_name": "105",
+    "url": "https://shop.example/products/105"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/103",
+    "product_name": "103",
+    "url": "https://shop.example/products/103"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/101",
+    "product_name": "101",
+    "url": "https://shop.example/products/101"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/99",
+    "product_name": "99",
+    "url": "https://shop.example/products/99"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/97",
+    "product_name": "97",
+    "url": "https://shop.example/products/97"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/95",
+    "product_name": "95",
+    "url": "https://shop.example/products/95"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/93",
+    "product_name": "93",
+    "url": "https://shop.example/products/93"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/91",
+    "product_name": "91",
+    "url": "https://shop.example/products/91"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/89",
+    "product_name": "89",
+    "url": "https://shop.example/products/89"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/87",
+    "product_name": "87",
+    "url": "https://shop.example/products/87"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/85",
+    "product_name": "85",
+    "url": "https://shop.example/products/85"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/83",
+    "product_name": "83",
+    "url": "https://shop.example/products/83"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/81",
+    "product_name": "81",
+    "url": "https://shop.example/products/81"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/79",
+    "product_name": "79",
+    "url": "https://shop.example/products/79"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/77",
+    "product_name": "77",
+    "url": "https://shop.example/products/77"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/75",
+    "product_name": "75",
+    "url": "https://shop.example/products/75"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/73",
+    "product_name": "73",
+    "url": "https://shop.example/products/73"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/71",
+    "product_name": "71",
+    "url": "https://shop.example/products/71"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/69",
+    "product_name": "69",
+    "url": "https://shop.example/products/69"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/67",
+    "product_name": "67",
+    "url": "https://shop.example/products/67"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/65",
+    "product_name": "65",
+    "url": "https://shop.example/products/65"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/63",
+    "product_name": "63",
+    "url": "https://shop.example/products/63"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/61",
+    "product_name": "61",
+    "url": "https://shop.example/products/61"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/59",
+    "product_name": "59",
+    "url": "https://shop.example/products/59"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/57",
+    "product_name": "57",
+    "url": "https://shop.example/products/57"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/55",
+    "product_name": "55",
+    "url": "https://shop.example/products/55"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/53",
+    "product_name": "53",
+    "url": "https://shop.example/products/53"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/51",
+    "product_name": "51",
+    "url": "https://shop.example/products/51"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/49",
+    "product_name": "49",
+    "url": "https://shop.example/products/49"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/47",
+    "product_name": "47",
+    "url": "https://shop.example/products/47"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/45",
+    "product_name": "45",
+    "url": "https://shop.example/products/45"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/43",
+    "product_name": "43",
+    "url": "https://shop.example/products/43"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/41",
+    "product_name": "41",
+    "url": "https://shop.example/products/41"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/39",
+    "product_name": "39",
+    "url": "https://shop.example/products/39"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/37",
+    "product_name": "37",
+    "url": "https://shop.example/products/37"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/35",
+    "product_name": "35",
+    "url": "https://shop.example/products/35"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/33",
+    "product_name": "33",
+    "url": "https://shop.example/products/33"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/31",
+    "product_name": "31",
+    "url": "https://shop.example/products/31"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/29",
+    "product_name": "29",
+    "url": "https://shop.example/products/29"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/27",
+    "product_name": "27",
+    "url": "https://shop.example/products/27"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/25",
+    "product_name": "25",
+    "url": "https://shop.example/products/25"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/23",
+    "product_name": "23",
+    "url": "https://shop.example/products/23"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/21",
+    "product_name": "21",
+    "url": "https://shop.example/products/21"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/19",
+    "product_name": "19",
+    "url": "https://shop.example/products/19"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/17",
+    "product_name": "17",
+    "url": "https://shop.example/products/17"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/15",
+    "product_name": "15",
+    "url": "https://shop.example/products/15"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/13",
+    "product_name": "13",
+    "url": "https://shop.example/products/13"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/11",
+    "product_name": "11",
+    "url": "https://shop.example/products/11"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/9",
+    "product_name": "9",
+    "url": "https://shop.example/products/9"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/7",
+    "product_name": "7",
+    "url": "https://shop.example/products/7"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/5",
+    "product_name": "5",
+    "url": "https://shop.example/products/5"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/3",
+    "product_name": "3",
+    "url": "https://shop.example/products/3"
+   },
+   {
+    "catalog_number": "N-1",
+    "catalog_source": "extracted",
+    "doc_id": "https://shop.example/products/1",
+    "product_name": "1",
+    "url": "https://shop.example/products/1"
+   }
+  ],
+  "report.json": {
+   "boilerplate_blocks_removed": 0,
+   "catalog_coverage_pct": 100.0,
+   "catalog_missing": 0,
+   "catalog_pages": 0,
+   "checkpoint_path": "<out>\\Shop\\checkpoint.json",
+   "downloads": 0,
+   "downloads_completed": 0,
+   "downloads_failed": 0,
+   "fetch_failures": 0,
+   "finish_reason": "queue_exhausted",
+   "http_not_modified": 0,
+   "kind": "catalog",
+   "page_words": 0,
+   "pages_captured": 0,
+   "pages_changed": 111,
+   "pages_crawled": 111,
+   "pages_reused": 0,
+   "pages_thin": 0,
+   "products_new": 56,
+   "products_total": 56,
+   "resumed": false,
+   "stopped": false,
+   "vendor": "Shop"
+  }
+ },
+ "healed": [],
+ "result": {
+  "boilerplate_blocks_removed": 0,
+  "catalog_coverage_pct": 100.0,
+  "catalog_missing": 0,
+  "catalog_pages": 0,
+  "checkpoint_path": "Shop/checkpoint.json",
+  "downloads": 0,
+  "downloads_completed": 0,
+  "downloads_failed": 0,
+  "fetch_failures": 0,
+  "finish_reason": "queue_exhausted",
+  "http_not_modified": 0,
+  "kind": "catalog",
+  "page_words": 0,
+  "pages_captured": 0,
+  "pages_changed": 111,
+  "pages_crawled": 111,
+  "pages_reused": 0,
+  "pages_thin": 0,
+  "products_new": 56,
+  "products_total": 56,
+  "resumed": false,
+  "stopped": false,
+  "vendor": "Shop"
+ },
+ "tree": [
+  "_page_cache/010a7fd92df3e7bccd3606b3b8d2f15616bcd9b2f9212c817d0d07be7cb3fefe.json",
+  "_page_cache/0319ce9ab9656b8f086b0e9d6d00b566bad078c8ab8e540cde458c6087534049.json",
+  "_page_cache/057bfdde44d42e98693702cb044ffe311bb7267f3e88d820812919ba41735aff.json",
+  "_page_cache/064131b4d54d57038722e34f1fc79cb4e6fd8285a51d32b97aeb0568be4d9d57.json",
+  "_page_cache/0a1698bb4bf91410c0f81c8f2da365830f2933da1f62b80098759cd3a9c4658c.json",
+  "_page_cache/0a3bb04a015178b944cb80918395cac98d4e3763b7ba3799b7b078b6f49fc82b.json",
+  "_page_cache/10c627ef182f8a6d2055276cbc9c8bde61be5cf79461fcf4de628c2e32e42dca.json",
+  "_page_cache/11c126bc6639c9f9641b05270a0341b862e406dff19f15f253f9f78ee87b94cf.json",
+  "_page_cache/13ce109f060d62f8da1383dc440cc22cee925e1977ae9895fe043bc57e43a3c5.json",
+  "_page_cache/1611bb80b387a32fa851a94bc705ed6493212f8c2a4f5ff4d3e82df51010ff45.json",
+  "_page_cache/16f458974e84553c55ca2f7493729bcbef9a5ef1d4b0c788e3e9d900f71f95b4.json",
+  "_page_cache/186507e94dd135ba7c96d6b5e5d1515e3dd91070df94bdc2953977ea21bb7ec0.json",
+  "_page_cache/18be81a3dc3008a5c2cdb1a65beac135d7f54dfba7076bbc5ca5032194268785.json",
+  "_page_cache/1bf82ab6624afde126ef2a49dd3bea4b6da21e63060bf3f76700c70c7d6f8233.json",
+  "_page_cache/1c01fff12f6f67eb1f0c36af53ffffbf4b4fcd1b29246c662332a15f73ad022e.json",
+  "_page_cache/1cb8d3ebbb916e91d637e12d753f79426b0c1e0808751b5d6597546803713178.json",
+  "_page_cache/20e88f817ed6ed35b354a1ae3389f644bdd7043de659f0049df986582f6e76a7.json",
+  "_page_cache/249f348da5b18e0af74ea65e2bc0ff1b7e964411ee56a220b3dbd5ed65001257.json",
+  "_page_cache/26c394e99d16772d1b5c85eb561edf1923ec0b4b2ddbce5ab7bf2b41b41dfcb4.json",
+  "_page_cache/270ffe6f2f11e0bc4b7748da0a809590436f05ea02ac9e9c3dd0b8e663591eb0.json",
+  "_page_cache/2784cacc0c61a33b5e81c68c9266dc59bd785693000477de9129a5c6f7a59800.json",
+  "_page_cache/29723c73710ac65404cd09c9748b805e92f332e24085cb2f37684858e827c712.json",
+  "_page_cache/2a2b6134f74a5b3143db01ae2ef15e16c7f24dd5a3ebb41068a86d7868dc2e47.json",
+  "_page_cache/31bafb124d71f945c147813f2ea0e5a64366ec45058e5958dfd91b082ae5f4d3.json",
+  "_page_cache/37ceb765ae9782157c550394f582dc4c5a8ef4e7a12d920d865a84cc9a05f49e.json",
+  "_page_cache/38b970269fed0d5b6cc9a7ecf0b9cfa72aed795c6e631bb61fde658944b0d316.json",
+  "_page_cache/39271bf70baadf4cea0c3135c90f35b1e5fae35e3a8c45d84926928dc89e3aa8.json",
+  "_page_cache/3baabf896ce0596e10a4479a19a4767d980c3520879f1330b734b827a51d7879.json",
+  "_page_cache/3c81817800bdb8f027fe4ae69913ff8b58f900521b490ab187ec1984b1f02298.json",
+  "_page_cache/3d6ff2a53ad7d042fb65654b99cb76c9a3d1e4e2059086e30a6311c32a0e899f.json",
+  "_page_cache/3eecf96d2d132be38dbc6e07c4a1d70fb18c8e461c5d89e3ceb204469abd9b71.json",
+  "_page_cache/405bcb7c2334f5781953f16e94864bb60f6448039bd7413ce362eb2e5cb447b3.json",
+  "_page_cache/44c5cea55075d47a3c4b42ce4015bd2f460a5907aca8eed74874a905bd6e43ab.json",
+  "_page_cache/4686bfed6e54a687608cde6438ff58f3e3d5fbc890d128fdd8a4c463d566d1f4.json",
+  "_page_cache/46aceff4a550af50e2b4614ebc9dc774d20964a4414565c37f7e615c2d7d1295.json",
+  "_page_cache/4ae6f6484b345ba3be931904bd8ecc6b477fa6db8f37e52faa36dac8fe16751e.json",
+  "_page_cache/4ce0aaf2fb7c54a684d1bdb30f940a50331ac069378966facf70024ca9c7fade.json",
+  "_page_cache/5353a9c53c021fb745a48b04f93bcecbe6be766eeb6715b0e0d98818a6057c1c.json",
+  "_page_cache/56a0505d0df1e3b8eea420a9a8c2ca621c0a25c26fc213815accb27f4d6a8115.json",
+  "_page_cache/5a1c99bb9f9f96a5adc38977eb5f23af45ff9619cbd18cc61e85429cd45b05cc.json",
+  "_page_cache/5bad24ecd34f68904230ad0d315d0aaa15f947474e03b3343fce3f1fbfcc2e7d.json",
+  "_page_cache/5d49909e405dd71582d7697e3338b22315043e460a891f0925bfecc15089d73b.json",
+  "_page_cache/62e7903c64c69694c04f7c03027edca084fe5a8952f9f5f9ada5330b3bec37f1.json",
+  "_page_cache/630354ffa2bfccee423f86a25bba0919fb37008515d06aaad982175d668d5998.json",
+  "_page_cache/6716b9bb1acc8cccb7e66edf1cd57b8550b9f44bb75e9178ac86030d8b7291b7.json",
+  "_page_cache/682a7d0af0e03ea04f125c7e6454eb905d2e4ec684b87ed74184626ae04d23da.json",
+  "_page_cache/6889151b061e58cf37d0495940f50500929a6399f5e2cde23ece3120ccebb43e.json",
+  "_page_cache/6aa0b652252e454f205adb17e59f4e3ce3c71cc195ed2946ba8dd77e29d03c75.json",
+  "_page_cache/6b505f1a9e1e84f6549c8be16bca9e48883ac59b933a6d867d739dddfe404f10.json",
+  "_page_cache/6c22c81284e1d18af2ca95efc067cd1e8c4cd10835f2be9fc76277817e9866b4.json",
+  "_page_cache/6c3feedec38675e06e3c3659a86c2e8ffcc2127c0293abdc096264f914c064fc.json",
+  "_page_cache/6d1fcc34433764f4d8edd156d8061b815ef063980c4b12ea2ff4eda0f67f54f8.json",
+  "_page_cache/70fff324e692eeacc4842e59347ae7d705fbe46065c15c718b5a240ba1d079ad.json",
+  "_page_cache/71fc5a42d8bebc81a8d2c28d6a40735124f5b2826793e4db0d4977a72bc234c8.json",
+  "_page_cache/7373a43540fc4058964bdc1bdca38591ae9519e8f4748354d70ad1323d8c1c17.json",
+  "_page_cache/771fd7cc1cbb5a60c0c33d05e430271eae86e844cc29d08434a9f80aaff3f28c.json",
+  "_page_cache/7b2628479b264d85fa4f598e9ed8e1c8e5671b6d9eb4aeebe80c6843c7c1ab32.json",
+  "_page_cache/7d4f5a43d4c8cc9c6a3f6808f39a47995bab1b1f0c42aa89f9063847113032dd.json",
+  "_page_cache/7ddc04cbd1151b1d38b648ca20117980a1bd26176ecaa42fc8c3956b66c486f1.json",
+  "_page_cache/7f7ab850d2beaa428f24856592a5dec4a539791a939b163a26ea5ec91f86600a.json",
+  "_page_cache/83e62b60a7ddfa0805f7afe7ae55bfb1dd5e958ef5f83ee513e8955d5c7d0db5.json",
+  "_page_cache/846e1f63d3824732bdb7bbae30ac0fdeff304cb31eeb30eeb6eb4bcb5dc0313c.json",
+  "_page_cache/88e917e6598de97bac220053ca847a8a9db9c70268f607bc32b2369010973a71.json",
+  "_page_cache/8b9a7cf8d5b2ac5c428275b23aa25e61382473789d7b42f2ff7212cf5445b5b6.json",
+  "_page_cache/8c1beca46bc069040f2719b75950aa7cd609a018ea3314e442294562743b73f3.json",
+  "_page_cache/8c47c4e0eb6ddd3ec213fdea56598ae6a66d8b655eeaa24b34f8fcbbf2f8b3bb.json",
+  "_page_cache/8c8f69bf4024b16df8f33511a5783cfa346711122f1ab8fd9415f856f71f550a.json",
+  "_page_cache/8ce416a0bed1e31a46108c33cc33d8fd3ccce9ef868527b0f5445ce19c4e6455.json",
+  "_page_cache/8d2975022a1c5aae958c9c9a053f019f6213fae6c95fc2f63803e1db93c1befb.json",
+  "_page_cache/8dafabda603c2df9c63dfbda706fd9ae29856773e39ae65d41fa29372298fcce.json",
+  "_page_cache/8edd7a14c5597586a5b65f3daaba30fef734f6cf2741fdd4d12005c8f6c935a5.json",
+  "_page_cache/91623173fc18d5cb6a205ae49bfd29f17eedd0f51ae7e4232223cc01f0a5da10.json",
+  "_page_cache/93d85baf67ad5d86fb46cb99cdca9f6b44a3232316526fd74c7a83ea35d782cf.json",
+  "_page_cache/9c4e5154dd5e5e7be9e030b5970ae67850990e13997b9c8842d5ff72146667cb.json",
+  "_page_cache/a5be016cc658e3305a9e3bcfa54fce74d6b5fdc659230f92f2feda4f28626507.json",
+  "_page_cache/a66f87433010c6dfa1aa4cb99f162ac40d81ca21771a57fbb27f11eb1d699a91.json",
+  "_page_cache/a6beef7a57d94035ad8af9dad9e173ffd2a0c405e03387d53282e72ad32318d8.json",
+  "_page_cache/a97fe0a0f1628659a2a137c66c56db3733c0dfb4917697a83f4b7fd16aa5d354.json",
+  "_page_cache/a9aece718502ec3fde297c6c8d2c5ccedf649494e697f88f9354856343cc0b92.json",
+  "_page_cache/ad51cb44a9fce572137d1ffbea00fa52247e0660f31bed6982834ede7e948b9c.json",
+  "_page_cache/b0662be6547445bef111bd7110cfeaf5dab1f73136aa78b05e2b8d7068a9b992.json",
+  "_page_cache/b1fd655360a4c24b6ab1e7925af9df22a981a30e72c68443d6d3399d8c46e8a3.json",
+  "_page_cache/b7f668435672836f4becf156d083e07d499f7ad20cf51ca1c7d2d084f28ab98e.json",
+  "_page_cache/ba38a3f81ab7672e77e13edc532197fb02690970ae724b7f3afd74a177102962.json",
+  "_page_cache/bec8e61c13fa22637ccac749c1bdb23090fe5cdbf5b3223d9f313f7f04611baa.json",
+  "_page_cache/c04b275edd3b328d4517d3557b2c63c3196630064397e5927231573110ada4ca.json",
+  "_page_cache/c6c5597e91ba16e74a4b59c5cd8f6008b5f8974ff6b02d57b2c64f0fd5305553.json",
+  "_page_cache/cafdfe88acf1a923f215e57e4acfa6c6ed1736679273ea2be6881df41e7f445c.json",
+  "_page_cache/cc87661f5c16db850da5fc5911f9248b505ec00fd1da734aa5046ae526b48c68.json",
+  "_page_cache/cf96310b4dae1ec0bf65350c1a8414dd35d8b69159c4cff3c7c36fae92644f53.json",
+  "_page_cache/d10d8ae00bbbcd11a9268e87f45a4f5aef2d5160b08f498a227c66da872eefe4.json",
+  "_page_cache/d45818720beabacca403d9f57b05e1db556e1006ed84403ed6b893f5d8b0e8c6.json",
+  "_page_cache/ddf3863db0eb87b9515d781703cba00a2501bcf3b62e7ef6974eac70024cb969.json",
+  "_page_cache/de519e6105e4c71eb3b91190108b42e2b2efe9bf7954fd703ccad037c50fa06d.json",
+  "_page_cache/dfcf2d4afca3ca576e0a2600dbd2045e666d28fc2827248c9b8f7e0ada982c2c.json",
+  "_page_cache/e0b2e47505da708cd454005d93b418eeef34ba5f0198407602554eb885ecf97b.json",
+  "_page_cache/e2c2d59e011149005fdf11fddd195e839beca8c7d9e5c480a02d7b0b5439b35e.json",
+  "_page_cache/e56bf6e64492357f2c8c7aa64aae3d7fb3f221b42755347e430c46cefc3aecfb.json",
+  "_page_cache/ea62d975d7a51e1eab331e1afbacc81bd8e31e270a76aa2405d9d32aaae39ce6.json",
+  "_page_cache/eafc8856ba525f058f5588324e812c123225ed46b4ca2b00dce201f28f1b1811.json",
+  "_page_cache/ecb2cb3bb883d0b30f29d9cfbdf8126d7716b5c8f466e767365b19cf1994821c.json",
+  "_page_cache/f0c67264ca9fc6fbf58f538418bbfb1c3ed5535ab583de675a6847f2570e2481.json",
+  "_page_cache/f255d1fb4cad84b1cb9af1d1121febcfcb29c1b1bad5ff013f0dd06ee986097d.json",
+  "_page_cache/f279afb8e7764c9a709944aa008c1f19d5bec822e8b76fd785bc9f135bdc3701.json",
+  "_page_cache/f41948f3083bf5e4f12ba72488516b63dee2e85efc8227de5bac4b983a82b589.json",
+  "_page_cache/f46fdab52c08804750704da9f20b77dfbdc0dac083e8f8e48dc669ef5e212cc4.json",
+  "_page_cache/f49a24f07b0ac11733a0ee63b0556855ae9fe66249375e2470440ee7b5333246.json",
+  "_page_cache/f5276b2311b7b7d194161ccbb38465a81366fba63ecada1c2a52880fe05ca4f1.json",
+  "_page_cache/f790a6d57b202a937f30bc5b76b64848b2caef29b2a33e6424b39e6c486582c2.json",
+  "_page_cache/fe9c8e451545c62eb61fbc978f2ad89d3e1a00d71db9b45df6f8782e26f40d2d.json",
+  "_page_cache/ff619f5424b52fc31483bb4fff5cbc262811aeb8d14282ac02f115ffefe776ce.json",
+  "catalog_entries.jsonl",
+  "catalog_links.txt",
+  "download_links.txt",
+  "media.jsonl",
+  "presentations.jsonl",
+  "products.jsonl",
+  "report.json"
+ ]
+}

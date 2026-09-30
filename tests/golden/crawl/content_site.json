@@ -1,0 +1,615 @@
+{
+ "calls": [
+  [
+   "sitemap",
+   [
+    "https://help.example/help/index"
+   ]
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/index"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/index",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/page-3"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/page-3",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/page-4"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/page-4",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/page-5"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/page-5",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/page-6"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/page-6",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/page-7"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/page-7",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/page-8"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/page-8",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/from-sitemap-1"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/from-sitemap-1",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/from-sitemap-2"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/from-sitemap-2",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/install"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/install",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/thin"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/thin",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/manual.pdf"
+  ],
+  [
+   "download",
+   "https://help.example/help/manual.pdf"
+  ],
+  [
+   "document_media",
+   "https://help.example/help/manual.pdf"
+  ],
+  [
+   "pdf_pages",
+   "https://help.example/help/manual.pdf"
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/download?id=7"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/download?id=7",
+   []
+  ],
+  [
+   "download",
+   "https://help.example/help/download?id=7"
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "zendesk_api",
+   "https://help.example/help/notes.docx"
+  ],
+  [
+   "fetch",
+   "https://help.example/help/notes.docx",
+   []
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "presentation",
+   "https://help.example/help/deck.pptx"
+  ],
+  [
+   "sleep_polite"
+  ],
+  [
+   "sleep_polite"
+  ]
+ ],
+ "events": [
+  [
+   "crawl_start",
+   {
+    "resume": false,
+    "resumed": false,
+    "vendor": "Help"
+   }
+  ],
+  [
+   "sitemap_seeded",
+   {
+    "urls": 9,
+    "vendor": "Help"
+   }
+  ],
+  [
+   "crawl_done",
+   {
+    "boilerplate_blocks_removed": 20,
+    "catalog_coverage_pct": 0.0,
+    "catalog_missing": 0,
+    "catalog_pages": 0,
+    "checkpoint_path": "<out>\\Help\\checkpoint.json",
+    "downloads": 3,
+    "downloads_completed": 3,
+    "downloads_failed": 0,
+    "fetch_failures": 0,
+    "finish_reason": "queue_exhausted",
+    "http_not_modified": 0,
+    "kind": "content",
+    "page_words": 131,
+    "pages_captured": 12,
+    "pages_changed": 12,
+    "pages_crawled": 14,
+    "pages_reused": 0,
+    "pages_thin": 2,
+    "products_new": 0,
+    "products_total": 0,
+    "resumed": false,
+    "stopped": false,
+    "vendor": "Help"
+   }
+  ]
+ ],
+ "files": {
+  "catalog_entries.jsonl": null,
+  "catalog_links.txt": [],
+  "checkpoint.json": null,
+  "download_links.txt": [
+   "https://help.example/help/deck.pptx",
+   "https://help.example/help/download?id=7",
+   "https://help.example/help/manual.pdf"
+  ],
+  "media.jsonl": [
+   {
+    "caption": "",
+    "kind": "image",
+    "label": "Bracket",
+    "link_url": "",
+    "provider": "direct",
+    "source_url": "https://help.example/help/index",
+    "title": "Help centre",
+    "url": "https://help.example/img/bracket.png"
+   },
+   {
+    "caption": "",
+    "kind": "video",
+    "label": "",
+    "link_url": "",
+    "provider": "youtube",
+    "source_url": "https://help.example/help/index",
+    "title": "Help centre",
+    "url": "https://www.youtube.com/watch?v=abcdefghijk"
+   },
+   {
+    "caption": "",
+    "kind": "image",
+    "label": "",
+    "link_url": "",
+    "provider": "direct",
+    "source_url": "https://help.example/help/index",
+    "title": "Help centre",
+    "url": "https://help.example/help/photo.jpg"
+   }
+  ],
+  "pages.jsonl": [
+   {
+    "changed_at": 1780000000,
+    "content_hash": "94f17f32d3b679cd9c8e2f551df21b3c2cb59f8457189439c68828e66acc8a36",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/index",
+    "images": [
+     {
+      "alt": "Bracket",
+      "url": "https://help.example/img/bracket.png"
+     }
+    ],
+    "lang": "en",
+    "markdown": "# Help centre\n\n[Install](https://help.example/help/install)\n\n[Thin](https://help.example/help/thin)\n\n[Manual](https://help.example/help/manual.pdf)\n\n[Download](https://help.example/help/download?id=7)\n\n[Deck](https://help.example/help/deck.pptx)\n\n[Photo](https://help.example/help/photo.jpg)\n\n[Video](https://www.youtube.com/watch?v=abcdefghijk)\n\n[Notes](https://help.example/help/notes.docx)\n\n[Outside](https://help.example/other/outside)",
+    "media": [
+     {
+      "caption": "",
+      "kind": "image",
+      "label": "Bracket",
+      "link_url": "",
+      "provider": "direct",
+      "source_url": "https://help.example/help/index",
+      "title": "Help centre",
+      "url": "https://help.example/img/bracket.png"
+     },
+     {
+      "caption": "",
+      "kind": "video",
+      "label": "",
+      "link_url": "",
+      "provider": "youtube",
+      "source_url": "https://help.example/help/index",
+      "title": "Help centre",
+      "url": "https://www.youtube.com/watch?v=abcdefghijk"
+     },
+     {
+      "caption": "",
+      "kind": "image",
+      "label": "",
+      "link_url": "",
+      "provider": "direct",
+      "source_url": "https://help.example/help/index",
+      "title": "Help centre",
+      "url": "https://help.example/help/photo.jpg"
+     }
+    ],
+    "source": "dom",
+    "tables": 0,
+    "title": "Help centre",
+    "url": "https://help.example/help/index",
+    "word_count": 12
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "6590fa3cb17cc0f153b695025c8c7d6fa0fbb0eb7a3469d36c4365e029f94520",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/page-3",
+    "images": [],
+    "lang": "en",
+    "markdown": "# Page 3",
+    "media": [],
+    "source": "dom",
+    "tables": 0,
+    "title": "Page 3",
+    "url": "https://help.example/help/page-3",
+    "word_count": 3
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "c3f77aa01ebd1dcd9c82a59f89d3bce0c0e34554be0a5b5f823f7b97803318bf",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/page-4",
+    "images": [],
+    "lang": "en",
+    "markdown": "# Page 4",
+    "media": [],
+    "source": "dom",
+    "tables": 0,
+    "title": "Page 4",
+    "url": "https://help.example/help/page-4",
+    "word_count": 3
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "7ddb2ea2e5ac6b9247339df0d34d93d609a22f71a344f026049e8bf30bb98307",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/page-5",
+    "images": [],
+    "lang": "en",
+    "markdown": "# Page 5",
+    "media": [],
+    "source": "dom",
+    "tables": 0,
+    "title": "Page 5",
+    "url": "https://help.example/help/page-5",
+    "word_count": 3
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "be5e5c32d6f355fc4163cd8c2efbe0e0583288a4a1f3c8348d5e10d85e519462",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/page-6",
+    "images": [],
+    "lang": "en",
+    "markdown": "# Page 6",
+    "media": [],
+    "source": "dom",
+    "tables": 0,
+    "title": "Page 6",
+    "url": "https://help.example/help/page-6",
+    "word_count": 3
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "aa95d7a6742c6eceebc1d7acc98769f1e2efecd03b4c1a9c229e179b5079b0b9",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/page-7",
+    "images": [],
+    "lang": "en",
+    "markdown": "# Page 7",
+    "media": [],
+    "source": "dom",
+    "tables": 0,
+    "title": "Page 7",
+    "url": "https://help.example/help/page-7",
+    "word_count": 3
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "a5327a06091e27e8fe99125ba64c2229b7afe2509f7e6d3e1c91fe1ae1d28f7a",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/page-8",
+    "images": [],
+    "lang": "en",
+    "markdown": "# Page 8",
+    "media": [],
+    "source": "dom",
+    "tables": 0,
+    "title": "Page 8",
+    "url": "https://help.example/help/page-8",
+    "word_count": 3
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "66a3bf498aa031362d0cbcf48901fb230e9e074cc20d0a1702dfd59e8d3210f4",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/from-sitemap-1",
+    "images": [],
+    "lang": "en",
+    "markdown": "# From the sitemap one",
+    "media": [],
+    "source": "dom",
+    "tables": 0,
+    "title": "From the sitemap one",
+    "url": "https://help.example/help/from-sitemap-1",
+    "word_count": 5
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "e18592f1ea98281df64f081ede2a5f9055d4e744eb4037f1c2a7e7514ceab858",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/from-sitemap-2",
+    "images": [],
+    "lang": "en",
+    "markdown": "# From the sitemap two",
+    "media": [],
+    "source": "dom",
+    "tables": 0,
+    "title": "From the sitemap two",
+    "url": "https://help.example/help/from-sitemap-2",
+    "word_count": 5
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "e7f4229e8e9cb112bfa725b28095264b4b60b6b0fc77ca97160b31da3f3c9d02",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/install",
+    "images": [],
+    "lang": "en",
+    "markdown": "# Installing",
+    "media": [],
+    "source": "dom",
+    "tables": 0,
+    "title": "Installing",
+    "url": "https://help.example/help/install",
+    "word_count": 2
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "d76301ff5badfbc4e3d333f46a4f92220b412d872d8d917c431ff6cc860bc746",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/manual.pdf#page=1",
+    "images": [],
+    "lang": "en",
+    "markdown": "Text of section 1 of the document Text of section 1 of the document Text of section 1 of the document Text of section 1 of the document Text of section 1 of the document Text of section 1 of the document ",
+    "media": [],
+    "source": "pdf",
+    "tables": 0,
+    "title": "Section 1 of manual",
+    "url": "https://help.example/help/manual.pdf#page=1",
+    "word_count": 43
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "8712b32d1d0936877f4c0eecdb6e621533e1741d17b6c277b18626f21149040a",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/manual.pdf#page=2",
+    "images": [],
+    "lang": "en",
+    "markdown": "Text of section 2 of the document Text of section 2 of the document Text of section 2 of the document Text of section 2 of the document Text of section 2 of the document Text of section 2 of the document ",
+    "media": [],
+    "source": "pdf",
+    "tables": 0,
+    "title": "Section 2 of manual",
+    "url": "https://help.example/help/manual.pdf#page=2",
+    "word_count": 44
+   },
+   {
+    "changed_at": 1780000000,
+    "content_hash": "f7546f59fffcb9def45bd25c609a7f8a2930dbd10c16f0f8a525b6b7da4ca2f0",
+    "crawl_status": "new",
+    "crawled_at": 1780000000,
+    "doc_id": "https://help.example/help/deck.pptx",
+    "images": [],
+    "lang": "",
+    "markdown": "Deck (deck.pptx)",
+    "media": [],
+    "source": "presentation_pending",
+    "tables": 0,
+    "title": "Deck (deck.pptx)",
+    "url": "https://help.example/help/deck.pptx",
+    "word_count": 2
+   }
+  ],
+  "presentations.jsonl": [
+   {
+    "local_path": "downloads\\deck.pptx",
+    "title": "Deck (deck.pptx)",
+    "url": "https://help.example/help/deck.pptx"
+   }
+  ],
+  "products.jsonl": null,
+  "report.json": {
+   "boilerplate_blocks_removed": 20,
+   "catalog_coverage_pct": 0.0,
+   "catalog_missing": 0,
+   "catalog_pages": 0,
+   "checkpoint_path": "<out>\\Help\\checkpoint.json",
+   "downloads": 3,
+   "downloads_completed": 3,
+   "downloads_failed": 0,
+   "fetch_failures": 0,
+   "finish_reason": "queue_exhausted",
+   "http_not_modified": 0,
+   "kind": "content",
+   "page_words": 131,
+   "pages_captured": 12,
+   "pages_changed": 12,
+   "pages_crawled": 14,
+   "pages_reused": 0,
+   "pages_thin": 2,
+   "products_new": 0,
+   "products_total": 0,
+   "resumed": false,
+   "stopped": false,
+   "vendor": "Help"
+  }
+ },
+ "healed": [],
+ "result": {
+  "boilerplate_blocks_removed": 20,
+  "catalog_coverage_pct": 0.0,
+  "catalog_missing": 0,
+  "catalog_pages": 0,
+  "checkpoint_path": "Help/checkpoint.json",
+  "downloads": 3,
+  "downloads_completed": 3,
+  "downloads_failed": 0,
+  "fetch_failures": 0,
+  "finish_reason": "queue_exhausted",
+  "http_not_modified": 0,
+  "kind": "content",
+  "page_words": 131,
+  "pages_captured": 12,
+  "pages_changed": 12,
+  "pages_crawled": 14,
+  "pages_reused": 0,
+  "pages_thin": 2,
+  "products_new": 0,
+  "products_total": 0,
+  "resumed": false,
+  "stopped": false,
+  "vendor": "Help"
+ },
+ "tree": [
+  "_page_cache/11b8046551d4108cc3f071e7b85f1db05cdd8e02ec564a3ab43b223d4191661a.json",
+  "_page_cache/4490c0ba0d84aa58ad371fcb26b914716f2ca33bc2929a723f8a3725273be8a0.json",
+  "_page_cache/5f092b4377ad646ed06162c77f8328bbdb87c19c79c0c92dbe0c5b8e07fcf564.json",
+  "_page_cache/68208137a795a4ca6255625570b713cd3e4449851349d9199279aeeb50d059c2.json",
+  "_page_cache/7ef2e768dc0b6f946670f951aaa9fee3711580d348ef5ef7a89a184718dbcb0a.json",
+  "_page_cache/9292bcce313a3165539074402327ad220de931d6c96ff5143ee2c8b009b3258b.json",
+  "_page_cache/965269baada5531cbb286fcc9aeb4d1d57c06ae6a2ce46d3a6bb9fb515456a4a.json",
+  "_page_cache/b221c3d2ad83ec6f642811357fb43f5956953cb617ff494114859dd1e433fdea.json",
+  "_page_cache/bb2818ad8ecdb94ff4a449e2810b6ad547b3c9ca1c691c535c2c652e5aa95f77.json",
+  "_page_cache/cf3eedefab3285f9c4046b7c714af0abe2c64f044fd44c3e332e794bc031a484.json",
+  "_page_cache/d76d15f2cff0dd345a98f58a8782ffb05e66885d2fe1d8ab1f9f6dc54d804301.json",
+  "_page_cache/efa2e8a44f6d0ddd0fa4a466eec67d0128540a0e2f75600474b28156b8f70fcd.json",
+  "_page_cache/fd92cb9a1d02623420fc9ba7ec15e486577328eb21909eedadccea271ca2e2f6.json",
+  "catalog_links.txt",
+  "download_links.txt",
+  "downloads/deck.pptx",
+  "downloads/download",
+  "downloads/manual.pdf",
+  "media.jsonl",
+  "pages.jsonl",
+  "presentations.jsonl",
+  "report.json"
+ ]
+}
