@@ -3,11 +3,13 @@ import { useCallback, useState } from 'react';
 import type { ApiKeys, AutomationStatus } from '../types';
 import * as api from '../api';
 import { errorMessage } from '../errors';
-import { phaseLabel, formatTime } from '../automation';
+import { phaseLabel, serverMessage } from '../automation';
+import { formatDateTime } from '../formatting';
 import { useI18n } from '../i18n';
 
 export function CrawlStatus({ companyId, keys }: { companyId: string; keys: ApiKeys }) {
     const { lang } = useI18n();
+    const moment = (epoch: number | null | undefined) => formatDateTime(epoch, lang, { empty: lang === 'he' ? 'טרם התקבל' : 'Not yet available' });
     const [state, setState] = useState<AutomationStatus | null>(null);
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
@@ -58,16 +60,16 @@ export function CrawlStatus({ companyId, keys }: { companyId: string; keys: ApiK
                 </div>
             </div>
             {error && <p className="status-error" role="alert">{lang === 'he' ? 'עדכון המצב נכשל: ' : 'Status update failed: '}{error}</p>}
-            {current?.error && <p className="status-error" role="alert">{current.error}</p>}
+            {current?.error && <p className="status-error" role="alert">{serverMessage(current.error, lang)}</p>}
             {!current ? <p role="status">{error ? (lang === 'he' ? 'מצב לא זמין' : 'Status unavailable') : (lang === 'he' ? 'טוען מצב...' : 'Loading status...')}</p> : (
                 <dl className="automation-metrics">
                     <div><dt>{lang === 'he' ? 'שלב עבודה' : 'Work phase'}</dt><dd data-testid="work-phase">{phaseLabel(phase, lang)}{queued ? ` #${current.queue.position}` : ''}</dd></div>
-                    <div><dt>{lang === 'he' ? 'מוצרים שנאספו' : 'Collected products'}</dt><dd data-testid="collected-count">{current.collected_products ?? 0}</dd><small>{formatTime(current.last_collected_at, lang)}</small></div>
-                    <div><dt>{lang === 'he' ? 'זמינים לחיפוש' : 'Searchable products'}</dt><dd data-testid="searchable-count">{current.searchable_products ?? 0}</dd><small>{formatTime(current.last_ingest_at, lang)}</small></div>
+                    <div><dt>{lang === 'he' ? 'מוצרים שנאספו' : 'Collected products'}</dt><dd data-testid="collected-count">{current.collected_products ?? 0}</dd><small>{moment(current.last_collected_at)}</small></div>
+                    <div><dt>{lang === 'he' ? 'זמינים לחיפוש' : 'Searchable products'}</dt><dd data-testid="searchable-count">{current.searchable_products ?? 0}</dd><small>{moment(current.last_ingest_at)}</small></div>
                     <div><dt>{lang === 'he' ? 'קטלוג פעיל' : 'Active catalog'}</dt><dd>{current.catalog_available ? (lang === 'he' ? 'זמין' : 'Available') : (lang === 'he' ? 'טרם פורסם' : 'Not published')}</dd>{current.active_catalog_version && <small dir="ltr">{current.active_catalog_version}</small>}</div>
                 </dl>
             )}
-            {updatedAt && <p className="meta">{lang === 'he' ? 'עדכון מצב אחרון: ' : 'Last status update: '}{formatTime(updatedAt, lang)}</p>}
+            {updatedAt && <p className="meta">{lang === 'he' ? 'עדכון מצב אחרון: ' : 'Last status update: '}{moment(updatedAt)}</p>}
         </section>
     );
 }

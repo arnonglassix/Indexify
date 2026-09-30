@@ -84,8 +84,9 @@ export interface CompaniesResponse {
     role: string;
 }
 
+/** One id per screen. Older ids (an overview beside the status, a sandbox beside the search,
+ *  the crawler's former screens) are translated to these by screens.ts (LEGACY_TABS). */
 export type TabId =
-    | 'operations'
     | 'companyOperations'
     | 'searchQuality'
     | 'configurationHistory'
@@ -94,19 +95,12 @@ export type TabId =
     | 'welcome'
     | 'companyIndexes'
     | 'contentSources'
-    | 'companyOverview'
     | 'companySearch'
     | 'glassixMcp'
     | 'companyUsers'
     | 'manageCompanies'
     | 'globalSecurity'
-    | 'crawlerDashboard'
-    | 'companySecurity'
-    | 'vendorSources'
-    | 'smartAiCrawler'
-    | 'vectorSandbox'
-    | 'customerSimulator'
-    | 'companyDashboard';
+    | 'crawlerDashboard';
 
 export interface CompanyUser {
     user_id: string;

@@ -32,7 +32,8 @@ test('backup history, verified download and cloud scheduling', async ({ page }, 
         return route.fulfill({ status: 404, json: { detail: 'Unexpected fixture request' } });
     });
     await page.goto('/#/hub/backups');
-    await expect(page.getByRole('heading', { name: 'גיבויים · כל החברות' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'גיבויים', level: 1 })).toBeVisible();
+    await expect(page.locator('.page-kicker')).toHaveText('כל החברות');
     await expect(page.getByText('אין עדיין גיבויים שמורים')).toBeVisible();
     await page.getByRole('button', { name: 'צור גיבוי', exact: true }).click();
     await expect(page.getByText('alpha, beta', { exact: false })).toBeVisible();

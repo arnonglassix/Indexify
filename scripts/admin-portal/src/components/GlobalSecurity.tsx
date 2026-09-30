@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import type { ApiKeys } from '../types';
 import * as api from '../api';
 import { useI18n } from '../i18n';
+import { PageHeader } from './PageHeader';
 
 interface GlobalSecurityProps {
     keys: ApiKeys;
@@ -57,9 +58,7 @@ export function GlobalSecurity({ keys, onToast }: GlobalSecurityProps) {
 
     return (
         <div style={{ direction: dir }}>
-            <div className="section-title">
-                 {lang === 'he' ? 'ניהול אבטחה גלובלי' : 'Global Security Governance'}
-            </div>
+            <PageHeader title={lang === 'he' ? 'אבטחה גלובלית' : 'Global security'} subtitle={lang === 'he' ? 'הגבלות גישה שחלות על כל החברות.' : 'Access limits that apply to every company.'} />
             <div className="card" style={{ marginBottom: 16 }}>
                 <div className="inline" style={{ marginBottom: 10 }}>
                     <input

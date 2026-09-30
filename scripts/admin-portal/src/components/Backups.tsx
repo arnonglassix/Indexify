@@ -3,6 +3,7 @@ import type { ApiKeys, Company } from '../types';
 import * as api from '../api';
 import { useI18n } from '../i18n';
 import { useVisiblePolling } from '../hooks/useVisiblePolling';
+import { PageHeader } from './PageHeader';
 
 export function Backups({ keys, company }: { keys: ApiKeys; company?: Company }) {
     const { lang } = useI18n();
@@ -45,8 +46,11 @@ export function Backups({ keys, company }: { keys: ApiKeys; company?: Company })
         setConfig(current => current ? { ...current, ...change } : current);
     }
     return <div className="backups-page">
-        <h2>{he ? 'גיבויים' : 'Backups'} · {company?.name || (he ? 'כל החברות' : 'All companies')}</h2>
-        <p className="meta">{he ? 'שמור עותק של החברות, כתובות האינדקסים, כללי הסריקה, תזמונים, AI, משתמשים והרשאות.' : 'Preserve companies, index URLs, crawl rules, schedules, AI, users and permissions.'}</p>
+        <PageHeader
+            kicker={company?.name || (he ? 'כל החברות' : 'All companies')}
+            title={he ? 'גיבויים' : 'Backups'}
+            subtitle={he ? 'שמור עותק של החברות, כתובות האינדקסים, כללי הסריקה, תזמונים, AI, משתמשים והרשאות.' : 'Preserve companies, index URLs, crawl rules, schedules, AI, users and permissions.'}
+        />
         {error && <p role="alert" className="status-error">{error}</p>}
         {message && <p role="status">{message}</p>}
         <section className="card" aria-label={he ? 'יצירת גיבוי' : 'Create backup'}>

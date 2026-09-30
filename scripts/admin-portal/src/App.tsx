@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
 import type { Company, TabId, ApiKeys, GlobalKeys, CompanyScopedKeys } from './types';
 import * as api from './api';
-import { screenLoaders, preloadScreen } from './screens';
+import { screenLoaders, preloadScreen, canonicalTab } from './screens';
 import { AppFooter } from './components/AppFooter';
 import { clearRequestCache } from './lib/requestCache';
 import { TopBar } from './components/TopBar';
@@ -11,8 +11,9 @@ import { Toast } from './components/Toast';
 import { useI18n, fill } from './i18n';
 import { UserAccountBar, UserSignIn } from './components/UserAccess';
 import { SignInPanel, type LocalAccessState } from './components/SignInPanel';
+import type { StatusAction } from './components/CompanyStatus';
 
-const CompanyOverview = lazy(screenLoaders.companyOverview);
+const CompanyStatus = lazy(screenLoaders.companyOperations);
 const Backups = lazy(screenLoaders.companyBackups);
 const CompanySearch = lazy(screenLoaders.companySearch);
 const CompanyForm = lazy(screenLoaders.manageCompanies);
@@ -21,7 +22,6 @@ const CrawlerDashboard = lazy(screenLoaders.crawlerDashboard);
 const CompanyIndexes = lazy(screenLoaders.companyIndexes);
 const CompanyGlassix = lazy(screenLoaders.glassixMcp);
 const CompanyTeam = lazy(screenLoaders.companyUsers);
-const Operations = lazy(screenLoaders.operations);
 const SearchQuality = lazy(screenLoaders.searchQuality);
 const ConfigurationHistory = lazy(screenLoaders.configurationHistory);
 
@@ -55,7 +55,7 @@ const COMPANY_HASH: Record<string, TabId> = {
   quality: 'searchQuality',
   history: 'configurationHistory',
   backups: 'companyBackups',
-  overview: 'companyOverview',
+  overview: 'companyOperations', // the former overview screen is part of the status screen
   indexes: 'companyIndexes',
   content: 'contentSources',
   crawl: 'crawlerDashboard',
@@ -69,43 +69,36 @@ const HASH_COMPANY_SLUG: Partial<Record<TabId, string>> = {
   searchQuality: 'quality',
   configurationHistory: 'history',
   companyBackups: 'backups',
-  companyOverview: 'overview',
   companyIndexes: 'indexes',
   contentSources: 'content',
-  vendorSources: 'indexes',
-  smartAiCrawler: 'indexes',
   crawlerDashboard: 'crawl',
   companySearch: 'search',
-  vectorSandbox: 'search',
   glassixMcp: 'glassix',
-  customerSimulator: 'glassix',
   companyUsers: 'team',
-  companySecurity: 'team',
 };
 
 function parseLocationHash(): { companyId: string | null; tab: TabId } {
   const raw = (window.location.hash || '').replace(/^#\/?/, '');
   const parts = raw.split('/').filter(Boolean);
   if (parts[0] === 'company' && parts[1]) {
-    const slug = parts[2] || 'overview';
-    return { companyId: parts[1].toLowerCase(), tab: COMPANY_HASH[slug] || 'companyOverview' };
+    const slug = parts[2] || 'status';
+    return { companyId: parts[1].toLowerCase(), tab: COMPANY_HASH[slug] || 'companyOperations' };
   }
   if (parts[0] === 'hub' && parts[1] === 'companies') return { companyId: null, tab: 'manageCompanies' };
   if (parts[0] === 'hub' && parts[1] === 'security') return { companyId: null, tab: 'globalSecurity' };
   if (parts[0] === 'hub' && parts[1] === 'backups') return { companyId: null, tab: 'globalBackups' };
-  if (parts[0] === 'hub' && parts[1] === 'status') return { companyId: null, tab: 'operations' };
+  // #/hub/status was the all-companies status screen, which is now the home screen.
   return { companyId: null, tab: 'welcome' };
 }
 
 function buildHash(tab: TabId, companyId: string | null): string {
   if (companyId) {
-    const slug = HASH_COMPANY_SLUG[tab] || 'overview';
+    const slug = HASH_COMPANY_SLUG[tab] || 'status';
     return `#/company/${companyId}/${slug}`;
   }
   if (tab === 'manageCompanies') return '#/hub/companies';
   if (tab === 'globalSecurity') return '#/hub/security';
   if (tab === 'globalBackups') return '#/hub/backups';
-  if (tab === 'operations') return '#/hub/status';
   return '#/hub';
 }
 
@@ -125,19 +118,9 @@ function resolveCompanyScopedKeys(
   return { ...DEFAULT_COMPANY_KEYS };
 }
 
-function mapTab(tab: TabId): TabId {
-  if (tab === 'vendorSources' || tab === 'smartAiCrawler') return 'companyIndexes';
-  if (tab === 'vectorSandbox') return 'companySearch';
-  if (tab === 'customerSimulator') return 'glassixMcp';
-  if (tab === 'companySecurity') return 'companyUsers';
-  if (tab === 'companyDashboard') return 'companyOverview';
-  return tab;
-}
-
 const COMPANY_TABS: TabId[] = [
   'companyOperations', 'searchQuality', 'configurationHistory',
   'companyBackups',
-  'companyOverview',
   'companySearch',
   'companyUsers',
   'crawlerDashboard',
@@ -323,7 +306,7 @@ export default function App() {
     // The destination is known from the session alone, so fetch its chunk while the
     // workspace request is in flight rather than waiting for it to resolve first.
     const destination = requested.companyId === session.user.company_id ? requested.tab : 'companyOperations';
-    preloadScreen(mapTab(destination));
+    preloadScreen(canonicalTab(destination));
     const workspace = await api.openWorkspace({ ...DEFAULT_GLOBAL_KEYS, ...DEFAULT_COMPANY_KEYS }, session.user.company_id);
     setUserSession(session); setCompanies([workspace.company]); setActiveCompany(workspace.company);
     setActiveRole(session.user.role); setCompaniesError(''); setToast(null);
@@ -413,8 +396,8 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userMode, retryTick]);
 
-  const handleOpenWorkspace = useCallback(async (companyId: string, nextTab: TabId = 'companyOverview') => {
-    preloadScreen(mapTab(nextTab === 'welcome' ? 'companyOverview' : nextTab));
+  const handleOpenWorkspace = useCallback(async (companyId: string, nextTab: TabId = 'companyOperations') => {
+    preloadScreen(canonicalTab(nextTab === 'welcome' ? 'companyOperations' : nextTab));
     setLoading(true);
     try {
       // Entering a different company must not read anything cached for the last one.
@@ -423,7 +406,7 @@ export default function App() {
       const data = await api.openWorkspace(requestKeys, companyId);
       setActiveCompany(data.company);
       setActiveRole(data.role);
-      const mapped = mapTab(nextTab === 'welcome' ? 'companyOverview' : nextTab);
+      const mapped = canonicalTab(nextTab === 'welcome' ? 'companyOperations' : nextTab);
       setTab(mapped);
       window.location.hash = buildHash(mapped, data.company.company_id || companyId);
     } catch (err) {
@@ -442,8 +425,8 @@ export default function App() {
     setActiveCompany(data.company);
     setActiveRole(data.role);
     setCompanies([data.company]);
-    setTab('companyOverview');
-    window.location.hash = buildHash('companyOverview', id);
+    setTab('companyOperations');
+    window.location.hash = buildHash('companyOperations', id);
     showToast(fill(t.toastSignedInCompany, { name: data.company.name }), 'success');
   };
 
@@ -494,13 +477,13 @@ export default function App() {
       if (parsed.companyId) {
         const sameCompany = normalizeCompanyId(activeCompany?.company_id) === normalizeCompanyId(parsed.companyId);
         if (sameCompany) {
-          setTab(mapTab(parsed.tab));
+          setTab(canonicalTab(parsed.tab));
         } else {
           void handleOpenWorkspace(parsed.companyId, parsed.tab);
         }
       } else {
         setActiveCompany(null);
-        setTab(mapTab(parsed.tab));
+        setTab(canonicalTab(parsed.tab));
       }
     };
     window.addEventListener('hashchange', onHash);
@@ -508,7 +491,7 @@ export default function App() {
   }, [activeCompany, handleOpenWorkspace]);
 
   const handleSetTab = (newTab: TabId) => {
-    const mapped = mapTab(newTab);
+    const mapped = canonicalTab(newTab);
     if (COMPANY_TABS.includes(mapped) && !activeCompany) {
       showToast(t.toastPickCompanyFirst, 'error');
       setTab('welcome');
@@ -540,16 +523,16 @@ export default function App() {
     const role = userSession?.user.role;
     // Owners, admins and key-based access see every screen; other users see the
     // screens their own permissions reach.
-    const buildTabs: TabId[] = ['companyIndexes', 'contentSources', 'vendorSources', 'smartAiCrawler'];
+    const buildTabs: TabId[] = ['companyIndexes', 'contentSources'];
     const permitted: TabId[] = !role || role === 'owner' || role === 'admin' ? COMPANY_TABS : [
       'companyOperations', 'companySearch',
       ...(api.canAny('sources') || api.canAny('upload') || api.canAny('crawl') ? buildTabs : []),
       ...(api.canAny('quality') ? ['searchQuality' as TabId] : []),
     ];
     if (userSession && (!permitted.includes(tab) || (tab === 'companyBackups' && role !== 'owner'))) return <p role="status">{lang === 'he' ? 'המסך אינו זמין לתפקיד שלך. בחרו מסך מהתפריט.' : 'This screen is not available for your role. Choose a screen from the menu.'}</p>;
-    const openOperation = (cid: string, action: string) => {
-      const targets: Record<string, TabId> = { indexes: 'companyIndexes', crawl: role === 'catalog_editor' ? 'companyIndexes' : 'crawlerDashboard', backups: 'companyBackups', quality: 'searchQuality', search: 'companySearch', held: 'companyOperations' };
-      void handleOpenWorkspace(cid, targets[action] || 'companyOperations');
+    const openStatusAction = (action: StatusAction) => {
+      const targets: Record<StatusAction, TabId> = { indexes: 'companyIndexes', crawl: role === 'catalog_editor' ? 'companyIndexes' : 'crawlerDashboard', backups: 'companyBackups', quality: 'searchQuality' };
+      handleSetTab(targets[action]);
     };
     // A screen for a kind of data the company does not keep (reached by an old link
     // or a shortcut) says so and points to the kind it does keep.
@@ -573,22 +556,18 @@ export default function App() {
       );
     }
     switch (tab) {
-      case 'operations':
-        return <Operations keys={globalApiKeys} onOpen={openOperation} />;
       case 'companyOperations':
-        return activeCompany ? <Operations keys={activeApiKeys} companyId={activeCompany.company_id} onOpen={openOperation} /> : companyScreenMissing;
+        return activeCompany ? <CompanyStatus company={activeCompany} keys={activeApiKeys} onToast={showToast} onOpen={openStatusAction} /> : companyScreenMissing;
       case 'searchQuality':
         return activeCompany ? <SearchQuality keys={activeApiKeys} company={activeCompany} /> : companyScreenMissing;
       case 'configurationHistory':
         return activeCompany ? <ConfigurationHistory keys={activeApiKeys} company={activeCompany} /> : companyScreenMissing;
       case 'welcome':
-        return <WelcomePage accessRequired={!activeApiKeys.superAdminKey && !activeApiKeys.companyAdminKey} loadError={companiesError} companies={companies} onRefresh={refreshCompanies} loading={loading}
+        return <WelcomePage keys={activeApiKeys} accessRequired={!activeApiKeys.superAdminKey && !activeApiKeys.companyAdminKey} loadError={companiesError} companies={companies} onRefresh={refreshCompanies} loading={loading}
           onOpenWorkspace={handleOpenWorkspace} onNavigate={handleSetTab}
           accessPanel={<SignInPanel local={localAccess} onRetryLocal={() => setRetryTick((tick) => tick + 1)}
             onCompanyLogin={handleCompanyLogin} onOperatorKey={submitOperatorKey} onUserSignIn={switchToUserSignIn} />} />;
       case 'companyIndexes':
-      case 'vendorSources':
-      case 'smartAiCrawler':
         return activeCompany ? (
           <CompanyIndexes
             company={activeCompany}
@@ -607,22 +586,8 @@ export default function App() {
             onOpenLiveCrawl={() => handleSetTab(role === 'catalog_editor' ? 'companyOperations' : 'crawlerDashboard')}
           />
         ) : companyScreenMissing;
-      case 'companyOverview':
-      case 'companyDashboard':
-        return activeCompany ? (
-          <CompanyOverview
-            company={activeCompany}
-            role={activeRole}
-            keys={activeApiKeys}
-            onToast={showToast}
-            onOpenIndexes={() => handleSetTab('companyIndexes')}
-            onOpenCrawl={() => handleSetTab('crawlerDashboard')}
-          />
-        ) : companyScreenMissing;
       case 'companySearch':
-      case 'vectorSandbox':
         return activeCompany ? <CompanySearch company={activeCompany} keys={activeApiKeys} onToast={showToast} /> : companyScreenMissing;
-      case 'companySecurity':
       case 'companyUsers':
         return activeCompany ? <CompanyTeam company={activeCompany} keys={activeApiKeys} onToast={showToast} /> : companyScreenMissing;
       case 'crawlerDashboard':
@@ -635,7 +600,6 @@ export default function App() {
             onOpenSmartAi={() => handleSetTab('companyIndexes')}
           />
         ) : companyScreenMissing;
-      case 'customerSimulator':
       case 'glassixMcp':
         return activeCompany ? (
           <CompanyGlassix company={activeCompany} keys={activeApiKeys} onToast={showToast} />

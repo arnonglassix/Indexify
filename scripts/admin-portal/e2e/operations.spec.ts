@@ -24,6 +24,7 @@ async function companyFixture(page: Page, role = 'admin') {
         if (path === '/v1/admin/companies') return reply({ items: [company], role: 'company_admin' });
         const metrics = { searches: 8, empty: 4, errors: 1, empty_rate: 50, p95_ms: 120, days: 7, empty_queries: [{ query: 'מנעול', count: 4, last_at: 1788900000 }] };
         if (path.endsWith('/operations')) return reply({ at: 1788900000, database_available: false, items: [{ company_id: 'alpha', name: company.name, status: 'attention', searchable_products: null, index_count: state.indexes.length, search: metrics, alerts: [{ message: 'לא הוגדרו אינדקסים', action: 'indexes' }] }] });
+        if (path.endsWith('/crawl-schedule')) return reply({ company_id: 'alpha', schedule_enabled: false, trigger_type: 'daily', time_of_day: '02:00', mode: 'crawl-sync', last_run_status: 'idle' });
         if (path === '/api/vendors') return reply({ ok: true, vendors: state.indexes });
         if (path === '/api/vendors/save') { state.indexes = req.postDataJSON().vendors; return reply({ ok: true, vendors: state.indexes }); }
         if (path === '/api/v1/index-templates') return reply({ ok: true, templates: [] });
@@ -75,7 +76,7 @@ async function companyFixture(page: Page, role = 'admin') {
     await page.getByLabel('דוא״ל', { exact: true }).fill('admin@fixture.invalid');
     await page.getByLabel('סיסמה', { exact: true }).fill('Fixture-password-42!');
     await page.getByRole('button', { name: 'כניסה', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'מצב המערכת והחברות' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'מצב החברה', level: 1 })).toBeVisible();
     return { state, unexpected, errors };
 }
 
@@ -85,7 +86,7 @@ test('dedicated tenant login, independent index administration, quality and safe
     await expect(page.getByText('לא ניתן לאמת', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'פתח אינדקסים', exact: true }).click();
     await page.getByLabel('שם אינדקס לעריכה').fill('Own catalog');
-    await page.getByLabel('Start URLs', { exact: true }).fill('https://fixture.invalid/catalog');
+    await page.getByLabel('כתובות התחלה', { exact: true }).fill('https://fixture.invalid/catalog');
     await page.getByRole('button', { name: 'שמור', exact: true }).click();
     await expect(page.getByRole('cell', { name: 'Own catalog', exact: true })).toBeVisible();
     expect(state.indexes).toHaveLength(1);
@@ -144,6 +145,6 @@ test('viewer gets company status and search without management controls', async 
     await expect(page.getByRole('button', { name: 'פתח אינדקסים' })).toHaveCount(0);
     await expect(page.locator('.sidebar').getByRole('button', { name: 'איכות החיפוש' })).toHaveCount(0);
     await expect(page.locator('.sidebar').getByRole('button', { name: 'היסטוריית שינויים' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'פתח חיפוש בחברה' })).toBeVisible();
+    await expect(page.locator('.sidebar').getByRole('button', { name: 'חיפוש', exact: true })).toBeVisible();
     expect(unexpected).toEqual([]); expect(errors).toEqual([]);
 });

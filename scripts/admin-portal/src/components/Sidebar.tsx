@@ -12,14 +12,6 @@ interface SidebarProps {
     onCloseWorkspace: () => void;
 }
 
-const COMPANY_SEARCH_TABS: TabId[] = ['companySearch', 'vectorSandbox'];
-const GLASSIX_TABS: TabId[] = ['glassixMcp', 'customerSimulator'];
-const TEAM_TABS: TabId[] = ['companyUsers', 'companySecurity'];
-const INDEX_TABS: TabId[] = ['companyIndexes', 'vendorSources', 'smartAiCrawler'];
-
-// Monochrome, stroke-based icons (inherit currentColor → indigo when active, muted otherwise).
-
-
 export function Sidebar({ activeTab, onSetTab, activeCompany, onCloseWorkspace, userRole }: SidebarProps) {
     const hasCompany = !!activeCompany;
     const { t, lang } = useI18n();
@@ -33,11 +25,9 @@ export function Sidebar({ activeTab, onSetTab, activeCompany, onCloseWorkspace, 
     const usesContent = dataTypes.includes('content');
     const buildTitle = usesCatalog ? (he ? 'בניית הקטלוג' : 'Build catalog') : (he ? 'בניית המידע' : 'Build content');
 
-    const isActive = (tab: TabId, aliases: TabId[] = []) => activeTab === tab || aliases.includes(activeTab);
-
-    const btn = (tab: TabId, icon: string, label: string, aliases: TabId[] = []) => (
+    const btn = (tab: TabId, icon: string, label: string) => (
         <button
-            className={`menu-btn ${isActive(tab, aliases) ? 'active' : ''}`}
+            className={`menu-btn ${activeTab === tab ? 'active' : ''}`}
             onPointerEnter={() => preloadScreen(tab)}
             onFocus={() => preloadScreen(tab)}
             onPointerDown={() => preloadScreen(tab)}
@@ -63,27 +53,26 @@ export function Sidebar({ activeTab, onSetTab, activeCompany, onCloseWorkspace, 
                     {/* Menu ordered by the product lifecycle: overview -> build -> use -> manage */}
                     <div className="sidebar-section">
                         <div className="sidebar-section-title">{he ? 'סקירה' : 'Overview'}</div>
-                        {btn('companyOperations', 'chart', he ? 'מצב החברה' : 'Company status')}
-                        {canAdmin && btn('companyOverview', 'overview', t.tabCompanyOverview)}
+                        {btn('companyOperations', 'chart', t.statusTitle)}
                     </div>
 
                     {canBuild && <div className="sidebar-section">
                         <div className="sidebar-section-title">{buildTitle}</div>
-                        {usesCatalog && btn('companyIndexes', 'indexes', t.tabIndexes, INDEX_TABS)}
+                        {usesCatalog && btn('companyIndexes', 'indexes', t.tabIndexes)}
                         {usesContent && btn('contentSources', 'link', he ? 'מקורות ידע' : 'Content sources')}
                         {canAdmin && btn('crawlerDashboard', 'crawl', t.tabLiveCrawl)}
                     </div>}
 
                     <div className="sidebar-section">
                         <div className="sidebar-section-title">{he ? 'שימוש בקטלוג' : 'Use catalog'}</div>
-                        {btn('companySearch', 'search', t.tabSearch, COMPANY_SEARCH_TABS)}
+                        {btn('companySearch', 'search', t.tabSearch)}
                         {canQuality && btn('searchQuality', 'clipboard', he ? 'איכות החיפוש' : 'Search quality')}
-                        {canAdmin && btn('glassixMcp', 'chat', t.tabGlassix, GLASSIX_TABS)}
+                        {canAdmin && btn('glassixMcp', 'chat', t.tabGlassix)}
                     </div>
 
                     {canAdmin && <div className="sidebar-section">
                         <div className="sidebar-section-title">{he ? 'ניהול' : 'Manage'}</div>
-                        {btn('companyUsers', 'team', t.tabTeam, TEAM_TABS)}
+                        {btn('companyUsers', 'team', t.tabTeam)}
                         {(!userRole || userRole === 'owner') && btn('companyBackups', 'package', he ? 'גיבויים' : 'Backups')}
                         {btn('configurationHistory', 'clock', he ? 'היסטוריית שינויים' : 'Change history')}
                     </div>}
@@ -98,8 +87,7 @@ export function Sidebar({ activeTab, onSetTab, activeCompany, onCloseWorkspace, 
                 <>
                     <div className="sidebar-section">
                         <div className="sidebar-section-title">{t.navMainHub}</div>
-                        {btn('welcome', 'home', t.tabHome)}
-                        {btn('operations', 'chart', he ? 'מצב כל החברות' : 'All company status')}
+                        {btn('welcome', 'home', t.statusAllCompaniesTitle)}
                         {btn('manageCompanies', 'building', t.tabManageCompanies)}
                     </div>
                     <div className="sidebar-section">

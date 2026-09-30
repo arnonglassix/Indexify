@@ -238,9 +238,7 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
             >
                 <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                                <h1 style={{ margin: 0, fontSize: '22px', fontWeight: 800, color: '#1e1b4b' }}>
-                            {t.teamTitle} ({company.name})
-                        </h1>
+                                                <h2 className="pane-title">{t.teamTitle}</h2>
                         <span
                             style={{
                                 background: 'var(--accent-emerald-pastel)',

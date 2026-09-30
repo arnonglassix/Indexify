@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { Company, ApiKeys, SearchResult, SearchResponse } from '../types';
 import * as api from '../api';
 import { useI18n } from '../i18n';
-import { VectorSearchSandbox } from './VectorSearchSandbox';
+import { PageHeader } from './PageHeader';
 import { ProductResultsTable, type ProductTableRow } from './ProductResultsTable';
 import { PageMatchesTable, type PageTableRow } from './PageMatchesTable';
 import { isPage, toPageRows } from '../searchResultGroups';
@@ -107,7 +107,6 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
     const [primary, setPrimary] = useState<SearchResult[]>([]);
     const [related, setRelated] = useState<SearchResult[]>([]);
     const [searching, setSearching] = useState(false);
-    const [pane, setPane] = useState<'catalog' | 'vector'>('catalog');
     const [searchError, setSearchError] = useState('');
     const [searchedQuery, setSearchedQuery] = useState('');
 
@@ -181,22 +180,15 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
 
     return (
         <div style={{ direction: dir }}>
-            <CompanyLearning companyId={company.company_id} keys={keys} query={query} />
-            <div className="subtabs">
-                <button className={`subtab ${pane === 'catalog' ? 'active' : ''}`} onClick={() => setPane('catalog')}>{t.subtabCatalog}</button>
-                <button className={`subtab ${pane === 'vector' ? 'active' : ''}`} onClick={() => setPane('vector')}>{t.subtabVector}</button>
-            </div>
-            {pane === 'vector' ? (
-                <VectorSearchSandbox activeCompany={company} apiKeys={keys} showToast={onToast} />
-            ) : (
-                <>
-            <div className="section-title">
-                {usesCatalog && usesContent
-                    ? (he ? `חיפוש בקטלוג ובמקורות הידע: ${company.name}` : `Catalog & content search: ${company.name}`)
+            <PageHeader
+                kicker={company.name}
+                title={usesCatalog && usesContent
+                    ? (he ? 'חיפוש בקטלוג ובמקורות הידע' : 'Catalog and content search')
                     : usesContent
-                        ? (he ? `חיפוש במקורות הידע: ${company.name}` : `Content search: ${company.name}`)
-                        : (he ? `חיפוש בקטלוג: ${company.name}` : `Catalog Search: ${company.name}`)}
-            </div>
+                        ? (he ? 'חיפוש במקורות הידע' : 'Content search')
+                        : (he ? 'חיפוש בקטלוג' : 'Catalog search')}
+            />
+            <CompanyLearning companyId={company.company_id} keys={keys} query={query} />
 
             <div className="card">
                 {searchError && <p className="status-error" role="alert">{searchError}</p>}
@@ -238,7 +230,7 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
                         </select>
                     </div>
                     <div>
-                        <div className="label">Top K</div>
+                        <div className="label">{he ? 'מספר תוצאות' : 'Results'}</div>
                         <input
                             className="input"
                             type="number"
@@ -250,7 +242,7 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
                     </div>
                     {usesCatalog ? (
                     <div>
-                        <div className="label">Related K</div>
+                        <div className="label">{he ? 'מספר קשורים' : 'Related items'}</div>
                         <input
                             className="input"
                             type="number"
@@ -296,8 +288,6 @@ export function CompanySearch({ company, keys, onToast }: CompanySearchProps) {
                     ) : null}
                     {renderResults(he ? 'תוצאות' : 'Results', primary)}
                     {renderResults(he ? 'קשורים' : 'Related', related)}
-                </>
-            )}
                 </>
             )}
         </div>

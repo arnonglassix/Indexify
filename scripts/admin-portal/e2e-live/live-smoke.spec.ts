@@ -23,6 +23,10 @@ const ENGLISH_OK = /^(Indexify|Glassix|MCP|PGVector|API|Gemini|Zendesk|JIMMY|CSV
 // workspace's categories when it opens (glassix_kb.test_connection: "Nothing is written to Glassix").
 const READS_BY_POST = /^\/v1\/admin\/companies\/[^/]+\/glassix-kb\/test$/;
 
+// What the portal says when it is the portal that failed: a bare HTTP status, a JavaScript
+// error leaking through, or a request that never left.
+const BROKEN_ALERT = /HTTP \d{3}|Failed to fetch|NetworkError|undefined|\[object|Unexpected|TypeError|Traceback|Internal Server Error|Not Found|Unauthorized/i;
+
 type Finding = string;
 
 function watch(page: Page) {
@@ -81,6 +85,7 @@ async function inspect(page: Page, mobile: boolean, dataNames: string[]) {
         return {
             length: text.length,
             headings: Array.from(root?.querySelectorAll('h1') || []).filter(visible).map(el => (el as HTMLElement).innerText.trim()),
+            kicker: (root?.querySelector('.page-kicker') as HTMLElement | null)?.innerText.trim() || '',
             alerts: Array.from(root?.querySelectorAll('[role=alert]') || []).filter(visible).map(el => (el as HTMLElement).innerText.trim().slice(0, 160)),
             english: Array.from(new Set(english)).slice(0, 12),
             overflow: mobile ? document.documentElement.scrollWidth - window.innerWidth : 0,
@@ -116,12 +121,18 @@ test('the portal opens signed in and every menu screen of the hub and of each co
             const seen = await inspect(page, mobile, dataNames);
             report.push(`${screen.padEnd(48)} h1=${seen.headings.length} text=${seen.length}${seen.headings[0] ? ` "${seen.headings[0]}"` : ''}`);
             if (seen.length < 20) findings.push(`[${screen}] the screen is empty`);
-            seen.alerts.forEach(alert => findings.push(`[${screen}] alert on screen: ${alert}`));
+            // An alert is data when it says what happened to a company (an interrupted crawl); it
+            // is a defect when it is a failure of the portal itself.
+            seen.alerts.forEach(alert => {
+                if (BROKEN_ALERT.test(alert)) findings.push(`[${screen}] alert on screen: ${alert}`);
+                else report.push(`    note: ${alert}`);
+            });
             seen.english.filter(value => !ENGLISH_OK.test(value)).forEach(value => findings.push(`[${screen}] English text: "${value}"`));
             if (seen.overflow > 1) findings.push(`[${screen}] scrolls sideways by ${seen.overflow}px`);
             // One title per screen, and a company screen does not carry a title of the hub.
             if (seen.headings.length !== 1) findings.push(`[${screen}] ${seen.headings.length} main headings (want 1)`);
-            const first = seen.headings[0];
+            // A screen is told apart by its title and the line above it (the company, or "all companies").
+            const first = seen.headings[0] ? `${seen.kicker} | ${seen.headings[0]}` : '';
             if (scope === 'hub' && first) hubTitles.add(first);
             if (scope !== 'hub' && first && hubTitles.has(first)) findings.push(`[${screen}] carries the hub's title "${first}"`);
             if (first) {

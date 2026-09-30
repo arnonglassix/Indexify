@@ -4,6 +4,7 @@ import { useI18n } from '../i18n';
 import * as portal from '../portalApi';
 import { CompanyLearning } from './CompanyLearning';
 import { displayDate } from '../formatting';
+import { PageHeader } from './PageHeader';
 import { useVisiblePolling } from '../hooks/useVisiblePolling';
 import { QualityScore } from './quality/QualityScore';
 import { TryQuestion } from './quality/TryQuestion';
@@ -73,8 +74,7 @@ export function SearchQuality({ keys, company }: { keys: ApiKeys; company: Compa
 
     const ai = data?.ai;
     const limit = data?.limit ?? 200;
-    return <section className="operations-page"><h1>{he ? 'איכות החיפוש ובדיקות QA' : 'Search quality and QA checks'} · {company.name}</h1>
-        <p className="meta">{he ? 'שאלות בדיקה נשאלות כמו לקוח, ומקבלות ציון באחוזים על מה שהחיפוש מצא ועל התשובה שה-AI נותן. הבדיקה אינה נספרת בחיפושי הלקוחות ואינה משנה את מה שהמערכת למדה.' : 'Test questions are asked like a customer and scored on what search finds and what the AI answers. Checks are not counted as customer searches and do not change what the system has learned.'}</p>
+    return <section className="operations-page"><PageHeader kicker={company.name} title={he ? 'איכות החיפוש ובדיקות QA' : 'Search quality and QA checks'} subtitle={he ? 'שאלות בדיקה נשאלות כמו לקוח, ומקבלות ציון באחוזים על מה שהחיפוש מצא ועל התשובה שה-AI נותן. הבדיקה אינה נספרת בחיפושי הלקוחות ואינה משנה את מה שהמערכת למדה.' : 'Test questions are asked like a customer and scored on what search finds and what the AI answers. Checks are not counted as customer searches and do not change what the system has learned.'} />
         {error && <p className="status-error" role="alert">{error}</p>}
         {notice && <p className="meta" role="status">{notice}</p>}
         {!data ? <p role="status">{he ? 'טוען מדדים…' : 'Loading metrics…'}</p> : <>

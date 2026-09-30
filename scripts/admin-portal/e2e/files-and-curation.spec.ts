@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import type { CompanyIndex } from '../src/types';
 
-// Uploading files, removing and restoring crawled pages, and the overview's account of
+// Uploading files, removing and restoring crawled pages, and the status screen's account of
 // the last update. Every backend response is served from memory, as in portal.spec.ts.
 
 const companyId = 'portal_fixture';
@@ -88,6 +88,10 @@ async function fixture(page: Page) {
         if (path === '/v1/admin/companies') return reply({ items: [company], role: 'company_admin' });
         if (path === '/v1/admin/company/workspace') return reply({ company, role: 'company_admin' });
         const schedule = { company_id: companyId, schedule_enabled: false, trigger_type: 'daily', time_of_day: '02:00', mode: 'crawl-sync', last_run_status: 'idle' };
+        if (path.endsWith('/operations')) {
+            return reply({ at: 1788900000, database_available: true, items: [{ company_id: companyId, name: company.name, status: 'healthy',
+                searchable_products: 3, index_count: state.indexes.length, alerts: [] }] });
+        }
         if (path.endsWith('/crawl-schedule')) return reply(schedule);
         if (path.endsWith('/automation')) {
             return reply({ ok: true, company_id: companyId, phase: null, error: null, collected_products: 0, searchable_products: 3, catalog_available: true,
@@ -195,7 +199,7 @@ async function login(page: Page) {
     await panel.getByLabel('מפתח מנהל חברה', { exact: true }).fill('fixture-admin');
     await panel.getByRole('button', { name: 'כניסה לחברה' }).click();
     await expect(panel).toBeHidden();
-    await expect(page).toHaveURL(/company\/portal_fixture\/overview/);
+    await expect(page).toHaveURL(/company\/portal_fixture\/status/);
 }
 
 test('source rows fit their card without horizontal scrolling', async ({ page }, testInfo) => {
@@ -300,7 +304,7 @@ test('presentation upload keeps notes and protected slide preview without creati
     expect(pageErrors).toEqual([]);
 });
 
-test('a crawled page is removed and restored, and the overview says what the last update changed', async ({ page }) => {
+test('a crawled page is removed and restored, and the status screen says what the last update changed', async ({ page }) => {
     const { state, pageErrors } = await fixture(page);
     state.indexes = [{ name: 'מדריכים', kind: 'content', start_urls: ['https://fixture.invalid/help/'], enabled: true } as CompanyIndex];
     state.recentJobs = [{ event: 'ready', ts: 1788700200, changes: { added: 2, updated: 1, removed: 0, unchanged: 5, repeated_sections_dropped: 3 } }];
@@ -331,14 +335,14 @@ test('a crawled page is removed and restored, and the overview says what the las
     expect(pageErrors).toEqual([]);
 });
 
-test('ticking Glassix API Knowledge Base opens its settings, which save without echoing the secrets', async ({ page }) => {
+test('ticking the Glassix knowledge base opens its settings, which save without echoing the secrets', async ({ page }) => {
     const { state } = await fixture(page);
     state.indexes = [{ name: 'מדריכים', kind: 'content', start_urls: ['https://fixture.invalid/help/'], enabled: true } as CompanyIndex];
     await login(page);
     await page.locator('.sidebar').getByRole('button', { name: 'Glassix ובוטים', exact: true }).click();
 
     const card = page.getByTestId('glassix-kb');
-    const toggle = card.getByRole('checkbox', { name: 'Glassix API Knowledge Base' });
+    const toggle = card.getByRole('checkbox', { name: 'מאגר הידע של Glassix' });
     await expect(toggle).not.toBeChecked();
     await expect(card.getByText('GLASSIX_WORKSPACE')).toHaveCount(0);
     await toggle.check();
@@ -363,7 +367,7 @@ test('ticking Glassix API Knowledge Base opens its settings, which save without 
     await expect(card.getByLabel(/GLASSIX_API_SECRET/)).toHaveAttribute('placeholder', /שמור בשרת/);
 });
 
-test('a crawl that came back much weaker waits on the overview for approval', async ({ page }) => {
+test('a crawl that came back much weaker waits on the status screen for approval', async ({ page }) => {
     const { state, pageErrors } = await fixture(page);
     state.hold = { company_id: companyId, version: 'run-2', threshold_pct: 30, held_at: 1788700400,
         findings: [{ vendor: 'מחירון', metric: 'products', before: 120, after: 40, drop_pct: 66.7 }] };

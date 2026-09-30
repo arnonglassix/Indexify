@@ -1,9 +1,15 @@
-import { useState, useEffect, useMemo, type ReactNode } from 'react';
-import type { Company, TabId } from '../types';
+import { useState, useEffect, useMemo, useCallback, type ReactNode } from 'react';
+import type { ApiKeys, Company, TabId } from '../types';
+import * as portal from '../portalApi';
 import { useI18n } from '../i18n';
+import { useVisiblePolling } from '../hooks/useVisiblePolling';
+import { companyStatusLabel } from '../automation';
+import { formatDateTime } from '../formatting';
+import { PageHeader } from './PageHeader';
 
 interface WelcomePageProps {
     companies: Company[];
+    keys: ApiKeys;
     accessRequired: boolean;
     loadError: string;
     onRefresh: () => void;
@@ -14,169 +20,143 @@ interface WelcomePageProps {
     accessPanel?: ReactNode;
 }
 
-export function WelcomePage({ companies, onRefresh, onOpenWorkspace, onNavigate, loading, accessRequired, loadError, accessPanel }: WelcomePageProps) {
-    const { t, lang, dir } = useI18n();
+const STATUS_CHIP: Record<string, string> = { healthy: 'ok', attention: 'warn', unavailable: 'bad' };
+
+/** Every company on one screen: how each is doing, and the way into its workspace. */
+export function WelcomePage({ companies, keys, onRefresh, onOpenWorkspace, onNavigate, loading, accessRequired, loadError, accessPanel }: WelcomePageProps) {
+    const { t, lang } = useI18n();
+    const he = lang === 'he';
     const [filter, setFilter] = useState('');
+    const [attentionOnly, setAttentionOnly] = useState(false);
+    const [report, setReport] = useState<portal.OperationReport | null>(null);
 
     useEffect(() => {
         onRefresh();
     }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+    // How each company is doing. Without administrator access this is not available and the
+    // cards simply show no status; the list itself does not depend on it.
+    const refreshReport = useCallback(async (signal?: AbortSignal) => {
+        if (accessRequired) return;
+        try {
+            const data = await portal.loadOperations(keys, undefined, signal);
+            if (!signal?.aborted) setReport(data);
+        } catch {
+            if (!signal?.aborted) setReport(null);
+        }
+    }, [keys, accessRequired]);
+    useVisiblePolling(refreshReport, 30_000);
+
+    const status = useMemo(() => new Map((report?.items || []).map((row) => [row.company_id, row])), [report]);
+    const needAttention = useMemo(() => (report?.items || []).filter((row) => row.status !== 'healthy').length, [report]);
+
     const filtered = useMemo(() => {
-        if (!filter) return companies;
         const needle = filter.toLowerCase();
         return companies.filter((c) =>
-            `${c.company_id} ${c.name} ${(c.vendors || []).join('')}`.toLowerCase().includes(needle)
-        );
-    }, [companies, filter]);
+            (!attentionOnly || (status.get(c.company_id) && status.get(c.company_id)?.status !== 'healthy'))
+            && (!needle || `${c.company_id} ${c.name} ${(c.vendors || []).join('')}`.toLowerCase().includes(needle)));
+    }, [companies, filter, attentionOnly, status]);
 
     return (
-        <div style={{ direction: dir }}>
-            {/* Welcome Banner - Light Pastel Gradient */}
-            <div
-                style={{
-                    background: 'linear-gradient(135deg, #ede9fe 0%, #e0e7ff 50%, #f0f9ff 100%)',
-                    borderRadius: '18px',
-                    padding: '28px 32px',
-                    border: '1px solid rgba(99, 102, 241, 0.2)',
-                    boxShadow: '0 4px 20px rgba(99, 102, 241, 0.08)',
-                    marginBottom: '24px',
-                }}
-            >
-                <h1 style={{ fontSize: '24px', fontWeight: 800, color: '#1e1b4b', marginBottom: '8px' }}>
-                    {t.welcomeTitle}
-                </h1>
-                <p style={{ margin: 0, fontSize: '14px', color: '#475569', lineHeight: '1.5' }}>
-                    {t.welcomeSub}
-                </p>
-            </div>
+        <div className="home-page">
+            <PageHeader
+                title={t.welcomeTitle}
+                subtitle={t.welcomeSub}
+                actions={!accessRequired ? (
+                    <button className="btn ghost" onClick={() => onNavigate('manageCompanies')}>{t.welcomeCreateFirstBtn}</button>
+                ) : undefined}
+            />
 
-            {/* Filter & Refresh Bar */}
-            {!accessRequired && <div style={{ display: 'flex', gap: '12px', marginBottom: '20px' }}>
-                <input
-                    className="input"
-                    placeholder={t.welcomeSearchPlaceholder}
-                    value={filter}
-                    onChange={(e) => setFilter(e.target.value)}
-                    style={{ flex: 1 }}
-                />
-                <button className="btn" onClick={onRefresh} disabled={loading}>
-                    {loading ? '...' : t.btnRefresh}
-                </button>
-                <button
-                    className="btn ghost"
-                    onClick={() => onNavigate('manageCompanies')}
-                    style={{ fontWeight: 800 }}
-                >
-                    {t.welcomeCreateFirstBtn}
-                </button>
-            </div>}
+            {!accessRequired && (
+                <>
+                    <div className="ops-summary" role="status">
+                        <span>{companies.length} {he ? 'חברות' : 'companies'}</span>
+                        {report && <span>{needAttention} {he ? 'דורשות תשומת לב' : 'need attention'}</span>}
+                        {report && <span>{report.database_available ? (he ? 'מסד החיפוש זמין' : 'Search database available') : (he ? 'מסד החיפוש אינו זמין' : 'Search database unavailable')}</span>}
+                        {report && <span>{he ? 'עודכן:' : 'Updated:'} {formatDateTime(report.at, lang)}</span>}
+                    </div>
+                    <div className="home-tools">
+                        <input
+                            className="input"
+                            aria-label={t.welcomeSearchPlaceholder}
+                            placeholder={t.welcomeSearchPlaceholder}
+                            value={filter}
+                            onChange={(e) => setFilter(e.target.value)}
+                        />
+                        {report && (
+                            <label className="inline">
+                                <input className="check" type="checkbox" checked={attentionOnly} onChange={(e) => setAttentionOnly(e.target.checked)} />
+                                {he ? 'רק חברות הדורשות טיפול' : 'Only companies needing attention'}
+                            </label>
+                        )}
+                        <button className="btn" onClick={onRefresh} disabled={loading}>{loading ? '…' : t.btnRefresh}</button>
+                    </div>
+                </>
+            )}
 
             {accessRequired ? (
                 accessPanel
             ) : loadError ? (
                 <div className="card" role="alert">
-                    <h3>{lang === 'he' ? 'לא ניתן לטעון את החברות' : 'Unable to load companies'}</h3>
+                    <h3>{he ? 'לא ניתן לטעון את החברות' : 'Unable to load companies'}</h3>
                     <p>{loadError}</p>
                 </div>
             ) : loading && companies.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '60px', color: 'var(--muted)' }}>
-                    {lang === 'he' ? 'טוען חברות...' : 'Loading companies...'}
-                </div>
+                <div className="empty-state" role="status">{he ? 'טוען חברות…' : 'Loading companies…'}</div>
             ) : filtered.length === 0 ? (
-                <div className="card" style={{ textAlign: 'center', padding: '50px 20px' }}>
-                    <h3 style={{ fontSize: '16px', fontWeight: 800, color: 'var(--ink)', marginBottom: '6px' }}>
-                        {companies.length === 0 ? t.welcomeNoCompanies : (lang === 'he' ? 'לא נמצאו תוצאות' : 'No results found')}
-                    </h3>
-                    <p style={{ fontSize: '13px', color: 'var(--muted)', marginBottom: '16px' }}>
+                <div className="card empty-state">
+                    <h3>{companies.length === 0 ? t.welcomeNoCompanies : (he ? 'לא נמצאו תוצאות' : 'No results found')}</h3>
+                    <p className="meta">
                         {companies.length === 0
                             ? t.welcomeNoCompaniesDesc
-                            : (lang === 'he' ? `אין חברות התואמות לחיפוש "${filter}".` : `No companies match "${filter}".`)}
+                            : (he ? 'אין חברות התואמות לסינון.' : 'No companies match these filters.')}
                     </p>
                     {companies.length === 0 && (
-                        <button className="btn" onClick={() => onNavigate('manageCompanies')}>
-                            {t.welcomeCreateFirstBtn}
-                        </button>
+                        <button className="btn" onClick={() => onNavigate('manageCompanies')}>{t.welcomeCreateFirstBtn}</button>
                     )}
                 </div>
             ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '16px' }}>
-                    {filtered.map((c) => (
-                        <div
-                            key={c.company_id}
-                            className="card"
-                            onClick={() => onOpenWorkspace(c.company_id)}
-                            style={{
-                                cursor: 'pointer',
-                                transition: 'all 0.2s ease',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                justifyContent: 'space-between',
-                                marginBottom: 0,
-                            }}
-                        >
-                            <div>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
+                <div className="company-grid">
+                    {filtered.map((c) => {
+                        const row = status.get(c.company_id);
+                        return (
+                            <article key={c.company_id} className="card company-card">
+                                <div className="company-card-head">
                                     <div>
-                                        <h3 style={{ fontSize: '15px', fontWeight: 800, color: 'var(--ink)', margin: '0 0 4px 0' }}>
-                                            {c.name || c.company_id}
-                                        </h3>
-                                        <code style={{ color: '#4338ca', fontSize: '11px' }}>{c.company_id}</code>
+                                        <h3>{c.name || c.company_id}</h3>
+                                        <code>{c.company_id}</code>
                                     </div>
-                                    <span className={`cc-status ${c.active !== false ? 'active' : 'inactive'}`}>
-                                        {c.active !== false ? t.active : t.inactive}
-                                    </span>
+                                    <div className="company-card-state">
+                                        {row && <span className={`chip ${STATUS_CHIP[row.status] || ''}`}>{companyStatusLabel(row.status, lang)}</span>}
+                                        {c.active === false && <span className="chip">{t.inactive}</span>}
+                                    </div>
                                 </div>
-
-                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '10px 0' }}>
-                                    {(c.vendors || []).length > 0 ? (
-                                        (c.vendors || []).slice(0, 4).map((v) => (
-                                            <span key={v} className="chip">
-                                                {v}
-                                            </span>
-                                        ))
-                                    ) : (
-                                        <span style={{ color: 'var(--muted)', fontSize: '11px' }}>{t.welcomeNoVendors}</span>
-                                    )}
+                                <div className="chip-row">
+                                    {(c.vendors || []).length > 0
+                                        ? (c.vendors || []).slice(0, 4).map((v) => <span key={v} className="chip">{v}</span>)
+                                        : <span className="meta">{t.welcomeNoVendors}</span>}
                                 </div>
-                            </div>
-
-                            <div
-                                style={{
-                                    display: 'flex',
-                                    justifyContent: 'space-between',
-                                    alignItems: 'center',
-                                    paddingTop: '12px',
-                                    borderTop: '1px solid var(--line)',
-                                    marginTop: '8px',
-                                }}
-                            >
-                                <span style={{ fontSize: '11px', color: 'var(--muted)' }}>
-                                    API: {c.api_keys_count || 0}
-                                </span>
-                                <div style={{ display: 'flex', gap: 6 }}>
-                                    <button
-                                        className="btn btn-xs ghost"
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            onOpenWorkspace(c.company_id, c.data_types?.length && !c.data_types.includes('catalog') ? 'contentSources' : 'companyIndexes');
-                                        }}
-                                    >
-                                        {lang === 'he' ? 'אינדקסים' : 'Indexes'}
-                                    </button>
-                                    <button
-                                        className="btn btn-xs"
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            onOpenWorkspace(c.company_id);
-                                        }}
-                                    >
-                                        {t.welcomeOpenWorkspaceBtn}
-                                    </button>
+                                {row && (
+                                    <p className="meta company-card-facts">
+                                        {row.searchable_products == null
+                                            ? (he ? 'מוצרים בחיפוש: לא ניתן לאמת' : 'Searchable products: unverified')
+                                            : `${he ? 'מוצרים בחיפוש' : 'Searchable products'}: ${row.searchable_products.toLocaleString()}`}
+                                        {' · '}{he ? 'סחיבה אחרונה' : 'Last crawl'}: {formatDateTime(row.last_crawl_at, lang, { short: true })}
+                                    </p>
+                                )}
+                                {row && row.alerts.length > 0 && (
+                                    <ul className="company-card-alerts">
+                                        {row.alerts.slice(0, 2).map((alert, index) => <li key={index}>{alert.message}</li>)}
+                                        {row.alerts.length > 2 && <li>{he ? `ועוד ${row.alerts.length - 2}` : `and ${row.alerts.length - 2} more`}</li>}
+                                    </ul>
+                                )}
+                                <div className="company-card-foot">
+                                    <span className="meta">API: {c.api_keys_count || 0}</span>
+                                    <button className="btn btn-xs" onClick={() => onOpenWorkspace(c.company_id)}>{t.welcomeOpenWorkspaceBtn}</button>
                                 </div>
-                            </div>
-                        </div>
-                    ))}
+                            </article>
+                        );
+                    })}
                 </div>
             )}
         </div>

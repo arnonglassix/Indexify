@@ -6,6 +6,8 @@ import { Icon } from './icons';
 
 import { FileUploadDialog } from './FileUploadDialog';
 import { CrawlTypeChoices } from './CrawlTypeChoices';
+import { CrawlNowButton } from './CrawlNowButton';
+import { PageHeader } from './PageHeader';
 import { CRAWL_TYPES } from '../crawlContentTypes';
 
 const sourceRunStatusHe: Record<string, string> = { idle: 'ממתין', triggered_running: 'בסחיבה', running: 'בסחיבה', queued: 'בתור', success: 'הושלם', completed: 'הושלם', failed: 'נכשל', error: 'שגיאה', paused: 'מושהה' };
@@ -101,7 +103,6 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
     const [noteText, setNoteText] = useState('');
     const [jsonInput, setJsonInput] = useState('');
     const [ingesting, setIngesting] = useState(false);
-    const [triggering, setTriggering] = useState(false);
     const [loadError, setLoadError] = useState('');
 
     const loadIndexes = useCallback(async (toast = false) => {
@@ -325,19 +326,6 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
         setCalibrateTarget({ name, url });
     };
 
-    const crawlNow = async () => {
-        setTriggering(true);
-        try {
-            const res = await api.triggerCompanyCrawl(keys, companyId);
-            onToast(res.message, 'success');
-            onOpenLiveCrawl();
-        } catch (err) {
-            onToast(`Trigger failed: ${err instanceof Error ? err.message : String(err)}`, 'error');
-        } finally {
-            setTriggering(false);
-        }
-    };
-
     const ingestJson = async () => {
         setIngesting(true);
         try {
@@ -355,10 +343,13 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
 
     return (
         <div style={{ direction: dir }}>
-            <div className="section-title">{isContent ? (lang === 'he' ? 'מקורות ידע לסחיבה' : 'Content sources to crawl') : t.indexesTitle}</div>
-            <p style={{ color: 'var(--muted)', marginBottom: 16 }}>{isContent
-                ? (lang === 'he' ? 'מקורות הידע של החברה: אתרים, מרכזי עזרה ומסמכים. כל מקור ידע מבודד ללקוח זה בלבד.' : "The company's knowledge sources: sites, help centres and documents. Each is isolated to this client.")
-                : t.indexesSub}</p>
+            <PageHeader
+                kicker={company.name}
+                title={isContent ? (lang === 'he' ? 'מקורות ידע לסחיבה' : 'Content sources to crawl') : t.indexesTitle}
+                subtitle={isContent
+                    ? (lang === 'he' ? 'מקורות הידע של החברה: אתרים, מרכזי עזרה ומסמכים. כל מקור ידע מבודד ללקוח זה בלבד.' : "The company's knowledge sources: sites, help centres and documents. Each is isolated to this client.")
+                    : t.indexesSub}
+            />
             {loadError && <div className="status-error" role="alert">{loadError} <button className="btn ghost btn-xs" onClick={() => { void loadIndexes(); }}>{lang === 'he' ? 'נסה שוב' : 'Retry'}</button></div>}
 
             {uploadTarget && (
@@ -565,12 +556,12 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                         <input className="input" aria-label={lang === 'he' ? (isContent ? 'שם מקור ידע לעריכה' : 'שם אינדקס לעריכה') : (isContent ? 'Content source name to edit' : 'Index name to edit')} value={editor.name} onChange={(e) => setEditor({ ...editor, name: e.target.value })} />
                     </div>
                     <div className="section">
-                        <div className="label">Start URLs</div>
-                        <textarea className="input" aria-label="Start URLs" rows={4} value={editor.startUrls} onChange={(e) => setEditor({ ...editor, startUrls: e.target.value })} style={{ direction: 'ltr' }} />
+                        <div className="label">{lang === 'he' ? 'כתובות התחלה' : 'Start URLs'}</div>
+                        <textarea className="input" aria-label={lang === 'he' ? 'כתובות התחלה' : 'Start URLs'} rows={4} value={editor.startUrls} onChange={(e) => setEditor({ ...editor, startUrls: e.target.value })} style={{ direction: 'ltr' }} />
                     </div>
                     <div className="section">
-                        <div className="label">Hosts</div>
-                        <textarea className="input" aria-label="Hosts" rows={3} value={editor.allowedHosts} onChange={(e) => setEditor({ ...editor, allowedHosts: e.target.value })} style={{ direction: 'ltr' }} />
+                        <div className="label">{lang === 'he' ? 'אתרים מותרים' : 'Hosts'}</div>
+                        <textarea className="input" aria-label={lang === 'he' ? 'אתרים מותרים' : 'Hosts'} rows={3} value={editor.allowedHosts} onChange={(e) => setEditor({ ...editor, allowedHosts: e.target.value })} style={{ direction: 'ltr' }} />
                     </div>
                     <fieldset className="access-fieldset section" disabled={!api.can('sources', editor.name)}>
                         <legend>{lang === 'he' ? 'מה לכלול בסחיבה' : 'What to include in the crawl'}</legend>
@@ -583,7 +574,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                     </div>
                     <div className="inline" style={{ marginTop: 10 }}>
                         <input type="checkbox" checked={editor.usePlaywright} onChange={(e) => setEditor({ ...editor, usePlaywright: e.target.checked })} id="idx-pw" />
-                        <label htmlFor="idx-pw">Playwright</label>
+                        <label htmlFor="idx-pw">{lang === 'he' ? 'דפדפן מלא (Playwright)' : 'Full browser (Playwright)'}</label>
                     </div>
                     {isContent && <>
                         <div className="section">
@@ -668,7 +659,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                     </div>
                     <div className="inline" style={{ marginTop: 14, gap: 8 }}>
                         <button className="btn" onClick={saveEditor} disabled={saving || loading || !(selectedIndex >= 0 ? api.can('sources', indexes[selectedIndex]?.name) : api.canAny('sources'))}>{saving ? '...' : t.btnSave}</button>
-                        {api.can('crawl') && <button className="btn ghost" onClick={crawlNow} disabled={triggering || saving || !indexes.some((item) => item.enabled !== false)}>{triggering ? '...' : t.indexesCrawlNow}</button>}
+                        {api.can('crawl') && <CrawlNowButton className="btn ghost" keys={keys} companyId={companyId} onToast={onToast} onStarted={onOpenLiveCrawl} disabled={saving || !indexes.some((item) => item.enabled !== false)} />}
                     </div>
                 </div>
             </div>

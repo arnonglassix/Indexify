@@ -1,12 +1,11 @@
 import type { TabId } from './types';
 
 export const screenLoaders = {
-    operations: () => import('./components/Operations').then(module => ({ default: module.Operations })),
+    companyOperations: () => import('./components/CompanyStatus').then(module => ({ default: module.CompanyStatus })),
     searchQuality: () => import('./components/SearchQuality').then(module => ({ default: module.SearchQuality })),
     configurationHistory: () => import('./components/ConfigurationHistory').then(module => ({ default: module.ConfigurationHistory })),
     companyBackups: () => import('./components/Backups').then(module => ({ default: module.Backups })),
     globalBackups: () => import('./components/Backups').then(module => ({ default: module.Backups })),
-    companyOverview: () => import('./components/CompanyOverview').then(module => ({ default: module.CompanyOverview })),
     companySearch: () => import('./components/CompanySearch').then(module => ({ default: module.CompanySearch })),
     manageCompanies: () => import('./components/CompanyForm').then(module => ({ default: module.CompanyForm })),
     globalSecurity: () => import('./components/GlobalSecurity').then(module => ({ default: module.GlobalSecurity })),
@@ -15,6 +14,23 @@ export const screenLoaders = {
     glassixMcp: () => import('./components/CompanyGlassix').then(module => ({ default: module.CompanyGlassix })),
     companyUsers: () => import('./components/CompanyTeam').then(module => ({ default: module.CompanyTeam })),
 };
+
+/** Ids that older links and code used for a screen that now has one id. */
+export const LEGACY_TABS: Record<string, TabId> = {
+    operations: 'welcome',
+    companyOverview: 'companyOperations',
+    companyDashboard: 'companyOperations',
+    vendorSources: 'companyIndexes',
+    smartAiCrawler: 'companyIndexes',
+    vectorSandbox: 'companySearch',
+    customerSimulator: 'glassixMcp',
+    companySecurity: 'companyUsers',
+};
+
+/** The one id of a screen, whatever it was called when the link was made. */
+export function canonicalTab(tab: string): TabId {
+    return (LEGACY_TABS[tab] ?? tab) as TabId;
+}
 
 export function preloadScreen(tab: TabId) {
     if (tab in screenLoaders) {

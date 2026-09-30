@@ -57,9 +57,7 @@ export function CompanySecurity({ company, keys, onToast }: CompanySecurityProps
 
     return (
         <div style={{ direction: dir }}>
-            <div className="section-title">
-                 {lang === 'he' ? `אבטחה והרשאות רשת: ${company.name}` : `Company Security: ${company.name}`}
-            </div>
+            <h2 className="pane-title">{lang === 'he' ? 'אבטחה והרשאות רשת' : 'Network security and permissions'}</h2>
 
             <div className="card" style={{ marginBottom: 16 }}>
                 <div className="label">

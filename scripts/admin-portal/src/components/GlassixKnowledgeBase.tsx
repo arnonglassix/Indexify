@@ -124,7 +124,7 @@ export function GlassixKnowledgeBase({ company, keys, onToast, onSaved }: Glassi
     if (!form || !view) {
         return (
             <div className="card glassix-kb" style={{ direction: dir }}>
-                <strong>Glassix API Knowledge Base</strong>
+                <strong>{he ? 'מאגר הידע של Glassix' : 'Glassix API Knowledge Base'}</strong>
                 {loadError ? <p role="alert" className="status-error">{loadError}</p> : <p className="meta" role="status">{he ? 'טוען הגדרות…' : 'Loading settings…'}</p>}
             </div>
         );
@@ -226,7 +226,7 @@ export function GlassixKnowledgeBase({ company, keys, onToast, onSaved }: Glassi
         <div className="card glassix-kb" style={{ direction: dir }} data-testid="glassix-kb">
             <label className="inline glassix-kb-toggle">
                 <input type="checkbox" checked={form.enabled} disabled={busy !== ''} onChange={(e) => toggle(e.target.checked)} />
-                <strong>Glassix API Knowledge Base</strong>
+                <strong>{he ? 'מאגר הידע של Glassix' : 'Glassix API Knowledge Base'}</strong>
             </label>
             <p className="meta">{he
                 ? 'דחיפת הקטלוג ומקורות הידע של החברה למאגר הידע של Glassix, כ-Snippets שהבוט והנציגים משתמשים בהם.'

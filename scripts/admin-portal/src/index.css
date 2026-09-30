@@ -669,6 +669,18 @@ tr:hover td {
   gap: 4px;
 }
 
+/* One vocabulary for a state: ok, warn, bad (the company cards, the status screen, schedules). */
+.chip.ok { background: var(--accent-emerald-pastel); color: var(--accent-emerald); border-color: rgba(5, 150, 105, 0.3); }
+.chip.warn { background: var(--accent-peach-pastel); color: var(--accent-peach); border-color: rgba(217, 119, 6, 0.3); }
+.chip.bad { background: var(--accent-rose-pastel); color: var(--accent-rose); border-color: rgba(225, 29, 72, 0.3); }
+
+.schedule-card { display: grid; gap: 14px; }
+.schedule-card .dashboard-toolbar { margin-bottom: 0; }
+.schedule-title { margin: 0; font-size: 16px; font-weight: 800; }
+.schedule-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.schedule-grid .label { display: grid; gap: 6px; }
+.schedule-actions { justify-content: flex-end; }
+
 .cc-status {
   font-size: 11px;
   font-weight: 800;
@@ -1508,6 +1520,30 @@ select option { background: #ffffff; color: var(--ink); }
 .operations-page h1 { font-size: 25px; margin: 0; }
 .operations-page h2 { font-size: 17px; margin: 0 0 12px; }
 .ops-summary { display: flex; flex-wrap: wrap; gap: 12px 24px; padding: 16px; background: #eef3ff; border: 1px solid #d5e0fb; border-radius: 12px; }
+.ops-summary dl, dl.ops-summary { margin: 0; }
+.ops-summary > div { min-width: 130px; }
+.ops-summary dt { font-size: 12px; color: var(--muted); }
+.ops-summary dd { margin: 2px 0 0; font-weight: 800; font-size: 17px; }
+.home-page { display: grid; gap: 16px; min-width: 0; }
+.home-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.home-tools .input { flex: 1 1 240px; }
+.company-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.company-card { display: grid; gap: 10px; align-content: start; margin: 0; }
+.company-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.company-card-head h3 { margin: 0 0 4px; font-size: 15px; font-weight: 800; color: var(--ink); }
+.company-card-head code { color: var(--accent); font-size: 11px; }
+.company-card-state { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.company-card-facts { margin: 0; }
+.company-card-alerts { margin: 0; padding-inline-start: 18px; font-size: 12px; color: var(--ink-secondary); }
+.company-card-foot { display: flex; justify-content: space-between; align-items: center; padding-top: 10px; border-top: 1px solid var(--line); }
+.pane-title { margin: 0 0 12px; font-size: 18px; font-weight: 800; color: var(--ink); }
+.company-status { display: grid; gap: 16px; min-width: 0; }
+.company-status > .card, .company-status > .kpi-train { margin: 0; }
+.kpi-value { font-weight: 700; }
+.kpi-pair { display: flex; flex-wrap: wrap; gap: 6px 10px; font-size: 12px; font-weight: 700; }
+.kpi-pair strong { font-size: 18px; }
+.bad-text { color: var(--bad); }
+.automation-log { margin: 8px 0 0; padding-inline-start: 18px; color: var(--ink); font-size: 13px; }
 .ops-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr)); gap: 18px; }
 .ops-company { border-top: 4px solid #259476; }
 .ops-company.attention { border-top-color: #d18b21; }

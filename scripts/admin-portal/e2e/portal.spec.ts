@@ -23,6 +23,11 @@ async function fixture(page: Page) {
         if (!authorized) return reply({ detail: 'מפתח חברה לא תקין' }, 401);
         if (url.pathname === '/v1/admin/companies') return reply({ items: [company], role: 'company_admin' });
         if (url.pathname === '/v1/admin/company/workspace') return reply({ company, role: 'company_admin' });
+        if (url.pathname.endsWith('/operations')) {
+            return reply({ at: 1788900000, database_available: true, items: [{ company_id: companyId, name: company.name,
+                status: state.indexes.length ? 'healthy' : 'attention', searchable_products: state.searchable, index_count: state.indexes.length,
+                alerts: state.indexes.length ? [] : [{ message: 'לא הוגדרו אינדקסים', action: 'indexes' }] }] });
+        }
         if (url.pathname.endsWith('/crawl-schedule/trigger')) { state.phase = 'queued'; state.error = ''; return reply({ ok: true, message: 'הריצה נוספה לתור', job_id: 'fixture-job' }); }
         if (url.pathname.endsWith('/automation/cancel')) { state.phase = 'cancelled'; return reply({ ok: true, status: 'cancelled' }); }
         const schedule = { company_id: companyId, schedule_enabled: false, trigger_type: 'daily', time_of_day: '02:00', mode: 'crawl-sync', last_run_status: state.phase };
@@ -74,7 +79,7 @@ async function login(page: Page) {
     await panel.getByLabel('מפתח מנהל חברה', { exact: true }).fill('fixture-admin');
     await panel.getByRole('button', { name: 'כניסה לחברה' }).click();
     await expect(panel).toBeHidden();
-    await expect(page).toHaveURL(/company\/portal_fixture\/overview/);
+    await expect(page).toHaveURL(/company\/portal_fixture\/status/);
 }
 
 async function checkLayout(page: Page) {
@@ -123,8 +128,8 @@ test('company login -> index -> queued crawl -> publication -> exact SKU search'
     await page.getByRole('button', { name: 'פתח אינדקסים', exact: true }).click();
     await expect(page.getByText('אין אינדקסים עדיין', { exact: true })).toBeVisible();
     await page.getByLabel('שם אינדקס לעריכה').fill('Fixture');
-    await page.getByLabel('Start URLs', { exact: true }).fill('https://fixture.invalid/catalog');
-    await page.getByLabel('Hosts', { exact: true }).fill('fixture.invalid');
+    await page.getByLabel('כתובות התחלה', { exact: true }).fill('https://fixture.invalid/catalog');
+    await page.getByLabel('אתרים מותרים', { exact: true }).fill('fixture.invalid');
     await page.getByRole('button', { name: 'שמור', exact: true }).click();
     await expect(page.getByRole('cell', { name: 'Fixture', exact: true })).toBeVisible();
     expect(state.indexes).toHaveLength(1);
@@ -169,7 +174,7 @@ test('failure preserves active catalog, retry and queue cancellation, unavailabl
     const { state, unexpected, pageErrors } = await fixture(page);
     state.phase = 'interrupted'; state.collected = 2; state.searchable = 1; state.error = 'הטעינה לחיפוש נכשלה; הקטלוג הקודם נשמר';
     await login(page);
-    await page.locator('main').getByRole('button', { name: 'סחיבה חיה', exact: true }).click();
+    await page.locator('.sidebar').getByRole('button', { name: 'סחיבה חיה', exact: true }).click();
     const status = page.getByRole('region', { name: 'מצב הקטלוג' });
     await expect(status.getByRole('alert')).toContainText('הקטלוג הקודם נשמר');
     await expect(status.getByTestId('searchable-count')).toHaveText('1');
@@ -195,9 +200,9 @@ test('loads company screen code once a company is open, and pauses hidden-screen
     await page.goto('/');
     await expect(page.getByRole('region', { name: 'כניסה ל-Indexify' })).toBeVisible();
     // Nothing of a company's screens is fetched before a company is open.
-    expect(scripts.some(url => /CompanyOverview-|CrawlerDashboard-|CompanySearch-/.test(url))).toBe(false);
+    expect(scripts.some(url => /CompanyStatus-|CrawlerDashboard-|CompanySearch-/.test(url))).toBe(false);
     await login(page);
-    await page.locator('main').getByRole('button', { name: 'סחיבה חיה', exact: true }).click();
+    await page.locator('.sidebar').getByRole('button', { name: 'סחיבה חיה', exact: true }).click();
     await expect(page.getByTestId('work-phase')).toBeVisible();
     expect(scripts.some(url => url.includes('CrawlerDashboard-'))).toBe(true);
     // Once it is, the other company screens are fetched in the background, so a later

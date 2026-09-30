@@ -44,11 +44,9 @@ export interface Translations {
     tabSmartCrawler: string;
     tabCrawlerDashboard: string;
     tabVendorSources: string;
-    tabCompanyOverview: string;
     tabCompanyDashboard: string;
     tabCompanyUsers: string;
     tabCompanySecurity: string;
-    tabVectorSandbox: string;
     tabCompanySearch: string;
     tabGlobalSecurity: string;
     tabBackToHub: string;
@@ -61,7 +59,6 @@ export interface Translations {
     indexesTitle: string;
     indexesSub: string;
     indexesEnabled: string;
-    indexesCrawlNow: string;
     indexesNightly: string;
     addIndexWizard: string;
     pasteUrlLabel: string;
@@ -73,8 +70,6 @@ export interface Translations {
     indexesHealth: string;
     subtabMcp: string;
     subtabSimulator: string;
-    subtabCatalog: string;
-    subtabVector: string;
     subtabUsers: string;
     subtabSecurity: string;
 
@@ -108,6 +103,13 @@ export interface Translations {
     toastKeyProvisionFailed: string;
     toastSignedInCompany: string;
     toastPickCompanyFirst: string;
+    crawlNow: string;
+    crawlNowBusy: string;
+    toastCrawlStartFailed: string;
+    statusTitle: string;
+    statusSub: string;
+    statusRefresh: string;
+    statusAllCompaniesTitle: string;
 
     // Company Studio / Form
     studioTitle: string;
@@ -228,11 +230,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         tabSmartCrawler: 'Smart AI Crawler',
         tabCrawlerDashboard: 'לוח זחלנים',
         tabVendorSources: 'מקורות ספקים',
-        tabCompanyOverview: 'מבט כללי וסטטוס',
         tabCompanyDashboard: 'מדדי זמן אמת',
         tabCompanyUsers: 'משתמשים והרשאות',
         tabCompanySecurity: 'אבטחה ו-IP Filter',
-        tabVectorSandbox: 'PGVector Sandbox',
         tabCompanySearch: 'חיפוש בקטלוג',
         tabGlobalSecurity: 'אבטחה גלובלית',
         tabBackToHub: '← חזרה לכל החברות',
@@ -245,7 +245,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         indexesTitle: 'אינדקסים לסחיבה',
         indexesSub: 'מקורות הסחיבה של החברה. כל אינדקס מבודד ללקוח זה בלבד.',
         indexesEnabled: 'כלול באוטומציה',
-        indexesCrawlNow: 'סחוב עכשיו',
         indexesNightly: 'כלול בסחיבה המתוזמנת',
         addIndexWizard: 'הוספת אינדקס חכם',
         pasteUrlLabel: 'כתובת אתר לקטלוג',
@@ -257,8 +256,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         indexesHealth: 'בריאות אינדקסים',
         subtabMcp: 'MCP ל-Glassix',
         subtabSimulator: 'סימולטור לקוח',
-        subtabCatalog: 'חיפוש קטלוג',
-        subtabVector: 'PGVector',
         subtabUsers: 'משתמשים',
         subtabSecurity: 'אבטחה',
 
@@ -291,8 +288,15 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         toastKeyProvisionFailed: 'הנפקת המפתחות נכשלה: {error}',
         toastSignedInCompany: 'נכנסתם לחברה {name}',
         toastPickCompanyFirst: 'פתחו קודם חברה כדי לראות את המסך הזה',
+        crawlNow: 'סחוב עכשיו',
+        crawlNowBusy: 'מפעיל סחיבה…',
+        toastCrawlStartFailed: 'הפעלת הסחיבה נכשלה: {error}',
+        statusTitle: 'מצב החברה',
+        statusSub: 'מצב אמיתי של הסחיבה, החיפוש, הגיבוי והבדיקות. מתעדכן לבד כשהמסך פתוח.',
+        statusRefresh: 'רענן מצב',
+        statusAllCompaniesTitle: 'כל החברות',
 
-        studioTitle: 'מרכז ניהול והקמת חברות (Client Studio)',
+        studioTitle: 'מרכז חברות ולקוחות',
         studioSub: 'הקמת לקוח חדש, שיוך תחום עסקי, הנפקת כתובת Glassix MCP ייעודית, וסנכרון אינדקס.',
         studioTabWizard: '1. אשף הקמת / עריכת חברה',
         studioTabEndpoints: '2. כתובות ומפתחות שהונפקו',
@@ -402,11 +406,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         tabSmartCrawler: 'Smart AI Crawler',
         tabCrawlerDashboard: 'Crawler Dashboard',
         tabVendorSources: 'Vendor Sources',
-        tabCompanyOverview: 'Overview & Status',
         tabCompanyDashboard: 'Live Analytics',
         tabCompanyUsers: 'Team & Users',
         tabCompanySecurity: 'Security & IP Filter',
-        tabVectorSandbox: 'PGVector Sandbox',
         tabCompanySearch: 'Catalog Search',
         tabGlobalSecurity: 'Global Security',
         tabBackToHub: '← Back to All Companies',
@@ -419,7 +421,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         indexesTitle: 'Crawl indexes',
         indexesSub: 'This client’s crawl sources. Each index is isolated to this company.',
         indexesEnabled: 'Include in automation',
-        indexesCrawlNow: 'Crawl now',
         indexesNightly: 'Include in scheduled crawl',
         addIndexWizard: 'Smart index wizard',
         pasteUrlLabel: 'Catalog URL',
@@ -431,8 +432,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         indexesHealth: 'Index health',
         subtabMcp: 'MCP for Glassix',
         subtabSimulator: 'Customer simulator',
-        subtabCatalog: 'Catalog search',
-        subtabVector: 'PGVector',
         subtabUsers: 'Users',
         subtabSecurity: 'Security',
 
@@ -465,6 +464,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         toastKeyProvisionFailed: 'Could not issue keys: {error}',
         toastSignedInCompany: 'Signed in to {name}',
         toastPickCompanyFirst: 'Open a company first to see this screen',
+        crawlNow: 'Crawl now',
+        crawlNowBusy: 'Starting the crawl…',
+        toastCrawlStartFailed: 'Could not start the crawl: {error}',
+        statusTitle: 'Company status',
+        statusSub: 'The real state of crawling, search, backups and checks. Refreshes by itself while the screen is open.',
+        statusRefresh: 'Refresh status',
+        statusAllCompaniesTitle: 'All companies',
 
         studioTitle: 'Company Management & Provisioning Studio',
         studioSub: 'Onboard new clients, assign business domain, generate dedicated Glassix MCP endpoint, and sync index.',

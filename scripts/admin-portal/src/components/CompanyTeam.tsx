@@ -3,6 +3,7 @@ import type { ApiKeys, Company } from '../types';
 import { useI18n } from '../i18n';
 import { CompanyUsers } from './CompanyUsers';
 import { CompanySecurity } from './CompanySecurity';
+import { PageHeader } from './PageHeader';
 
 interface CompanyTeamProps {
     company: Company;
@@ -16,6 +17,7 @@ export function CompanyTeam({ company, keys, onToast }: CompanyTeamProps) {
 
     return (
         <div>
+            <PageHeader kicker={company.name} title={t.tabTeam} />
             <div className="subtabs">
                 <button className={`subtab ${pane === 'users' ? 'active' : ''}`} onClick={() => setPane('users')}>{t.subtabUsers}</button>
                 <button className={`subtab ${pane === 'security' ? 'active' : ''}`} onClick={() => setPane('security')}>{t.subtabSecurity}</button>

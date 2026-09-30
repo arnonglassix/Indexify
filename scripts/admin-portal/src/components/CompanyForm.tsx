@@ -368,9 +368,7 @@ export function CompanyForm({
             >
                 <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                                <h1 style={{ margin: 0, fontSize: '22px', fontWeight: 800, color: '#1e1b4b' }}>
-                            {t.studioTitle}
-                        </h1>
+                                                <h1 className="page-title">{t.studioTitle}</h1>
                         <span
                             style={{
                                 background: 'var(--accent-pastel)',
