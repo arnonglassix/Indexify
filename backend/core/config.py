@@ -79,6 +79,12 @@ class Settings:
     DB_POOL_SIZE: int = max(1, int(os.environ.get("RETRIEVAL_DB_POOL_SIZE", "8")))
     DB_POOL_TIMEOUT: float = max(0.1, float(os.environ.get("RETRIEVAL_DB_POOL_TIMEOUT", "2")))
     QUERY_AI_TIMEOUT: float = max(0.1, float(os.environ.get("RETRIEVAL_QUERY_AI_TIMEOUT", "8")))
+    # The most a search may take, whatever it waits on: the database, the embedding model
+    # and the online model each have a timeout of their own, and a weak Hebrew question
+    # could wait on all three in turn. The database cancels a statement that would run
+    # past it, and the optional online steps are skipped when too little is left.
+    # 0 removes the limit.
+    SEARCH_DEADLINE_SECONDS: float = max(0.0, float(os.environ.get("RETRIEVAL_SEARCH_DEADLINE_SECONDS", "15")))
     # Reranking reorders the retrieved shortlist by reading it against the query.
     # It is advisory: on timeout or any failure the retrieval order is kept.
     #

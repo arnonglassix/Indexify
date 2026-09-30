@@ -255,23 +255,83 @@ top1 50.0 and MRR 0.556.
   - Prefix queries (`לשעון:*`) were tried first. The planner then read every row's
     index entry instead of using the index.
 
-### Not done yet in stage 4
+### One deadline per request (2026-09-30)
 
-- **The text half still ranks every matching row with `ts_rank_cd`.** For ronlight a
-  common word ("שעון" is on 3,062 pages) makes that about 1-1.5 s under load. The planner
-  uses the index only for exact words. The next step is to rank by the question's words
-  a row holds, weighted by rarity, from index lookups only.
+**What was wrong.** Nothing bounded a search as a whole:
+- no database statement had a timeout;
+- a search arriving while the embedding model loaded waited for it with no limit;
+- a weak Hebrew question could wait for the online model to understand it (8 s), search again, and
+  then wait for a rerank (8 s, when switched on). Together that is over 16 s in one request.
+
+**What it does now** (`backend/core/deadline.py`, `RETRIEVAL_SEARCH_DEADLINE_SECONDS`, default 15,
+0 removes the limit):
+- `search` runs inside one budget kept in a context variable.
+- Each database statement of the hybrid search gets `statement_timeout` equal to what is left
+  (never under 1 s), set for that transaction only, so a pooled connection does not keep it.
+  A cancelled statement takes the existing path: the in-memory fallback, or an error when the
+  caller demanded the vector.
+- The model load is waited for no longer than the budget; then `TimeoutError`.
+- The online understanding step needs 3 s left, its retry 2 s, the rerank 1 s. Under that the step
+  is skipped and the local answer is returned; nothing was learned, so the question is asked
+  again next time. The HTTP timeouts of these calls are clipped to what is left.
+- Ingest and crawl have no budget, and neither do the background learners (a new thread does not
+  inherit it).
+
+**Measured.** The 42 curated questions score exactly as before (ronlight 72.1%, gamida 60.9%).
+Live searches with the default, a spent (0.001 s) and no budget all answered, in 0.3-0.5 s warm.
+Tests: 11 unit tests (`tests/test_request_deadline.py`) and 3 against PostgreSQL, including one
+that shows `pg_sleep(10)` cancelled within 3 s and the limit not left on the pooled connection.
+The full suite passes (75.2% coverage).
+
+### The text half and the write path, measured and left alone (2026-09-30)
+
+**Text half.** The 1-1.5 s in the earlier note was measured under load. Warm, on ronlight's
+common words, the text half costs:
+
+| Piece (best of 3) | "איך מחליפים רצועה בשעון" | "איך מגדירים התראות בשעון" |
+|---|---:|---:|
+| Match alone (`@@`, count) | 91 ms | 80 ms |
+| Match and `ts_rank_cd`, top 60 | 177 ms | 373 ms |
+| Match and `ts_rank`, top 60 | 108 ms | 167 ms |
+| One id list per word, counted (index only) | 158 ms | 95 ms |
+
+Whole warm searches take 350-800 ms. Ranking from index lookups would save 0-200 ms of that, it
+would change which rows are candidates (so the 42 questions and the page-title sets would have to be
+re-run to show nothing is lost), and `ts_rank` has another scale, so the 0.28 weight of the text
+score would need tuning. There is no clear win, so it is left as it is.
+
+**Write path.** The insert is not what costs; embedding is. On this laptop (4 cores at 1.6 GHz,
+shared with the desktop) an uncached text takes 125-290 ms:
+
+| Way | ronlight (median 565 chars) | gamida (median 247 chars) |
+|---|---:|---:|
+| One text at a time (what ingest does) | 166 ms | 124 ms |
+| One batch | 142 ms (1.17x) | 151 ms (0.82x) |
+
+ONNX thread counts of 1, 2, 4, 6 and the default gave 150-390 ms with no consistent order: the
+noise is larger than any effect. So batching the embedding in `ingest_products` was not done. What
+already helps is reusing the stored vector of a row whose text is unchanged (stage 1). The levers
+left are a shorter embedded text or a smaller model; both change every vector and mean embedding
+all companies again, so they need a quality measurement first.
+
+**`domain_reasoner` (not wired into the vector search).** Its built-in taxonomy is Hebrew
+medical, automotive and safety wording applied to every tenant. Of the 42 curated questions one
+contains such a word, and it is a false hit: "גובה" (height) in a Garmin profile question would
+add harness and fall-arrest terms. Wiring it into the vector search needs curated questions that
+exercise it first, and its mappings belong in per-company files so a tenant that sells such goods
+opts in. The MCP triage tool and the in-memory search keep using it as before.
+
+### Still open in stage 4
+
+- **The rerank decision.** It needs an AI call per question (42 calls) and so the user's approval.
+  `RETRIEVAL_RERANK_ENABLED` stays off; the earlier freetv measurement (top1 68.4% -> 71.1%, median
+  41 -> 388 ms) is the only evidence.
 - **Remaining misses:**
   - ronlight: Jimmy floor head, vivomove 3 menstrual tracking, Instinct 3 Solar update
     (a PDF page against webhelp pages), quatix 7 segments, Edge 1040 first ride, Tacx
     Antares.
   - gamida: long-gun light kit, headlamp clips and rubber strap, small AAA light, wall
     key box. These are mostly Hebrew product words the lexicon does not know.
-- **Later stage-4 items:**
-  - `domain_reasoner` wiring and moving its mappings to per-company files;
-  - the rerank decision;
-  - one deadline per request;
-  - the write path.
 
 ## Portal round: sign-in, one status, no repeated screens (2026-09-30)
 

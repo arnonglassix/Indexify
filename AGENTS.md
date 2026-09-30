@@ -33,12 +33,10 @@ Read the stage 4 section of `docs/upgrade-2026-09.md` before changing search ran
   - Hebrew spellings of catalog names (`transliteration.py`);
   - the glued-prefix pass through per-company word lists (`company_vocabulary.py`).
 
-**Next, still stage 4:**
-- rank the text half from index lookups instead of `ts_rank_cd` over every match (about 1-1.5 s for ronlight's common words);
-- `domain_reasoner` wiring, with its mappings moved to per-company files;
-- the rerank decision, taken by measurement;
-- one deadline per request;
-- the write path.
+**Stage 4 closing (2026-09-30).** Read the "One deadline per request" and "The text half and the write path" sections of `docs/upgrade-2026-09.md`.
+- **Done:** one deadline per search (`backend/core/deadline.py`, `RETRIEVAL_SEARCH_DEADLINE_SECONDS`, default 15). Database statements are cancelled, the model-load wait is bounded, and the online steps are skipped when too little time is left.
+- **Measured and left alone, with reasons in the doc:** the text half's `ts_rank_cd` (180-370 ms warm, not the 1-1.5 s once noted), the write path (embedding costs 125-290 ms per uncached text here; batching and thread counts do not help), and wiring `domain_reasoner` into the vector search (its Hebrew safety wording gives a false hit on a Garmin "height" question).
+- **Still needs the user:** the rerank decision, because measuring it means an AI call per question (42).
 
 **How to measure.** Grade the curated questions as the QA screen does, in a separate process under `evaluating`, with nothing saved. Record before/after numbers in `docs/upgrade-2026-09.md`, and commit each change separately.
 

@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 import numpy as np
 from ..core.config import settings
+from ..core.deadline import remaining
 
 logger = logging.getLogger("holycow.embedding_service")
 
@@ -99,7 +100,10 @@ class EmbeddingService:
             self._loaded.set()
 
     def _ready(self) -> None:
-        self._loaded.wait()
+        # Inside a request with a time budget, a model still loading when it runs out
+        # raises instead of holding the request; the caller falls back or reports it.
+        if not self._loaded.wait(timeout=remaining()):
+            raise TimeoutError("The embedding model is still loading")
         if self._load_error is not None:
             raise RuntimeError("The embedding model could not be loaded") from self._load_error
 

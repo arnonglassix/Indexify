@@ -28,6 +28,7 @@ from psycopg.rows import dict_row
 
 from ..core.config import settings
 from ..core.database import db_manager
+from ..core.deadline import clip, enough_for, remaining, within
 from ..schemas.search import ProductItem, SearchRequest, SearchResponse
 from .embedding_service import embedding_service
 from .domain_reasoner import domain_reasoner
@@ -352,7 +353,7 @@ def _gemini_understand(query: str) -> Optional[Dict[str, Any]]:
         import httpx
         model = settings.GEMINI_MODEL or "gemini-3.8-flash"
         endpoint = f"{gemini_service.base_url}/{model}:generateContent"
-        with httpx.Client(timeout=settings.QUERY_AI_TIMEOUT) as client:
+        with httpx.Client(timeout=clip(settings.QUERY_AI_TIMEOUT, 0.5)) as client:
             resp = client.post(endpoint, json={
                 "contents": [{"parts": [{"text": prompt}]}],
                 # gemini-3.x flash are thinking models: disable thinking for this simple
@@ -387,6 +388,23 @@ def _gemini_understand(query: str) -> Optional[Dict[str, Any]]:
     except Exception as exc:
         logger.info("Gemini query understanding failed: %s", exc)
     return None
+
+
+# What a search's optional online steps need left of its time budget (core/deadline.py):
+# asking the online model to understand a weak question, and searching again with what
+# it answered. Under it the step is skipped and the local answer is returned; a skipped
+# question is asked again the next time, since nothing was learned.
+ONLINE_STEP_SECONDS = 3.0
+RETRY_SECONDS = 2.0
+
+
+def _limit_statements(cur) -> None:
+    """Have the database cancel a statement that would run past the request's budget, for
+    the rest of this transaction (0 = no limit). A second is the least it is given, so a
+    budget already spent by an earlier step does not cancel a query that would have finished."""
+    left = remaining()
+    cur.execute("SELECT set_config('statement_timeout', %s, true)",
+                (str(0 if left is None else max(1000, int(left * 1000))),))
 
 
 STOPWORDS = {
@@ -1541,6 +1559,7 @@ class SearchService:
                     logger.warning("Publication recovery pending for %s: %s", cid, exc)
         return recovered
 
+    @within(lambda: settings.SEARCH_DEADLINE_SECONDS)
     @measure_search
     @learning_context
     @catalog_reader
@@ -1614,7 +1633,7 @@ class SearchService:
         # system (persist the terms + intent), and re-run. Every later time the same
         # query resolves from our own learned memory with no online call.
         from .search_quality import evaluating
-        if q and not evaluating.get() and getattr(settings, "GEMINI_QUERY_FALLBACK", True):
+        if q and not evaluating.get() and getattr(settings, "GEMINI_QUERY_FALLBACK", True) and enough_for(ONLINE_STEP_SECONDS):
             has_hebrew = bool(re.search(r"[֐-׿]", q))
             q_key = _normalize_query_key(q)
             if has_hebrew and q_key not in _load_learned():
@@ -1627,7 +1646,7 @@ class SearchService:
                     # left uncached so it can be learned on a later attempt.
                     if understanding is not None:
                         _save_learned(q_key, understanding)
-                        if understanding.get("terms"):
+                        if understanding.get("terms") and enough_for(RETRY_SECONDS):
                             retry = _dispatch()
                             if retry.results:
                                 return _named_first(named, retry, limit)
@@ -1758,6 +1777,7 @@ class SearchService:
                     # filtered rows fill the limit (pgvector 0.8), from a wider start.
                     cur.execute("SELECT set_config('hnsw.iterative_scan', 'relaxed_order', true), "
                                 "set_config('hnsw.ef_search', '100', true)")
+                    _limit_statements(cur)
                     cur.execute(
                         sql,
                         (
@@ -1790,6 +1810,7 @@ class SearchService:
                             word_params += [company_filter, doc_type_filter, doc_type_filter, vendor_filter, vendor_filter,
                                             embedding_service.fingerprint, word_query]
                         known = {r.get("id") for r in rows}
+                        _limit_statements(cur)
                         cur.execute(
                             f"""WITH matched AS (
                                     SELECT id, count(*) AS words FROM ({" UNION ALL ".join([one_word] * len(word_queries))}) hit

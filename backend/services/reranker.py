@@ -24,8 +24,13 @@ import re
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ..core.config import settings
+from ..core.deadline import clip, enough_for
 
 logger = logging.getLogger("holycow.reranker")
+
+# Less than this left of the request's time budget and reranking is not attempted: the
+# retrieval order is returned in time instead of a better order too late.
+MIN_SECONDS = 1.0
 
 # Enough of a candidate for a judgement without paying for whole articles.
 SNIPPET_CHARS = 500
@@ -81,6 +86,8 @@ def rerank(query: str, candidates: Sequence[Dict[str, Any]]) -> Optional[List[in
         return None
     if not getattr(settings, "RERANK_ENABLED", True):
         return None
+    if not enough_for(MIN_SECONDS):
+        return None
 
     shortlist = list(candidates)[:MAX_CANDIDATES]
     try:
@@ -110,7 +117,7 @@ def rerank(query: str, candidates: Sequence[Dict[str, Any]]) -> Optional[List[in
         import httpx
         model = settings.GEMINI_MODEL or "gemini-3.8-flash"
         endpoint = f"{gemini_service.base_url}/{model}:generateContent"
-        with httpx.Client(timeout=getattr(settings, "RERANK_TIMEOUT", 8.0)) as client:
+        with httpx.Client(timeout=clip(getattr(settings, "RERANK_TIMEOUT", 8.0), 0.5)) as client:
             response = client.post(
                 endpoint,
                 json={

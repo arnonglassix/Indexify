@@ -1,6 +1,7 @@
 """Pool reuse and both search paths against an isolated PostgreSQL schema."""
 
 import os
+import time
 import uuid
 
 import psycopg
@@ -150,3 +151,51 @@ def test_a_hebrew_word_with_a_prefix_glued_on_is_found(search_database):
     service.ingest_products(rows, is_pg_ready=True)
     found = service.search(SearchRequest(query="סטרימר", company_id="alpha", limit=3))
     assert found.results and found.results[0].url == "https://vendor.example/streamer"
+
+
+def test_the_database_cancels_a_statement_that_runs_past_the_budget(search_database):
+    from psycopg.errors import QueryCanceled
+    from backend.core.deadline import deadline_scope
+    from backend.services.search_service import _limit_statements
+
+    with search_database.get_connection() as conn, conn.transaction(), conn.cursor() as cur:
+        with deadline_scope(1.0):
+            _limit_statements(cur)
+        start = time.monotonic()
+        with pytest.raises(QueryCanceled):
+            cur.execute("SELECT pg_sleep(10)")
+    assert time.monotonic() - start < 3.0
+    # The limit belongs to that transaction: the pooled connection is not left with it.
+    with search_database.get_connection() as conn:
+        assert conn.execute("SHOW statement_timeout").fetchone()["statement_timeout"] == "0"
+
+
+def test_a_search_inside_a_budget_still_answers(search_database):
+    from backend.core.deadline import deadline_scope
+
+    service = SearchService()
+    service.ingest_products([{"doc_id": "one", "company_id": "alpha", "vendor": "Vendor", "doc_type": "page",
+                              "product_name": "Pairing sensors", "description": "Pairing wireless sensors with the watch.",
+                              "url": "https://vendor.example/pairing"}], is_pg_ready=True)
+    with deadline_scope(10.0):
+        found = service.search(SearchRequest(query="pairing sensors", company_id="alpha", limit=3))
+    assert found.results and found.results[0].url == "https://vendor.example/pairing"
+
+
+def test_the_online_model_is_not_asked_when_little_time_is_left(search_database, monkeypatch):
+    from backend.services import search_service as module
+
+    asked = []
+    monkeypatch.setattr(settings, "GEMINI_QUERY_FALLBACK", True)
+    monkeypatch.setattr(module, "_gemini_understand", lambda query: asked.append(query))
+    service = SearchService()
+    question = "שאלה שאין לה תשובה בשום מקום"
+
+    monkeypatch.setattr(settings, "SEARCH_DEADLINE_SECONDS", module.ONLINE_STEP_SECONDS / 2)
+    service.search(SearchRequest(query=question, company_id="alpha", limit=3))
+    assert asked == []
+
+    # The same question with time to spare is asked, so the skip above was the budget's doing.
+    monkeypatch.setattr(settings, "SEARCH_DEADLINE_SECONDS", 30.0)
+    service.search(SearchRequest(query=question, company_id="alpha", limit=3))
+    assert asked == [question]
