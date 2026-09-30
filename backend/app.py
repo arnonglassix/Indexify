@@ -16,6 +16,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .core.config import settings
 from .core.database import db_manager
+from .core.errors import install as install_error_handlers
 from .core.security import authorize_catalog, authorize_management
 from .routers import ai_crawler, backups, companies, crawler, curation, glassix_kb, health, products, search, security, uploads, users, vendors, websocket
 from .mcp.server import mcp_router
@@ -91,6 +92,9 @@ app = FastAPI(
     version="2.0.0",
     lifespan=lifespan,
 )
+
+# Every failure is answered with the same body, with a code the portal has words for.
+install_error_handlers(app)
 
 # Compresses the portal bundle and JSON payloads; SSE streams stay uncompressed.
 app.add_middleware(GZipMiddleware, minimum_size=1000)

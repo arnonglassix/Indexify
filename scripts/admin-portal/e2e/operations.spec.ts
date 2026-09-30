@@ -5,7 +5,7 @@ async function companyFixture(page: Page, role = 'admin') {
     const company = { company_id: 'alpha', name: 'חברת בדיקה עצמאית', active: true, domain_type: 'general', vendors: [] };
     const session = { user: { user_id: 'u1', company_id: 'alpha', email: 'admin@fixture.invalid', full_name: 'מנהל בדיקה', role, active: true }, csrf: 'fixture-csrf', expires_at: 1999999999 };
     const state = { signedIn: false, indexes: [] as CompanyIndex[], cases: [] as { id: string; query: string; expected: string; answer?: string; origin?: string }[],
-        runs: [] as unknown[], job: null as null | Record<string, unknown>, polls: 0, runRequests: [] as unknown[], restored: false, conflict: true };
+        runs: [] as unknown[], job: null as null | Record<string, unknown>, polls: 0, runRequests: [] as unknown[], restored: false, conflict: true, refusal: false };
     const unexpected: string[] = [], errors: string[] = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.route('**/*', async route => {
@@ -35,6 +35,11 @@ async function companyFixture(page: Page, role = 'admin') {
             expect(req.postDataJSON().text).toContain('ארון חשמל');
             state.cases.push({ id: `case${state.cases.length + 1}`, query: 'מנעול לארון חשמל', expected: 'LOCK-300', origin: 'imported' });
             return reply({ ok: true, added: 1, skipped: 0, rows: 1 });
+        }
+        if (path.endsWith('/search-quality/preview') && state.refusal) {
+            // The shared error shape of backend/core/errors.py: an English sentence and a code.
+            const detail = 'Your role does not permit this action';
+            return reply({ detail, error: { code: 'role_not_allowed', message: detail, status: 403 } }, 403);
         }
         if (path.endsWith('/search-quality/preview')) return reply({ ok: true, query: req.postDataJSON().query, answer: null, results: [
             { rank: 1, name: 'מנעול בטיחות', doc_type: 'product', url: 'https://fixture.invalid/p/safe-100', identifier: 'SAFE-100', snippet: 'מנעול פליז לתלייה', expected: 'SAFE-100' }] });
@@ -93,6 +98,12 @@ test('dedicated tenant login, independent index administration, quality and safe
     await page.reload();
     await expect(page.getByRole('button', { name: 'יציאה', exact: true })).toBeVisible();
     await page.locator('.sidebar').getByRole('button', { name: 'איכות החיפוש', exact: true }).click();
+    // A refusal is said in Hebrew, from its code, whatever sentence the server used.
+    state.refusal = true;
+    await page.getByRole('button', { name: 'בדוק ושפר' }).click();
+    await expect(page.getByRole('alert')).toContainText('התפקיד שלכם אינו מאפשר את הפעולה');
+    await expect(page.getByRole('alert')).not.toContainText('Your role');
+    state.refusal = false;
     // An empty search opens as a trial question; the right result is kept with one click.
     await page.getByRole('button', { name: 'בדוק ושפר' }).click();
     await expect(page.getByLabel('מה הלקוח שואל?')).toHaveValue('מנעול');

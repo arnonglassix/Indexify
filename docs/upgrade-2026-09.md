@@ -369,6 +369,41 @@ behaviour. If it is wanted later: find the file that crashes it, and format in o
 **Verified:** `ruff check .` passes; the full suite passes; every backend package imports in a fresh
 process.
 
+## Stage 6: one shape for errors, and Hebrew words for them (2026-09-30)
+
+**What was wrong.**
+- 145 `HTTPException` sites in 19 files raise English sentences, and the Hebrew interface showed them as
+  they were ("Company not found", "Your role does not permit this action").
+- A request that failed validation (422) has a list as its `detail`, which the portal printed as
+  `[object Object]`; the default answer also repeated every value that failed, a failed login's password included.
+- An unexpected exception answered with a plain-text 500, and the portal had three places that turned a
+  failed response into a message (the JSON handler, the crawler handler, the upload request).
+
+**What it does now.**
+- `backend/core/errors.py` answers every failure, including validation and the unexpected, with
+  `{"detail": <as before>, "error": {"code", "message", "status"}}`. Callers that read `detail` see no change.
+  37 sentences the routers raise word for word, and 3 with a fixed beginning, have a code of their own
+  (41 codes in all); a sentence built at run time gets the code of its status. `Retry-After` survives; the
+  values that failed validation are no longer repeated; an unexpected error says only that it was one.
+- The portal has `errorCatalog.ts` (Hebrew for the 41 codes and for "the request never reached the server") and
+  `errors.ts`: `apiError` builds every error from a response, in the language of the interface, and the three
+  handlers use it.
+  - A code with Hebrew words is shown in them. A sentence the server already wrote in Hebrew is kept.
+  - A kind of failure ("the request is not valid") is followed by the reason the server gave, in brackets.
+  - An operation that answered 200 and said it failed keeps its own sentence.
+  - A request that never arrived (offline, the service stopped) is said in Hebrew, for every request `api.ts` makes: the file's
+    `fetch` is a thin wrapper that words the failure. An abort passes through.
+  - In English the server's sentence is shown as it is.
+
+**Guarded by:** `tests/test_error_envelope.py` (12 tests) checks the shape, the headers, validation and the
+unexpected error on a small application and on the real one, and that the server's codes and the portal's Hebrew are
+the same set in both directions and that every sentence in `KNOWN` is still raised by some router. `e2e/errors.spec.ts`
+(10 cases) checks the wording; the operations spec checks that a refusal shows in Hebrew on screen, at both sizes.
+All 72 mocked browser cases and the full suite pass.
+
+**Left as it is.** The 145 sites are not rewritten to raise codes: a sentence gets its code from the table, so a
+router needs no change. A reason built at run time (`str(exc)`) stays in English behind a Hebrew kind.
+
 ## Portal round: sign-in, one status, no repeated screens (2026-09-30)
 
 The request was that the portal opens signed in, everything works, and nothing is shown or done in

@@ -1,4 +1,10 @@
 import { share, invalidateReads, clearRequestCache } from './lib/requestCache';
+import { apiError, networkFailure } from './errors';
+
+// Every request in this file goes through here, so one that never reaches the server (offline,
+// the service stopped) is worded like any other failure instead of the browser's own
+// "Failed to fetch". An aborted request passes through unchanged.
+const fetch: typeof globalThis.fetch = (input, init) => globalThis.fetch(input, init).catch(error => { throw networkFailure(error); });
 import type {
     ApiKeys,
     CompaniesResponse,
@@ -121,7 +127,7 @@ async function handleResponse<T>(resp: Response): Promise<T> {
     // gateway) has an HTML body, and parsing before checking the status turned that
     // into a JSON syntax error instead of reporting the actual failure.
     const raw = await resp.text();
-    let data: { error?: { message?: string }; detail?: string } | null = null;
+    let data: unknown = null;
     try {
         data = raw ? JSON.parse(raw) : null;
     } catch {
@@ -129,15 +135,14 @@ async function handleResponse<T>(resp: Response): Promise<T> {
     }
     if (!resp.ok) {
         if (resp.status === 401 && portalSession) window.dispatchEvent(new Event('portal-session-expired'));
-        const msg = data?.error?.message ?? data?.detail ?? `HTTP ${resp.status}`;
-        throw new Error(String(msg));
+        throw apiError(resp.status, data);
     }
     return data as T;
 }
 
 async function handleCrawlerResponse<T>(resp: Response): Promise<T> {
     const raw = await resp.text();
-    let data: { ok?: boolean; error?: string | { message?: string }; detail?: string } = {};
+    let data: { ok?: boolean; error?: unknown; detail?: unknown } = {};
     try {
         data = raw ? JSON.parse(raw) : {};
     } catch {
@@ -145,8 +150,7 @@ async function handleCrawlerResponse<T>(resp: Response): Promise<T> {
     }
     if (!resp.ok || data?.ok === false) {
         if (resp.status === 401 && portalSession) window.dispatchEvent(new Event('portal-session-expired'));
-        const msg = (typeof data.error === 'object' ? data.error?.message : data.error) ?? data.detail ?? `HTTP ${resp.status}`;
-        throw new Error(String(msg));
+        throw apiError(resp.status, data, `HTTP ${resp.status}`);
     }
     return data as T;
 }
@@ -403,7 +407,7 @@ export function uploadFile(
             if (event.lengthComputable && onProgress) onProgress(event.loaded / event.total);
         };
         xhr.onload = () => {
-            let data: { ok?: boolean; detail?: unknown; error?: { message?: string }; upload?: UploadMeta; preview?: UploadPreview } | null = null;
+            let data: { ok?: boolean; detail?: unknown; error?: unknown; upload?: UploadMeta; preview?: UploadPreview } | null = null;
             try {
                 data = xhr.responseText ? JSON.parse(xhr.responseText) : null;
             } catch {
@@ -414,10 +418,9 @@ export function uploadFile(
                 return;
             }
             if (xhr.status === 401 && portalSession) window.dispatchEvent(new Event('portal-session-expired'));
-            const detail = data?.detail;
-            reject(new Error(typeof detail === 'string' ? detail : data?.error?.message || `HTTP ${xhr.status}`));
+            reject(apiError(xhr.status, data));
         };
-        xhr.onerror = () => reject(new Error('Network error while uploading'));
+        xhr.onerror = () => reject(networkFailure(new TypeError('upload failed')));
         xhr.send(file);
     });
 }
