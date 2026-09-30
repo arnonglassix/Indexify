@@ -80,6 +80,11 @@ def test_process_search_citations_and_tenant_isolation(setup_media):
     assert media.search_rows('other') == []
     assert media.list_assets('acme', sources=['Other']) == []
     assert (media.root('acme') / 'previews' / f"{media.list_assets('acme')[0]['id']}.jpg").is_file()
+    # The thumbnail is offered only while its preview exists (the previews are listed once per call).
+    item = media.list_assets('acme')[0]
+    assert item['thumbnail_url'] == f"/v1/media/companies/acme/{item['id']}/thumbnail"
+    (media.root('acme') / 'previews' / f"{item['id']}.jpg").unlink()
+    assert media.list_assets('acme')[0]['thumbnail_url'] is None
 
 
 def test_unchanged_reuses_cache_changed_bytes_reprocess(setup_media, monkeypatch):

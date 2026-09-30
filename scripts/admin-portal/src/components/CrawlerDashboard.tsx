@@ -10,6 +10,7 @@ import { CrawlKnowledge } from './CrawlKnowledge';
 import { CrawlStatus } from './CrawlStatus';
 import { useCuration } from '../hooks/useCuration';
 import { latestProgress, pagesDoneFromLog, progressUnit, readableLog, type CrawlProgress } from '../crawlProgress';
+import { listsAreDue } from '../listRefresh';
 
 interface CrawlerDashboardProps {
     company: Company;
@@ -22,11 +23,6 @@ interface CrawlerDashboardProps {
 function text(v: unknown): string {
     return String(v ?? '').trim();
 }
-
-// The page and product lists are the heavy part of this screen. While a crawl runs
-// they change all the time; otherwise only when someone acts on them, so between
-// crawls they are refreshed this often instead of on every status poll.
-const IDLE_LISTS_MS = 30_000;
 
 /** The bar that is moving now: percentage of pages done out of done plus queued. */
 function CrawlProgressBar({ progress, running, he }: { progress: CrawlProgress; running: boolean; he: boolean }) {
@@ -116,19 +112,24 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
 
     /** `reload === true` fetches the lists now; the polling hook passes an AbortSignal. */
     const refreshRuntime = useCallback(async (reload?: boolean | AbortSignal) => {
-        const pagesMissing = !pagesLoaded.current;
-        const loadLists = reload === true || runningRef.current || pagesMissing || Date.now() - listsLoadedAt.current > IDLE_LISTS_MS;
-        const [state, logs, live, livePages] = await Promise.all([
+        const [state, logs] = await Promise.all([
             api.loadCrawlerRunState(keys, companyId),
             api.loadCrawlerLogs(keys, companyId, 220),
-            loadLists ? api.loadCrawlerProducts(keys, companyId, api.ALL_PAGES) : null,
-            // Every page, without its text: a manual crawl easily passes a few hundred
-            // pages, and the text is fetched only for the page that is opened.
-            loadLists
-                ? api.loadCrawlerPages(keys, companyId, api.ALL_PAGES, { includeText: false })
-                : null,
         ]);
-        runningRef.current = Boolean(state.running);
+        const nowRunning = Boolean(state.running);
+        const loadLists = listsAreDue({
+            forced: reload === true, loaded: pagesLoaded.current,
+            wasRunning: runningRef.current, running: nowRunning, ageMs: Date.now() - listsLoadedAt.current,
+        });
+        const [live, livePages] = loadLists
+            ? await Promise.all([
+                api.loadCrawlerProducts(keys, companyId, api.ALL_PAGES),
+                // Every page, without its text: a manual crawl easily passes a few hundred
+                // pages, and the text is fetched only for the page that is opened.
+                api.loadCrawlerPages(keys, companyId, api.ALL_PAGES, { includeText: false }),
+            ])
+            : [null, null];
+        runningRef.current = nowRunning;
         setRunning(Boolean(state.running));
         setPauseRequested(Boolean(state.pause_requested));
         setPid(state.pid);
@@ -373,7 +374,7 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
                     </div>
                 </div>
 
-            <CrawlKnowledge companyId={companyId} keys={keys} pages={pages}
+            <CrawlKnowledge companyId={companyId} keys={keys} pages={pages} crawling={running}
                 loadText={(row) => api.loadCrawlerPageText(keys, companyId, row.data.url, row.vendor)}
                 onCurate={curatePage} onDirtyChange={setScopeDirty} selectedSources={selectedVendors} onSaved={() => onToast(he ? 'הבחירה נשמרה לסחיבה הבאה' : 'Choices saved for the next crawl', 'success')}>
             <CrawlStatus companyId={companyId} keys={keys} />

@@ -397,6 +397,11 @@ def citation(cid, mid, asset, ref, segment=None):
 def list_assets(cid, index=None, sources=None):
     allowed = None if sources is None else {s.lower() for s in sources}
     live = {_reference_key(source['name'], _identity(item), item) for source, item in source_snapshot(cid)}
+    # One listing of the previews folder, not a stat for each of some five thousand assets.
+    try:
+        previews = set(os.listdir(root(cid) / 'previews'))
+    except OSError:
+        previews = set()
     items = []
     with database(cid) as db:
         for row in db.execute("SELECT * FROM assets WHERE status!='removed' ORDER BY id"):
@@ -409,7 +414,7 @@ def list_assets(cid, index=None, sources=None):
             items.append({'id': row['id'], 'kind': asset['kind'], 'status': 'excluded' if row['excluded'] else row['status'],
                           'error': row['error'], 'processed': row['processed'], 'refs': [citation(cid, row['id'], asset, r) for r in refs],
                           'result': json.loads(row['result']) if row['result'] else None,
-                          'thumbnail_url': f'/v1/media/companies/{cid}/{row["id"]}/thumbnail' if (root(cid) / 'previews' / f'{row["id"]}.jpg').exists() else None})
+                          'thumbnail_url': f'/v1/media/companies/{cid}/{row["id"]}/thumbnail' if f'{row["id"]}.jpg' in previews else None})
     return items
 
 

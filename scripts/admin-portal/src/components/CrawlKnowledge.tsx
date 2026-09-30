@@ -3,12 +3,15 @@ import type { ApiKeys } from '../types';
 import * as api from '../api';
 import { useI18n } from '../i18n';
 import { useVisiblePolling } from '../hooks/useVisiblePolling';
+import { knowledgePollMs } from '../listRefresh';
 import { PageResultsTable } from './PageResultsTable';
 import { CrawlTypeChoices } from './CrawlTypeChoices';
 import { MediaCitationLink, MediaProcessingSettings, type Inventory, type Asset, type Deck } from './MediaKnowledge';
 
-export function CrawlKnowledge({ companyId, keys, pages, loadText, onCurate, children, selectedSources, onDirtyChange, onSaved }: {
+export function CrawlKnowledge({ companyId, keys, pages, loadText, onCurate, children, selectedSources, onDirtyChange, onSaved, crawling }: {
     companyId: string; keys: ApiKeys; pages: api.CrawledPageRow[];
+    /** A crawl is running and adding to the content. */
+    crawling: boolean;
     children?: ReactNode;
     selectedSources: string[];
     onDirtyChange: (dirty: boolean) => void;
@@ -30,7 +33,7 @@ export function CrawlKnowledge({ companyId, keys, pages, loadText, onCurate, chi
             if (!signal?.aborted) { setData(result); setError(''); }
         } catch (e) { if (!signal?.aborted) setError(String(e instanceof Error ? e.message : e)); }
     }, [companyId, keys]);
-    useVisiblePolling(load, 10000);
+    useVisiblePolling(load, knowledgePollMs(crawling, [...(data?.items || []).map(item => item.status), ...(data?.presentations || []).map(deck => deck.status)]));
     const run = async (path: string, body?: unknown, method = 'POST') => {
         setBusy(true); setError('');
         try { await api.mediaRequest(keys, companyId, `${path}${path.includes('?') ? '&' : '?'}company_id=${encodeURIComponent(companyId)}`, method, body); await load(); return true; }

@@ -1,7 +1,7 @@
 """Media management and authenticated source viewing; never public file hosting."""
 from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from ..core.security import authorize_catalog, authorize_management
@@ -59,10 +59,12 @@ def inventory(request: Request, company_id: str, index: str = ''):
                 source['crawl_summary']['finish_reason'] = 'stopped'
         except (OSError, ValueError):
             pass
-    return {'items': service.list_assets(cid, index, principal.sources), 'usage': service.usage(cid),
-            'sources': sources,
-            'presentations': presentations(cid, index, principal.sources),
-            'config': service.public_config(cid)}
+    # Built from plain values, and several megabytes for a large tenant: answered directly, since
+    # converting a dictionary that size to JSON-compatible types first took longer than the query.
+    return JSONResponse({'items': service.list_assets(cid, index, principal.sources), 'usage': service.usage(cid),
+                         'sources': sources,
+                         'presentations': presentations(cid, index, principal.sources),
+                         'config': service.public_config(cid)})
 
 
 @router.get('/v1/media/companies/{company_id}/{mid}/{variant}', dependencies=[Depends(authorize_catalog)])

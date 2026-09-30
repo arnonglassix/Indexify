@@ -404,6 +404,50 @@ All 72 mocked browser cases and the full suite pass.
 **Left as it is.** The 145 sites are not rewritten to raise codes: a sentence gets its code from the table, so a
 router needs no change. A reason built at run time (`str(exc)`) stays in English behind a Hebrew kind.
 
+## Stage 7 (part): what the live crawl screen downloads (2026-09-30)
+
+Every route the portal polls was measured on the running system (operator key, read-only, median of
+4-5 requests). Only two were heavy.
+
+| Route | Polled | Size | Server time |
+|---|---|---:|---:|
+| `pages/live` without text, ronlight (11,500 pages) | every 2.5 s during a crawl | 858 KB | 518 ms |
+| `products/live`, gamida (626 products) | every 2.5 s during a crawl | 498 KB | 168 ms |
+| `run/state`, `run/logs` | every 2.5 s during a crawl | 0.3 KB | 20-30 ms |
+| `/v1/media/companies/ronlight` (5,101 assets) | every 10 s while the screen is open | 3,250 KB | **3,428 ms** |
+| company `automation` (status) | every 5 s | 10 KB | 39 ms |
+| `operations`, companies list | 20-60 s | 4-6 KB | 17-67 ms |
+
+**The two lists of the live crawl screen** were fetched on every poll while a crawl ran. They are now fetched
+at most every 10 s, once more at once when the crawl ends (so the final result is on screen), and every 30 s
+when idle (`listsAreDue` in `src/listRefresh.ts`). The state and the log, which drive the progress bar, still
+poll every 2.5 s. While a crawl runs, per minute (payload times polls, computed, not captured in a browser;
+no crawl was started to measure it):
+
+| Company | Before | After |
+|---|---:|---:|
+| ronlight | 20.1 MB | 5.0 MB |
+| gamida | 11.7 MB | 2.9 MB |
+| freetv | 1.7 MB | 0.4 MB |
+
+**The captured-content inventory** cost 3.4 s of server time and 3.2 MB every 10 s: 19.5 MB a minute, for as long
+as the crawl screen was open, crawl or no crawl.
+- Server: one listing of the previews folder instead of a `stat` for each of the 5,101 assets, and the
+  answer is built directly as JSON instead of being converted to JSON-compatible values first.
+  **3,428 ms became 600-950 ms** with the same body (3,250 KB).
+- Portal: the inventory is fetched every 10 s only while a crawl runs or an item is still being decoded or
+  converted (`pending`, `processing`, `waiting_renderer`, `quota`); otherwise every 30 s. Anything the person
+  does refreshes it at once.
+
+**Left as it is.**
+- **A push connection (WebSocket) for the run state.** What is polled every 2.5 s is 0.3 KB.
+- **`React.memo`.** No render cost was measured, and adding it without a profile only adds code.
+- **The inventory is still sent whole** (3.2 MB when it changes). A conditional request or a paged list is the next step
+  if a larger tenant needs it.
+
+Tests: `e2e/list-refresh.spec.ts` (7 cases, the two decisions above), the thumbnail rule in
+`tests/test_media_knowledge.py`, and all 86 mocked browser cases.
+
 ## Portal round: sign-in, one status, no repeated screens (2026-09-30)
 
 The request was that the portal opens signed in, everything works, and nothing is shown or done in
