@@ -237,5 +237,5 @@ def test_the_fallback_index_is_built_on_first_use_not_at_start(publication, monk
     # The first reader builds it, from the catalog that is now published.
     assert {row["sku"] for row in service.local_index.products} == {"NEW-300", "OTHER-200"}
     assert len(builds) == 1
-    service.local_index
+    assert service.local_index is not None
     assert len(builds) == 1

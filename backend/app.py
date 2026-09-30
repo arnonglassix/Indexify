@@ -1,7 +1,6 @@
 """Unified Gamida / HolyCrawler 2.0 FastAPI Application."""
 
 import logging
-import os
 import sys
 import threading
 import time
@@ -170,7 +169,7 @@ def _catalog_file(base, catalog_path: str):
 
     base = base.resolve()
     target = (base / catalog_path).resolve()
-    if not target.is_relative_to(base) or any(part.startswith(".") or part.startswith("_") for part in target.relative_to(base).parts):
+    if not target.is_relative_to(base) or any(part.startswith((".", "_")) for part in target.relative_to(base).parts):
         raise HTTPException(status_code=404, detail="Catalog file not found")
     if not target.is_file():
         raise HTTPException(status_code=404, detail="Catalog file not found")

@@ -2,13 +2,10 @@
 
 import json
 from unittest.mock import MagicMock, patch
-import pytest
-from bs4 import BeautifulSoup
 
-from backend.core.config import settings
 from backend.services.gemini_service import GeminiService
 from pipeline.crawler.parse import parse_product_page
-from pipeline.config import SiteConfig, normalize_vendor_definitions
+from pipeline.config import normalize_vendor_definitions
 
 
 def test_clean_html_for_llm():

@@ -1,7 +1,6 @@
 """Durable queue transitions and crawler ownership without real crawls."""
 
 import json
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -20,7 +19,7 @@ def automation(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "STATE_ROOT", tmp_path / "state")
     monkeypatch.setattr(settings, "OUT_ROOT", tmp_path / "out")
     cs = SimpleNamespace(get_company_crawl_schedule=lambda cid: {}, get_company_features=lambda cid: {"auto_healing_enabled": False},
-                         save_company_crawl_schedule=Mock(), list_companies=lambda: [])
+                         save_company_crawl_schedule=Mock(), list_companies=list)
     idx = SimpleNamespace(enabled_names=lambda cid: ["Vendor"], get_indexes=lambda cid: [],
                           mark_run=Mock(), record_run_stats=Mock())
     monkeypatch.setattr("backend.services.company_service.company_service", cs)

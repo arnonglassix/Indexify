@@ -5,7 +5,7 @@ from typing import Any, Dict, Optional, Union
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from ..services.glassix_kb import GlassixConfigError, env_available, glassix_kb, missing_fields
+from ..services.glassix_kb import env_available, glassix_kb, missing_fields
 
 router = APIRouter(tags=["Glassix knowledge base"])
 

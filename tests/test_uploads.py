@@ -1,6 +1,5 @@
 """Uploading files into a content source or a catalog index, through the API."""
 
-import json
 from pathlib import Path
 from types import SimpleNamespace
 

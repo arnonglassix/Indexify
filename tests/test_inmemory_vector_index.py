@@ -2,7 +2,6 @@
 
 import json
 from pathlib import Path
-import pytest
 from backend.services.search_service import InMemoryCatalogIndex, search_service
 from backend.schemas.search import SearchRequest
 

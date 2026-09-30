@@ -5,7 +5,7 @@ import logging
 import os
 import threading
 import time
-from typing import Any, Dict, List, Optional
+from typing import Dict, List, Optional
 import httpx
 
 from ..core.config import settings

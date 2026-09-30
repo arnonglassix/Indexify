@@ -45,7 +45,7 @@ logger = logging.getLogger(__name__)
 MAX_PDF_PAGES = 500
 PAGES_PER_GROUP = 3
 _HEBREW_RE = re.compile(r"[֐-׿]")
-_INVISIBLE_RE = re.compile(r"[‎‏‪-‮﻿]")
+_INVISIBLE_RE = re.compile(r"[\u200e\u200f\u202a-\u202e\ufeff]")
 _TOC_TITLES = ("תוכן עניינים", "table of contents", "contents")
 
 

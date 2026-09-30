@@ -333,6 +333,42 @@ opts in. The MCP triage tool and the in-memory search keep using it as before.
   - gamida: long-gun light kit, headlamp clips and rubber strap, small AAA light, wall
     key box. These are mostly Hebrew product words the lexicon does not know.
 
+## Stage 5: a wider lint gate, no formatter (2026-09-30)
+
+**The gate** (`pyproject.toml`) went from 11 single rules to whole families: `F` (pyflakes, so unused
+imports too), `B`, `S`, `ASYNC`, `T10`, `PLE`, `DTZ`, `PIE`, `G`, and four `E7` rules. A rule added to a
+family later is checked from the day it appears. `ASYNC` and the `S` request, shell, pickle and `eval`
+rules had no violation at all, so they now guard what stage 2 fixed (a blocking call in the event loop).
+
+**What the repository did not pass, and was fixed:**
+- 96 unused imports removed. Before removing them, each name was searched for in every other
+  file (an import of it, `module.name`, a patched dotted string). One test patched
+  `backend.mcp.server.company_service`, an import that module never used; the patch had no effect and
+  was deleted with the import.
+- `hashlib.md5` in the feature-hash vector marked `usedforsecurity=False` (same digest).
+- Three `logger.error(..., exc_info=True)` became `logger.exception(...)`; a `startswith` chain became
+  a tuple in three places; an f-string with no placeholder; an ambiguous variable `l`; a lambda
+  assigned to a name in one test; an unused loop variable; a bare expression in a test (it is a
+  property that builds on access, so it is now asserted).
+- A regular expression in `pdf_pages.py` held six invisible bidirectional characters as literal text.
+  They are now `\u` escapes, so the source shows what it strips.
+- Four `noqa: F401` in `pipeline/crawler/__init__.py` were unnecessary and were removed. Three real
+  exceptions carry a reason above them (a wall-clock hour, a spreadsheet date, an executable launcher).
+
+**What is left out, counted on 2026-09-30** (each line of `ignore` in `pyproject.toml` says why):
+`B904` 69, `S608` 11, `E402` 11, `S110` 17, `S112` 10, `S603` 10, `B905` 8, `S104` 5, `S311` 3, `B019` 1, `B008` 1,
+`S607` 1. The two worth doing next are `B904` (chain the cause in the handlers) and `B905` (say whether the
+two lists must be the same length).
+
+**`ruff format` was not adopted.** `ruff format --check` would rewrite about 13,700 lines in 196 files (the
+code mixes single and double quotes, 4,611 places), and it panicked on one file
+(`Annotation range is beyond the end of buffer`, ruff 0.16.9). In a tree that a second agent edits and
+pCloud synchronises, that is a large merge hazard and it removes the history of every line, for no change in
+behaviour. If it is wanted later: find the file that crashes it, and format in one commit while nobody else is editing.
+
+**Verified:** `ruff check .` passes; the full suite passes; every backend package imports in a fresh
+process.
+
 ## Portal round: sign-in, one status, no repeated screens (2026-09-30)
 
 The request was that the portal opens signed in, everything works, and nothing is shown or done in

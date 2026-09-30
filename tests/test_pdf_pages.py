@@ -2,7 +2,6 @@
 
 from types import SimpleNamespace
 
-import pytest
 
 import pipeline.crawler.pdf_pages as pdf_pages
 from pipeline.config import SiteConfig
@@ -161,7 +160,7 @@ def test_steps_lined_up_around_an_icon_are_a_list_not_a_table():
     """Garmin's "• בחר את [icon] כדי לשמור את הפעילות." lines align like columns."""
     bullets, numbered = [], []
     runs_b, runs_n = [], []
-    for i, (y, text) in enumerate(((700, "כדי לשמור את הפעילות."), (685, "כדי לחדש את הפעילות."), (670, "כדי למחוק את הפעילות."))):
+    for y, text in ((700, "כדי לשמור את הפעילות."), (685, "כדי לחדש את הפעילות."), (670, "כדי למחוק את הפעילות.")):
         for cell, left, right in (("•", 540, 550), ("בחר את", 470, 520), (text, 300, 450)):
             bullets.append(seg(y, left, right))
             runs_b.append((float(y), float(left), cell))

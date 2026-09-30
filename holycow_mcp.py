@@ -11,7 +11,6 @@ PROJECT_ROOT = os.path.abspath(os.path.dirname(__file__))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-from backend.mcp.tools import MCP_TOOLS_DEFINITIONS, execute_mcp_tool
 from backend.mcp.server import _process_single_mcp_request
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")

@@ -298,7 +298,8 @@ def _number(raw: str) -> str:
 
 def _excel_date(raw: str, date1904: bool) -> str:
     serial = float(raw)
-    moment = (datetime(1904, 1, 1) if date1904 else datetime(1899, 12, 30)) + timedelta(days=serial)
+    # A spreadsheet date has no zone.
+    moment = (datetime(1904, 1, 1) if date1904 else datetime(1899, 12, 30)) + timedelta(days=serial)  # noqa: DTZ001
     if serial.is_integer():
         return moment.date().isoformat()
     if int(serial) == 0:

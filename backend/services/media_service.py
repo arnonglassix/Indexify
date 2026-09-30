@@ -20,7 +20,7 @@ import tempfile
 import threading
 import time
 import shutil
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit, quote
+from urllib.parse import parse_qsl, urlsplit, urlunsplit, quote
 
 from ..core.config import settings
 from .catalog_storage import _company_id, atomic_json, active_company_dir
@@ -693,7 +693,6 @@ def publish_dirty(cid, *, force=False):
 
 def _run():
     import logging
-    from .company_service import company_service
     from .crawler_process import crawler_lease
     try:
         with crawler_lease(Path(settings.STATE_ROOT) / 'media-worker.lock'):

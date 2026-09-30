@@ -3,16 +3,12 @@
 Features interactive diagnostic part-finding & SKU disambiguation.
 """
 
-import json
 import logging
-from collections import Counter
 from typing import Any, Dict, List, Optional, Set
 
 from ..schemas.search import SearchRequest
-from ..services.company_service import company_service
 from ..services.search_service import search_service
 from ..services.domain_reasoner import domain_reasoner
-from ..core.database import db_manager
 
 logger = logging.getLogger("holycow.mcp.tools")
 
@@ -337,7 +333,7 @@ def execute_mcp_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             "possible_options": best_options[:5],
             "recommended_next_question": question_hint,
             "reasoning": domain_res.reasoning,
-            "agent_instruction": f"Ask the customer the recommended triage question to narrow down to the single right match.",
+            "agent_instruction": "Ask the customer the recommended triage question to narrow down to the single right match.",
         }
 
     elif name == "holycow_hybrid_search":

@@ -7,14 +7,34 @@ target-version = "py312"
 extend-exclude = ["artifacts", "out_catalogs", "state", "runtime_backups", "scripts/admin-portal"]
 
 [tool.ruff.lint]
-# A narrow gate the whole repository already passes. Each rule catches a defect this
-# codebase has actually had: a setting defined twice so the second silently won
-# (PIE794), a module imported twice or shadowed inside a function (F811), values
-# computed and never used (F841), and anything that cannot run at all (E9, F63, F7,
-# F82). Widen it one rule at a time, and only once the repository passes that rule.
-select = ["E9", "F63", "F7", "F82", "F811", "F841", "PIE794", "B006", "E711", "E712", "E722"]
+# Whole families rather than single rules, so a rule added to a family later is checked
+# from the day it appears. Each family catches a defect this codebase has had, or a class
+# of it that was fixed: a setting defined twice so the second silently won (PIE794), a
+# module imported twice or shadowed (F811), values computed and never used (F841),
+# imports nobody uses (F401), code that cannot run at all (E9, F63, F7, F82), a blocking
+# call inside an async function (ASYNC), a mutable default (B006), a bare except (E722),
+# a request without a timeout or a shell built from a string (S1xx, S3xx, S5xx, S6xx),
+# and a naive datetime (DTZ).
+select = ["E9", "F", "B", "S", "ASYNC", "T10", "PLE", "DTZ", "PIE", "G", "RUF006", "RUF100",
+          "E711", "E712", "E722", "E731", "E741"]
+# What the repository does not pass yet, with the count on 2026-09-30. Each is a choice,
+# not a rule that was forgotten; take one off the list only together with its fixes.
+ignore = [
+    "B904",  # 69: `raise HTTPException(...)` inside `except` without `from`; a caller sees the same response
+    "B905",  # 8: zip() without strict=
+    "B008",  # 1: FastAPI's Depends() in an argument default is its documented form
+    "B019",  # 1: lru_cache on a method of the one embedding service
+    "S104",  # 5: a container has to bind 0.0.0.0; the Compose file publishes it on loopback
+    "S110",  # 17: best-effort code that carries on when a step fails
+    "S112",  # 10: the same, in loops
+    "S311",  # 3: random for sampling and jitter, never a secret
+    "S603",  # 10: subprocess with an argument list, never a shell string
+    "S607",  # 1: the same, with a program found on PATH
+    "S608",  # 11: SQL text assembled from constant column lists; every value is a parameter
+    "E402",  # 11: imports that follow the sys.path or application setup they depend on
+]
 
 [tool.ruff.lint.per-file-ignores]
 # pytest fixtures are imported and then requested by parameter name, which reads as
-# a redefinition.
-"tests/**" = ["F811"]
+# a redefinition. Tests assert, use throwaway passwords and temporary paths.
+"tests/**" = ["F811", "S101", "S104", "S105", "S106", "S108"]

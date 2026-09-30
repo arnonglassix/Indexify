@@ -255,7 +255,7 @@ class EmbeddingService:
             features.append(f"{tokens[i]}_{tokens[i+1]}")
 
         for feat in features:
-            h = int(hashlib.md5(feat.encode("utf-8")).hexdigest(), 16)
+            h = int(hashlib.md5(feat.encode("utf-8"), usedforsecurity=False).hexdigest(), 16)
             idx = h % self.dim
             sign = 1.0 if ((h >> 8) & 1) else -1.0
             weight = math.log1p(len(feat))

@@ -4,7 +4,6 @@ High-Performance Edition with In-Memory Vector Matrix & Inverted Index Cache.
 """
 
 from collections import defaultdict
-from functools import lru_cache
 import hashlib
 import json
 import logging
@@ -23,8 +22,6 @@ except ImportError:
     np = None
     HAS_NUMPY = False
 
-import psycopg
-from psycopg.rows import dict_row
 
 from ..core.config import settings
 from ..core.database import db_manager

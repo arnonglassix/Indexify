@@ -1,15 +1,12 @@
 """Company users and team management router."""
 
-from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, HTTPException, Header, Path, Query, Request, Response
+from typing import Optional
+from fastapi import APIRouter, HTTPException, Header, Request, Response
 from pydantic import BaseModel, Field
 
-from ..core.security import API_KEY_HEADER, COMPANY_ADMIN_HEADER, SUPER_ADMIN_HEADER
 from ..schemas.user import (
     CompanyLoginRequest,
-    CompanyLoginResponse,
     CompanyUserCreate,
-    CompanyUserRecord,
     CompanyUserUpdate,
 )
 from ..services.user_service import company_user_service

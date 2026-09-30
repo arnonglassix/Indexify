@@ -18,4 +18,4 @@ def document_landing(url):
     path = parsed.path.lower()
     return (parsed.scheme in {'http', 'https'} and not parsed.username and not parsed.password
             and bool(re.search(r'/(?:manuals?|webhelp|guides?|documentation|downloads?)/', path))
-            and (path.endswith('/') or path.endswith(('index.html', 'index.htm', '-homepage.html'))))
+            and path.endswith(('/', 'index.html', 'index.htm', '-homepage.html')))

@@ -2,9 +2,8 @@
 
 import logging
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
-import requests
 from bs4 import BeautifulSoup
 
 from ..core.config import settings
@@ -234,7 +233,7 @@ def pre_crawl_probe_site(request: Request, payload: PreCrawlProbePayload):
     except UnsafeURL as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
-        logger.error("Pre-crawl probe error on %s: %s", payload.url, exc, exc_info=True)
+        logger.exception("Pre-crawl probe error on %s: %s", payload.url, exc)
         raise HTTPException(status_code=500, detail=f"AI Probing failed: {exc}")
 
 
@@ -356,7 +355,7 @@ def calibrate_index(request: Request, payload: CalibratePayload):
     except UnsafeURL as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
-        logger.error("Calibration failed for %s/%s: %s", company_id, name, exc, exc_info=True)
+        logger.exception("Calibration failed for %s/%s: %s", company_id, name, exc)
         raise HTTPException(status_code=500, detail=f"Calibration failed: {exc}")
     from ..services.calibration_preview import preview_calibrated_page
     try:
@@ -383,7 +382,7 @@ def calibrate_index(request: Request, payload: CalibratePayload):
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
         except Exception as exc:
-            logger.error("Calibration note failed for %s/%s: %s", company_id, name, exc, exc_info=True)
+            logger.exception("Calibration note failed for %s/%s: %s", company_id, name, exc)
             raise HTTPException(status_code=500, detail=f"Could not apply the note: {exc}")
 
     summary = " · ".join(part for part in (recipe.ai_recommendations, (note_record or {}).get("explanation")) if part)

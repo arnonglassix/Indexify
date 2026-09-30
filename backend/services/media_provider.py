@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import base64
-import hashlib
 import json
 import math
 import os
@@ -76,7 +75,6 @@ def prepare_local(asset: dict, target: Path) -> dict:
     path = Path(asset['local_path'])
     if asset['provider'] in {'pdf', 'presentation'}:
         import pypdfium2 as pdfium
-        from PIL import Image
         with pdfium.PdfDocument(str(path)) as doc:
             page = doc[int(asset.get('render_page') or asset['page']) - 1]
             scale = min(2.0, 2400 / max(page.get_size()))

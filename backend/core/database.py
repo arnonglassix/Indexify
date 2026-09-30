@@ -4,7 +4,6 @@ import logging
 import time
 import threading
 from contextlib import contextmanager
-from typing import Any, Dict, List, Optional
 import psycopg
 from psycopg.rows import dict_row
 from pgvector.psycopg import register_vector

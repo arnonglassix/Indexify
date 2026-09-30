@@ -4,7 +4,6 @@ Maps user symptoms, mechanical problems, and work hazards into target specialtie
 car parts, safety equipment, or exact product categories with smart triage questions.
 """
 
-from functools import lru_cache
 import hashlib
 import json
 import logging
@@ -13,7 +12,7 @@ import re
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 from ..core.config import settings
 from .gemini_service import gemini_service

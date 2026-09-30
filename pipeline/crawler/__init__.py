@@ -6,7 +6,7 @@ Re-exports all public names so that ``from pipeline.crawler import X`` and
 """
 
 # ── utils ──────────────────────────────────────────────────────────────────────
-from .utils import (  # noqa: F401
+from .utils import (
     BINARY_MIME_HINTS,
     DOWNLOAD_EXTS,
     EMBEDDED_LINK_RE,
@@ -28,7 +28,7 @@ from .utils import (  # noqa: F401
 )
 
 # ── fetch ──────────────────────────────────────────────────────────────────────
-from .fetch import (  # noqa: F401
+from .fetch import (
     PLAYWRIGHT_AVAILABLE,
     PLAYWRIGHT_DOMCONTENT_TIMEOUT_MS,
     PLAYWRIGHT_NETWORKIDLE_TIMEOUT_MS,
@@ -42,7 +42,7 @@ from .fetch import (  # noqa: F401
 )
 
 # ── parse ──────────────────────────────────────────────────────────────────────
-from .parse import (  # noqa: F401
+from .parse import (
     extract_links,
     extract_links_from_embedded_data,
     ensure_catalog_number,
@@ -53,7 +53,7 @@ from .parse import (  # noqa: F401
 )
 
 # ── engine ─────────────────────────────────────────────────────────────────────
-from .engine import (  # noqa: F401
+from .engine import (
     CrawlResult,
     crawl_site,
 )

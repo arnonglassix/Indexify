@@ -11,7 +11,7 @@ import logging
 import os
 import re
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 from urllib.parse import urlsplit
 
 import requests
@@ -19,9 +19,8 @@ from bs4 import BeautifulSoup
 from pydantic import BaseModel, Field
 
 from ..core.config import settings
-from ..core.http_safety import public_address, public_http_get, public_http_request, install_browser_guard, UnsafeURL
+from ..core.http_safety import public_address, public_http_get, public_http_request, install_browser_guard
 from .gemini_service import gemini_service
-from .vendor_service import vendor_service
 
 logger = logging.getLogger("holycow.ai_crawler_service")
 

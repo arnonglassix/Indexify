@@ -1,7 +1,7 @@
 """Common response schemas."""
 
-from typing import Any, Dict, Generic, Optional, TypeVar
-from pydantic import BaseModel, Field
+from typing import Any, Optional, TypeVar
+from pydantic import BaseModel
 
 T = TypeVar("T")
 

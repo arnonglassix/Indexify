@@ -3,7 +3,6 @@
 import json
 import pathlib
 
-import pytest
 from backend.schemas.user import CompanyUserCreate, CompanyUserUpdate, UserRole
 from backend.services.user_service import company_user_service, hash_password, verify_password
 

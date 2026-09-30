@@ -7,9 +7,9 @@ import ipaddress
 import re
 import threading
 import time
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, Optional, Set, Tuple
 
-from fastapi import HTTPException, Request, Security
+from fastapi import HTTPException, Request
 from fastapi.security.api_key import APIKeyHeader
 
 from .config import settings

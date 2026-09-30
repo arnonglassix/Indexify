@@ -2,7 +2,7 @@
 
 import pytest
 from types import SimpleNamespace
-from backend.services.ai_crawler_service import ai_crawler_service, AuthConfig, SiteCalibrationRecipe
+from backend.services.ai_crawler_service import ai_crawler_service, SiteCalibrationRecipe
 from backend.routers import ai_crawler
 
 

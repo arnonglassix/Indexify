@@ -62,7 +62,6 @@ def isolated_mcp(tmp_path, monkeypatch) -> McpTenants:
         )
     )
 
-    monkeypatch.setattr("backend.mcp.server.company_service", svc)
     monkeypatch.setattr("backend.services.company_service.company_service", svc)
     monkeypatch.setattr(settings, "REQUIRE_API_KEY", True)
     monkeypatch.setattr(settings, "GLOBAL_API_KEYS", set())

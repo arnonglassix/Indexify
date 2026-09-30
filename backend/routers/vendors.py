@@ -1,6 +1,6 @@
 """Vendors configuration, company indexes, and scraper test sandbox router."""
 
-from typing import Any, Optional
+from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field, HttpUrl

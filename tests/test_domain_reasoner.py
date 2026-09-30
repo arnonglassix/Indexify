@@ -1,6 +1,5 @@
 """Unit tests for Universal Multi-Domain Reasoner (Medical, Automotive, Safety, General)."""
 
-import pytest
 from backend.services.domain_reasoner import domain_reasoner
 from backend.mcp.tools import execute_mcp_tool
 

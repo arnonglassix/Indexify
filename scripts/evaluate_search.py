@@ -18,11 +18,9 @@ actually reflects your users.
 from __future__ import annotations
 
 import argparse
-import statistics
 import sys
-import time
 from pathlib import Path
-from typing import List, Sequence, Tuple
+from typing import List, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -30,7 +28,7 @@ Case = Tuple[str, str]
 
 
 # The measurement itself lives in the backend, which also runs it after every publish.
-from backend.services.search_eval import cases_from_content, evaluate  # noqa: E402
+from backend.services.search_eval import cases_from_content, evaluate
 
 
 def cases_from_file(path: str) -> List[Case]:

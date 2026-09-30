@@ -1,6 +1,5 @@
 """Unit tests for company service, domain types, endpoints, and catalog ingestion."""
 
-import pytest
 from backend.services.company_service import company_service
 from backend.schemas.company import CompanyUpsertRequest
 

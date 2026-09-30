@@ -6,11 +6,11 @@ import os
 import secrets
 import threading
 import time
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 
 from ..core.config import settings
-from ..schemas.company import CompanyRecord, CompanyUpsertRequest
+from ..schemas.company import CompanyUpsertRequest
 from .configuration_history import tracked
 
 logger = logging.getLogger("gamida.backend.company_service")
@@ -365,7 +365,8 @@ class CompanyService:
             target_min = parts[1] if len(parts) > 1 else 0
             # Target timestamp today
             import datetime
-            now_dt = datetime.datetime.now()
+            # A wall-clock hour of the server's own day, so the time has no zone.
+            now_dt = datetime.datetime.now()  # noqa: DTZ005
             target_dt = now_dt.replace(hour=target_hour, minute=target_min, second=0, microsecond=0)
             if target_dt <= now_dt:
                 target_dt += datetime.timedelta(days=1)

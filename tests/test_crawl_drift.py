@@ -49,7 +49,7 @@ def automation(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "OUT_ROOT", tmp_path / "out")
     cs = SimpleNamespace(get_company_crawl_schedule=lambda cid: {},
                          get_company_features=lambda cid: {"auto_healing_enabled": False, "drift_alert_pct": 30},
-                         save_company_crawl_schedule=Mock(), list_companies=lambda: [])
+                         save_company_crawl_schedule=Mock(), list_companies=list)
     idx = SimpleNamespace(enabled_names=lambda cid: ["Vendor"], get_indexes=lambda cid: [],
                           mark_run=Mock(), record_run_stats=Mock())
     monkeypatch.setattr("backend.services.company_service.company_service", cs)

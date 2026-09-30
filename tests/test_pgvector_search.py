@@ -1,8 +1,6 @@
 """Unit and integration tests for HOLYCOW INDEX PGVector & Hybrid Search."""
 
-import pytest
 from backend.core.config import settings
-from backend.core.database import db_manager
 from backend.services.embedding_service import embedding_service
 from backend.services.search_service import search_service
 from backend.schemas.search import SearchRequest

@@ -23,7 +23,10 @@ def tenants(tmp_path, monkeypatch):
                                                    api_keys=[f"live-{cid}"], admin_keys=[f"admin-{cid}"]))
     for module in ("backend.services.company_service", "backend.routers.companies", "backend.routers.security",
                    "backend.routers.search", "backend.routers.crawler", "backend.routers.vendors", "backend.mcp.server"):
-        monkeypatch.setattr(importlib.import_module(module), "company_service", service)
+        imported = importlib.import_module(module)
+        # A module that no longer holds the name has nothing to redirect.
+        if hasattr(imported, "company_service"):
+            monkeypatch.setattr(imported, "company_service", service)
     monkeypatch.setattr(settings, "STATE_ROOT", tmp_path / "state")
     monkeypatch.setattr(settings, "OUT_ROOT", tmp_path / "out")
     monkeypatch.setattr(settings, "SUPER_ADMIN_KEYS", {"operator-test"})

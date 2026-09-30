@@ -1,6 +1,5 @@
 """Media extraction and lifecycle with isolated files, credentials and fake AI. No paid calls."""
 import json
-import time
 from io import BytesIO
 from pathlib import Path
 import zipfile

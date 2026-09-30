@@ -5,13 +5,12 @@ import os
 import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
-from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 
 from ..core.config import settings
-from ..schemas.crawler import CrawlerControlRequest, CrawlerLogResponse, CrawlerRunRequest, CrawlerStatusResponse
+from ..schemas.crawler import CrawlerControlRequest, CrawlerRunRequest, CrawlerStatusResponse
 from ..services.crawler_service import crawler_service
-from ..services.company_service import company_service
 
 router = APIRouter(tags=["Crawler Control"])
 

@@ -6,8 +6,7 @@ from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, StringConstraints
 from typing import Annotated
 
-from ..core.security import SUPER_ADMIN_HEADER, COMPANY_ADMIN_HEADER, API_KEY_HEADER
-from ..schemas.company import CompanyRecord, CompanyUpsertRequest
+from ..schemas.company import CompanyUpsertRequest
 from ..services.company_service import company_service
 
 router = APIRouter(tags=["Companies & Workspaces"])

@@ -1,11 +1,9 @@
 """Search, recommendation, and catalog ingestion router."""
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 from fastapi import APIRouter, Header, HTTPException, Query, Request
 
-from ..core.config import settings
-from ..core.security import get_client_ip, is_ip_allowed
-from ..schemas.search import ProductItem, RecommendRequest, SearchRequest, SearchResponse
+from ..schemas.search import RecommendRequest, SearchRequest, SearchResponse
 from ..services.company_service import company_service
 from ..services.search_service import search_service
 

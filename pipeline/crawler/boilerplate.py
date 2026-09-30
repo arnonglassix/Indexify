@@ -30,7 +30,7 @@ def _key(block: str) -> str:
 def _protected(block: str) -> bool:
     """Headings and tables carry structure a page needs even when they repeat."""
     text = block.lstrip()
-    return text.startswith("#") or text.startswith("|")
+    return text.startswith(("#", "|"))
 
 
 def _eligible(row: Dict[str, Any]) -> bool:

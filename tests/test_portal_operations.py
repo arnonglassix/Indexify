@@ -1,7 +1,6 @@
 """Real tenant authorization and durable portal workflows; no live company data."""
 import importlib
 import json
-import time
 from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
@@ -311,7 +310,8 @@ def test_sources_limit_what_an_editor_may_change(portal):
     grant(portal, 'catalog_editor', sources=['Mine'])
     csrf = login(portal, 'catalog_editor')
     rows = portal.client.get('/api/vendors').json()['vendors']
-    edited = lambda name: [dict(row, max_pages=50) if row['name'] == name else row for row in rows]
+    def edited(name):
+        return [dict(row, max_pages=50) if row['name'] == name else row for row in rows]
     assert portal.client.post('/api/vendors', headers=csrf, json={'vendors': edited('Mine')}).status_code == 200
     rows = portal.client.get('/api/vendors').json()['vendors']
     assert portal.client.post('/api/vendors', headers=csrf, json={'vendors': edited('Theirs')}).status_code == 403

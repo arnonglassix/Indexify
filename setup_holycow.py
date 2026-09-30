@@ -171,7 +171,8 @@ echo "========================================================"
 "{sys.executable}" holycow_index.py serve
 """, encoding="utf-8")
     try:
-        os.chmod(str(start_sh), 0o755)
+        # A launcher script has to be executable.
+        os.chmod(str(start_sh), 0o755)  # noqa: S103
     except Exception:
         pass
 

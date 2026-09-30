@@ -95,7 +95,7 @@ def test_browser_requests_use_guard_and_private_subresources_abort(monkeypatch):
         def route(self, pattern, handler): self.handler = handler
         def route_web_socket(self, pattern, handler): self.ws_handler = handler
     class Route:
-        request = SimpleNamespace(method="GET", url="http://localhost/internal", all_headers=lambda: {}, post_data=None)
+        request = SimpleNamespace(method="GET", url="http://localhost/internal", all_headers=dict, post_data=None)
         aborted = False
         def abort(self): self.aborted = True
         def fulfill(self, **_): pytest.fail("private browser request was fulfilled")

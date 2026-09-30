@@ -295,7 +295,6 @@ class AutomationService:
     def _enqueue(self, company_id: str, *, reason: str = "manual", company_svc: Any = None) -> Dict[str, Any]:
         from .company_service import company_service as default_cs
         from .crawler_service import crawler_service
-        from .index_service import index_service
 
         cs = company_svc or default_cs
         cid = _company_id(company_id)

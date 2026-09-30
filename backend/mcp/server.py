@@ -11,7 +11,6 @@ from starlette.concurrency import run_in_threadpool
 from .tools import MCP_TOOLS_DEFINITIONS, execute_mcp_tool
 from ..core.config import settings
 from ..core.security import authenticate, enforce_network_policy
-from ..services.company_service import company_service
 
 logger = logging.getLogger("holycow.mcp.server")
 mcp_router = APIRouter(tags=["Model Context Protocol (MCP)"])

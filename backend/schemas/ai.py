@@ -1,8 +1,8 @@
 """Schemas for Multi-Provider AI Gateway & Model Selection (Gemini 3.8 Flash, Claude, GPT)."""
 
 import enum
-from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field
+from typing import Optional
+from pydantic import BaseModel
 
 
 class AiProvider(str, enum.Enum):

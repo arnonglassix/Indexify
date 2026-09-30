@@ -1,17 +1,14 @@
 """Vendor service: global templates plus company-scoped crawl indexes."""
 
-import json
 import logging
-import os
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
-import requests
 from ..core.http_safety import public_http_get
 from bs4 import BeautifulSoup
 
 from ..core.config import settings
-from ..schemas.vendor import ScraperTestRequest, ScraperTestResponse, VendorConfigRecord
+from ..schemas.vendor import ScraperTestRequest, ScraperTestResponse
 from pipeline.config import load_vendor_definitions, save_vendor_definitions
 from .index_service import index_service
 
@@ -91,7 +88,7 @@ class VendorService:
                     specs[k] = v
 
         all_links = [a.get("href") for a in soup.find_all("a", href=True)]
-        valid_links = [l for l in all_links if l and not l.startswith(("#", "javascript:", "mailto:"))]
+        valid_links = [link for link in all_links if link and not link.startswith(("#", "javascript:", "mailto:"))]
 
         return ScraperTestResponse(
             ok=True,
