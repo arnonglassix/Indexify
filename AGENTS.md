@@ -12,11 +12,12 @@ Read `docs/upgrade-2026-09.md` (section "Portal round") and `docs/portal-access-
 ## Upgrade status: where to resume (2026-09-30)
 
 The plan is 10 stages, run in order, as the user confirmed.
-- **Stages 1-7 and 10 are done, deployed and measured** (7 in part: the polled routes were measured and the two heavy ones fixed). **Stages 8 and 9 remain:** structural splits of the largest files, and `crawl_site` in `pipeline/crawler/engine.py`.
+- **Stages 1-7, 9 and 10 are done, deployed and measured** (7 in part: the polled routes were measured and the two heavy ones fixed). **Stage 8 remains:** splitting the largest files (`search_service.py` 2,021 lines, `automation_service.py` 1,243, `api.ts` 1,182). Not started.
 - **Stage 4 (search):** committed `0cc7969` through `b868c45`, plus the deadline (`801147d`).
 - **Stage 5 (lint):** the gate is whole families of ruff rules, with every rule left out listed in `pyproject.toml` with its count. `ruff format` was not adopted; the reasons are in the doc.
 - **Stage 6 (errors):** every API failure is `{detail, error: {code, message, status}}` (`backend/core/errors.py`); the portal has Hebrew for each code (`src/errorCatalog.ts`), and `tests/test_error_envelope.py` keeps the two sets equal. To word a new sentence: add it to `KNOWN` and its Hebrew to the catalog.
 - **Stage 7 (part):** the live crawl screen fetches its heavy lists every 10 s, not every 2.5 s (`src/listRefresh.ts`); the media inventory takes 0.6-0.95 s instead of 3.4 s.
+- **Stage 9 (crawl engine):** `crawl_site` is a wrapper over the class `_SiteCrawl`. 46 golden scenarios (`tests/test_crawl_golden*.py`, snapshots in `tests/golden/crawl/`) pin everything a crawl does and reach every line of it. A change to the parser, the readable-page extraction or the engine that changes a crawl fails them on purpose: regenerate with `UPDATE_GOLDEN=1` and read the diff. No real site was crawled after the change.
 - **Stage 10 (dialogs):** every dialog is `src/components/Dialog.tsx`; never write `modal-overlay` markup by hand. It handles focus, Tab, Escape and scroll lock.
 - Read the matching sections of `docs/upgrade-2026-09.md` before changing any of these.
 

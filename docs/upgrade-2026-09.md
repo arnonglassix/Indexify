@@ -479,6 +479,45 @@ beside it closes it), at both sizes. The 86 other mocked cases and the live walk
 **Left as it is.** A confirmation before an edit form closes with unsaved changes (today the close button just closes,
 as before). Nothing else in the portal opens a pop-up: the browser's own `confirm` is still used in a few places.
 
+## Stage 9: `crawl_site` taken apart, with the crawl pinned first (2026-09-30)
+
+**What it was.** One function of 877 lines in `pipeline/crawler/engine.py`, the core of every crawl: about 40
+local counters and sets, three closures over them, and seventeen `continue` and three `break` (one for a site that keeps refusing us)
+scattered through a `try`. No test could say which part of a crawl a change touched.
+
+**How it was done (the user chose to pin the behaviour first).**
+1. **The crawl was pinned before anything moved** (commit `466446d`). `tests/crawl_world.py` is a pretend web:
+   every reach outside the engine (fetch, downloads, the sitemap, the help-center API, the browser, the clocks) is
+   replaced. 46 scenarios in `tests/test_crawl_golden.py` and `tests/test_crawl_golden_edges.py` crawl it and compare
+   everything the crawl did with a snapshot in `tests/golden/crawl/` (49 files, 480 KB): the files written, the result, every request in
+   order, the events, the checkpoint and the report. The scenarios reach **every line of `crawl_site` (0 of 877
+   missed, measured with coverage)**: a catalog walk, content sites with a sitemap, documents and media, revalidation with
+   ETags, resume, pause and stop, rate limiting and one retry, Cloudflare challenges with and without the API fallback,
+   help-center articles, the browser taking over, presentations, scopes, batch writes, and each place an outside call
+   can fail. Two consecutive runs give identical snapshots.
+2. **Then the function became a class** (`_SiteCrawl`), and `crawl_site` a five-line wrapper with the same signature.
+   The snapshots matched on the first run, and again after the fetch step was split further.
+
+**The shape now.** `run` is the whole crawl in order: prepare the output, load or reset the rows, restore a checkpoint,
+seed the queue (start URLs, help-center articles, sitemap), decide on the browser, walk the queue with `_visit_next_page`,
+then `_finish` (write what is left, fetch the linked documents, remove repeated menus, report). One page goes through
+`_seed_from_the_first_pages`, `_visit_special_address`, `_fetch` (`_read_response`, `_failed_response`,
+`_binary_response`, `_render_if_it_is_a_shell`), `_challenge_answered_by_the_api`, and `_keep`
+(`_keep_content_page`, `_keep_product_page`). A step that ends the visit of a page returns; one that ends the crawl
+returns `_STOP`. The longest method is 81 lines.
+
+**Verified:** the golden scenarios, the 14 existing crawler test files, `ruff check`, and the full suite (76.3%, up from
+75.2% because the scenarios reach the engine). The container imports the new engine. **No crawl of a real site was run.**
+
+**For whoever changes the engine next.** The snapshots also pin what the parser and the readable-page extraction produce, so a
+deliberate change to `parse.py`, `readable.py` or `boilerplate.py` fails them. Regenerate with
+`UPDATE_GOLDEN=1 pytest tests/test_crawl_golden.py tests/test_crawl_golden_edges.py` and read the diff of `tests/golden/crawl`:
+that diff is the list of what the change did to a crawl.
+
+**Not done.** Other long functions stay as they are: `parse_product_page` (225 lines), `execute_mcp_tool` (238),
+`_pgvector_hybrid_search` (255). Stage 8 (splitting `search_service.py`, 2,021 lines; `automation_service.py`, 1,243;
+`api.ts`, 1,182) has not been started.
+
 ## Portal round: sign-in, one status, no repeated screens (2026-09-30)
 
 The request was that the portal opens signed in, everything works, and nothing is shown or done in
