@@ -19,7 +19,7 @@ BANNER = r"""
  | |  | | |__| | |___| | | |__| |__| | \  /\  /    | |  | | |   | |   | . \ 
  |_|  |_|\____/|______|_|  \___\____/   \/  \/     |_|  |_|_|   |_|   |_|\_\
  
- 🐮 HOLYCOW INDEX 2.0 - Enterprise Deployment & Management Wizard
+HOLYCOW INDEX 2.0 - Enterprise Deployment & Management Wizard
  =========================================================================
 """
 
@@ -30,12 +30,12 @@ def print_banner():
 
 def run_cmd(cmd, cwd=None, exit_on_error=True):
     """Run shell command and stream output."""
-    print(f"➜ Executing: {' '.join(cmd) if isinstance(cmd, list) else cmd}")
+    print(f"-> Executing: {' '.join(cmd) if isinstance(cmd, list) else cmd}")
     try:
         res = subprocess.run(cmd, cwd=cwd or str(PROJECT_ROOT), shell=isinstance(cmd, str), check=True)
         return res.returncode == 0
     except subprocess.CalledProcessError as exc:
-        print(f"❌ Command failed with error code {exc.returncode}")
+        print(f"Command failed with error code {exc.returncode}")
         if exit_on_error:
             sys.exit(exc.returncode)
         return False
@@ -43,27 +43,27 @@ def run_cmd(cmd, cwd=None, exit_on_error=True):
 
 def check_prerequisites():
     """Verify system requirements."""
-    print("\n🔍 Step 1/6: Checking System Prerequisites...")
+    print("\nStep 1/6: Checking System Prerequisites...")
     python_ver = sys.version_info
     print(f"  • Python Version: {python_ver.major}.{python_ver.minor}.{python_ver.micro} (Required: 3.10+)")
     if python_ver < (3, 10):
-        print("❌ Error: Python 3.10 or newer is required to run HOLYCOW INDEX.")
+        print("Error: Python 3.10 or newer is required to run HOLYCOW INDEX.")
         sys.exit(1)
 
     # Check Docker (optional but recommended)
     docker_ok = shutil.which("docker") is not None
-    print(f"  • Docker Installed: {'✅ Yes' if docker_ok else '⚠️ No (Local Python mode will be used)'}")
+    print(f"  • Docker Installed: {'Yes' if docker_ok else 'No (Local Python mode will be used)'}")
 
     # Check Node / npm (optional for building admin portal)
     npm_ok = shutil.which("npm") is not None
-    print(f"  • Node.js / NPM Installed: {'✅ Yes' if npm_ok else '⚠️ No'}")
+    print(f"  • Node.js / NPM Installed: {'Yes' if npm_ok else 'No'}")
 
     return {"docker": docker_ok, "npm": npm_ok}
 
 
 def setup_env_file():
     """Create .env if not present."""
-    print("\n⚙️ Step 2/6: Configuring Environment Variables (.env)...")
+    print("\nStep 2/6: Configuring Environment Variables (.env)...")
     env_path = PROJECT_ROOT / ".env"
     env_example = PROJECT_ROOT / ".env.example"
 
@@ -89,7 +89,7 @@ PORT=8777
 
 def install_dependencies():
     """Install Python packages."""
-    print("\n📦 Step 3/6: Installing Python Core & MCP Dependencies...")
+    print("\nStep 3/6: Installing Python Core & MCP Dependencies...")
     pip_cmd = [sys.executable, "-m", "pip", "install", "--upgrade", "pip"]
     run_cmd(pip_cmd, exit_on_error=False)
 
@@ -100,12 +100,12 @@ def install_dependencies():
         "mcp", "psycopg[binary]", "pgvector", "pypdf", "httpx", "uvicorn[standard]"
     ]
     run_cmd(install_cmd)
-    print("  ✅ Python dependencies installed successfully.")
+    print("  Python dependencies installed successfully.")
 
 
 def build_admin_portal(has_npm):
     """Build the React Admin Portal."""
-    print("\n🖥️ Step 4/6: Building React Admin Portal (HOLYCOW UI)...")
+    print("\nStep 4/6: Building React Admin Portal (HOLYCOW UI)...")
     portal_dir = PROJECT_ROOT / "scripts" / "admin-portal"
     dist_dir = portal_dir / "dist"
 
@@ -114,18 +114,18 @@ def build_admin_portal(has_npm):
         run_cmd("npm install", cwd=str(portal_dir), exit_on_error=False)
         run_cmd("npm run build", cwd=str(portal_dir), exit_on_error=False)
         if dist_dir.exists():
-            print("  ✅ Admin portal built successfully -> scripts/admin-portal/dist")
+            print("  Admin portal built successfully -> scripts/admin-portal/dist")
         else:
-            print("  ⚠️ Build skipped or failed. Falling back to development server mode.")
+            print("  Build skipped or failed. Falling back to development server mode.")
     elif dist_dir.exists():
-        print("  ✅ Pre-built Admin Portal found in scripts/admin-portal/dist.")
+        print("  Pre-built Admin Portal found in scripts/admin-portal/dist.")
     else:
-        print("  ⚠️ NPM not found. Portal will run in API-only or remote UI mode.")
+        print("  NPM not found. Portal will run in API-only or remote UI mode.")
 
 
 def setup_database_and_ingest(has_docker):
     """Initialize PGVector and ingest catalogs."""
-    print("\n🐘 Step 5/6: Initializing PGVector Database & Catalog Ingestion...")
+    print("\nStep 5/6: Initializing PGVector Database & Catalog Ingestion...")
     if has_docker:
         print("  • Starting PostgreSQL 16 + PGVector container (holycow-pgvector)...")
         run_cmd("docker compose up -d pgvector", exit_on_error=False)
@@ -139,7 +139,7 @@ def setup_database_and_ingest(has_docker):
 
 def create_launchers():
     """Generate quick-launch scripts."""
-    print("\n🚀 Step 6/6: Creating Shortcut Launchers...")
+    print("\nStep 6/6: Creating Shortcut Launchers...")
 
     # Windows Launcher
     start_bat = PROJECT_ROOT / "start_holycow.bat"
@@ -176,14 +176,14 @@ echo "========================================================"
     except Exception:
         pass
 
-    print(f"  ✅ Created launcher: {start_bat.name}")
-    print(f"  ✅ Created launcher: {start_sh.name}")
+    print(f"  Created launcher: {start_bat.name}")
+    print(f"  Created launcher: {start_sh.name}")
 
 
 def install():
     """Execute complete installation."""
     print_banner()
-    print("🚀 Initiating HOLYCOW INDEX 2.0 Automated Installation...\n")
+    print("Initiating HOLYCOW INDEX 2.0 Automated Installation...\n")
     prereqs = check_prerequisites()
     setup_env_file()
     install_dependencies()
@@ -192,13 +192,13 @@ def install():
     create_launchers()
 
     print("\n" + "=" * 75)
-    print("🎉 HOLYCOW INDEX 2.0 Installation Completed Successfully!")
+    print("HOLYCOW INDEX 2.0 Installation Completed Successfully!")
     print("=" * 75)
-    print("\n👉 How to start the application:")
+    print("\nHow to start the application:")
     print("   • Windows: Double click 'start_holycow.bat' or run 'py -3.12 holycow_index.py serve'")
     print("   • Linux:   Run './start_holycow.sh'")
     print("   • Docker:  Run 'docker compose up -d'")
-    print("\n🔗 Access Endpoints:")
+    print("\nAccess Endpoints:")
     print("   • Admin Portal:        http://127.0.0.1:8777/portal/ (or :3000)")
     print("   • Glassix MCP Server:  http://127.0.0.1:8777/mcp")
     print("   • API Swagger Docs:    http://127.0.0.1:8777/docs\n")
@@ -207,15 +207,15 @@ def install():
 def uninstall(purge_data=False):
     """Execute complete uninstallation."""
     print_banner()
-    print("🗑️ Initiating HOLYCOW INDEX 2.0 Uninstallation...\n")
+    print("Initiating HOLYCOW INDEX 2.0 Uninstallation...\n")
 
     # Stop Docker containers
     if shutil.which("docker"):
-        print("➜ Stopping and removing Docker containers...")
+        print("-> Stopping and removing Docker containers...")
         run_cmd("docker compose down", exit_on_error=False)
 
     # Clean build artifacts
-    print("➜ Cleaning build artifacts and caches...")
+    print("-> Cleaning build artifacts and caches...")
     cleanup_dirs = [
         PROJECT_ROOT / "scripts" / "admin-portal" / "dist",
         PROJECT_ROOT / "scripts" / "admin-portal" / "node_modules",
@@ -228,7 +228,7 @@ def uninstall(purge_data=False):
                 shutil.rmtree(p)
                 print(f"  • Removed directory: {p.relative_to(PROJECT_ROOT)}")
             except Exception as e:
-                print(f"  ⚠️ Could not remove {p}: {e}")
+                print(f"  Could not remove {p}: {e}")
         elif p.is_file():
             try:
                 p.unlink()
@@ -243,22 +243,22 @@ def uninstall(purge_data=False):
             print(f"  • Removed launcher: {launcher.name}")
 
     if purge_data:
-        print("⚠️ PURGE DATA option selected. Removing databases and catalogs...")
+        print("PURGE DATA option selected. Removing databases and catalogs...")
         data_dirs = [PROJECT_ROOT / "state", PROJECT_ROOT / "out_catalogs"]
         for d in data_dirs:
             if d.exists():
                 shutil.rmtree(d, ignore_errors=True)
                 print(f"  • Deleted: {d.relative_to(PROJECT_ROOT)}")
     else:
-        print("ℹ️ Kept 'out_catalogs/' and 'state/' to preserve your scraped products.")
+        print("Kept 'out_catalogs/' and 'state/' to preserve your scraped products.")
 
     print("\n" + "=" * 75)
-    print("✅ HOLYCOW INDEX 2.0 Uninstalled Cleanly!")
+    print("HOLYCOW INDEX 2.0 Uninstalled Cleanly!")
     print("=" * 75 + "\n")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="🐮 HOLYCOW INDEX 2.0 - Installer & Uninstaller")
+    parser = argparse.ArgumentParser(description="HOLYCOW INDEX 2.0 - Installer & Uninstaller")
     parser.add_argument("action", choices=["install", "uninstall", "status"], default="install", nargs="?",
                         help="Action to perform: install, uninstall, or status")
     parser.add_argument("--purge-data", action="store_true", help="Delete all catalog and database files on uninstall")
@@ -273,8 +273,8 @@ def main():
         check_prerequisites()
         env_exists = (PROJECT_ROOT / ".env").exists()
         dist_exists = (PROJECT_ROOT / "scripts" / "admin-portal" / "dist").exists()
-        print(f"  • Configuration (.env): {'✅ Configured' if env_exists else '❌ Missing'}")
-        print(f"  • Admin Portal Build:   {'✅ Built' if dist_exists else '⚠️ Not Built'}")
+        print(f"  • Configuration (.env): {'Configured' if env_exists else 'Missing'}")
+        print(f"  • Admin Portal Build:   {'Built' if dist_exists else 'Not Built'}")
 
 
 if __name__ == "__main__":

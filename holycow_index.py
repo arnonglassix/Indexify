@@ -15,7 +15,7 @@ if PROJECT_ROOT not in sys.path:
 def main():
     parser = argparse.ArgumentParser(
         prog="holycow-index",
-        description="🐮 HOLYCOW INDEX 2.0 - Enterprise Product Intelligence, Vector Search, AI Crawling & MCP Platform",
+        description="HOLYCOW INDEX 2.0 - Enterprise Product Intelligence, Vector Search, AI Crawling & MCP Platform",
     )
     subparsers = parser.add_subparsers(dest="command", help="Command to execute")
 
@@ -49,7 +49,7 @@ def main():
     if args.command == "serve":
         import uvicorn
         from backend.core.config import settings
-        print(f"🐮 Starting HOLYCOW INDEX 2.0 Backend on http://{args.host}:{args.port}")
+        print(f"Starting HOLYCOW INDEX 2.0 Backend on http://{args.host}:{args.port}")
         print(f"   Admin Portal: http://{args.host}:{args.port}/portal/")
         print(f"   Glassix MCP:  http://{args.host}:{args.port}/mcp")
         print(f"   Interactive Docs: http://{args.host}:{args.port}/docs")
@@ -57,11 +57,11 @@ def main():
 
     elif args.command == "ingest":
         from backend.services.search_service import search_service
-        print(f"🐮 Ingesting catalogs from '{args.out_root}'...")
+        print(f"Ingesting catalogs from '{args.out_root}'...")
         start_t = time.time()
         res = search_service.ingest_from_out(args.out_root)
         duration = time.time() - start_t
-        print(f"✅ Ingestion complete in {duration:.2f}s:")
+        print(f"Ingestion complete in {duration:.2f}s:")
         print(json.dumps(res, indent=2, ensure_ascii=False))
 
     elif args.command == "search":
@@ -73,7 +73,7 @@ def main():
         res = search_service.search(req)
         latency_ms = (time.time() - start_t) * 1000.0
 
-        print(f"\n🔎 Results for '{args.query}' ({len(res.results)} items, {latency_ms:.2f}ms):")
+        print(f"\nResults for '{args.query}' ({len(res.results)} items, {latency_ms:.2f}ms):")
         print("=" * 70)
         for i, item in enumerate(res.results, 1):
             matched = ", ".join(item.matched_fields) if item.matched_fields else "Semantic"
@@ -87,14 +87,14 @@ def main():
 
     elif args.command == "crawl":
         from backend.services.crawler_service import crawler_service
-        print(f"🕷️ Starting crawler run for vendors: {args.vendors} (max_pages={args.max_pages})...")
+        print(f"Starting crawler run for vendors: {args.vendors} (max_pages={args.max_pages})...")
         res = crawler_service.start_run(
             mode="crawl-sync",
             vendors=args.vendors,
             max_pages=args.max_pages,
             force_playwright=args.playwright,
         )
-        print(f"✅ Crawler launched: {res}")
+        print(f"Crawler launched: {res}")
 
     elif args.command == "status":
         from backend.core.config import settings
@@ -105,9 +105,9 @@ def main():
         pg_ok = db_manager.is_connected() or db_manager.connect()
         idx_size = search_service.local_index.total_products
 
-        print("🐮 HOLYCOW INDEX 2.0 System Status:")
+        print("HOLYCOW INDEX 2.0 System Status:")
         print("=" * 50)
-        print(f"  • PostgreSQL / PGVector: {'🟢 Connected' if pg_ok else '🟡 Offline (Using In-Memory Fallback)'}")
+        print(f"  • PostgreSQL / PGVector: {'Connected' if pg_ok else 'Offline (Using In-Memory Fallback)'}")
         print(f"  • In-Memory Index Size:  {idx_size} products cached")
         print(f"  • AI Model:              {ai_cfg.get('gemini_model', 'gemini-3.7-flash')}")
         print(f"  • AI API Key:            {'Configured (' + ai_cfg.get('gemini_api_key')[:6] + '...)' if ai_cfg.get('gemini_api_key') else 'Not configured'}")
