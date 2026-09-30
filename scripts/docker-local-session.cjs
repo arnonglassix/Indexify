@@ -61,7 +61,9 @@ function createServer(getSession) {
             return reply(403, { error: 'Local session header required' });
         }
         try { return reply(200, await getSession()); }
-        catch { return reply(503, { error: 'Start HOLYCOW Docker to restore local access' }); }
+        // Not a hint about why (Docker output can hold secrets): the portal only needs to know
+        // that the helper is up and the server behind it is not ready yet, and to try again.
+        catch { return reply(503, { error: 'Start HOLYCOW Docker to restore local access', code: 'backend_not_ready', retry_after: 5 }); }
     });
 }
 

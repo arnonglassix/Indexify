@@ -49,5 +49,6 @@ test('host bridge denies untrusted requests and never leaks failed Docker output
         const response = await request(allowed);
         assert.equal(response.status, 503);
         assert.ok(!response.body.includes('sensitive-fixture-output'));
+        assert.deepEqual({ code: JSON.parse(response.body).code, retry: JSON.parse(response.body).retry_after }, { code: 'backend_not_ready', retry: 5 });
     } finally { await new Promise(resolve => server.close(resolve)); }
 });

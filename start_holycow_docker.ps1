@@ -216,21 +216,8 @@ try {
     } while ($true)
     # Docker cannot identify a Windows browser as loopback. A host-only helper
     # supplies a session to the exact local portal Origin using Docker authority.
-    $sessionHealthUrl = 'http://127.0.0.1:18777/health'
-    $sessionHealth = $null
-    try { $sessionHealth = Invoke-RestMethod -Uri $sessionHealthUrl -TimeoutSec 2 } catch { }
-    if (-not $sessionHealth) {
-        $sessionScript = Join-Path $projectDirectory 'scripts/docker-local-session.cjs'
-        Start-Process -FilePath $nodeExecutable -ArgumentList @(('"' + $sessionScript + '"'), ('"' + $script:dockerExecutable + '"')) -WorkingDirectory $projectDirectory -WindowStyle Hidden | Out-Null
-        $sessionDeadline = (Get-Date).AddSeconds(10)
-        do {
-            Start-Sleep -Milliseconds 250
-            try { $sessionHealth = Invoke-RestMethod -Uri $sessionHealthUrl -TimeoutSec 2 } catch { }
-        } while (-not $sessionHealth -and (Get-Date) -lt $sessionDeadline)
-    }
-    if (-not $sessionHealth -or $sessionHealth.service -ne 'holycow-local-session' -or $sessionHealth.version -ne 1 -or $sessionHealth.project -ne $projectDirectory) {
-        throw 'Local portal sign-in could not start. Check whether port 18777 is used by another application.'
-    }
+    # scripts/install-local-signin.ps1 starts the same helper at every Windows logon.
+    & (Join-Path $projectDirectory 'scripts/start-local-signin.ps1') -ProjectDirectory $projectDirectory -NodeExecutable $nodeExecutable -DockerExecutable $script:dockerExecutable
     # Prewarm Docker access and verify actual authorization before opening a tab.
     # Keep credentials in memory only; never write this response to the log.
     Write-ProgressLog 'Verifying local administrator access to companies...'
