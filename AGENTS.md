@@ -1,5 +1,31 @@
 # Project memory
 
+## Where to resume (end of 2026-09-30)
+
+**State.** The last code commit is `6c5dc63` on `master` (notes only after it); everything is committed, deployed (backend restarted, portal published) and green: `ruff check`, the full suite (76.3%), 88 mocked browser cases, `npm run test:live` (2 passed, no write requests). `git status` shows only five untracked `" [conflicted N].coverage"` files from pCloud (harmless; deleting them was offered and not answered).
+
+**Next: stage 8, the last of the 10.** Splitting the largest files, behaviour unchanged: `backend/services/search_service.py` (2,021 lines), `backend/services/automation_service.py` (1,243), `scripts/admin-portal/src/api.ts` (1,182), then `CompanyForm.tsx` (969) and `App.tsx` (719). Do it the way stage 9 was done and the user chose there: pin the behaviour first, split second, compare.
+- `search_service.py`: the tests patch about 43 dotted names such as `backend.services.search_service.db_manager`, so anything moved must stay importable from `search_service`. The 42 curated questions (ronlight 72.1%, gamida 60.9%) and the PostgreSQL tests (`tests/integration`) are the guard.
+- `api.ts`: the mocked specs (`npm run test:e2e`) and `npm run test:live` are the guard. Keep one `fetch` wrapper (it words network failures) and `apiError`.
+- One commit per split, with the check that showed nothing changed.
+
+**Decided with the user on 2026-09-30.**
+- Stage 9: `crawl_site` with a golden comparison first (done). Stage 8: not yet asked; ask before starting if the plan changes.
+- **Rerank measurement: "not now".** It needs 42 live Gemini calls. `RETRIEVAL_RERANK_ENABLED` stays off. Do not run it unless the user asks.
+- A live AI QA check, a real crawl of a customer site, a publish, or anything sent to Glassix needs explicit approval.
+
+**Only the user can do (still open).**
+- An ESET exclusion for `%LOCALAPPDATA%\Docker` and `docker-secrets-engine` (the Docker socket lock keeps coming back).
+- A pCloud exclusion for the project, at least `artifacts`, `state` and `.coverage` (it slows the suite ~3 times and renames recreated files to `name [conflicted].py`).
+- Free space on C: (3.3 GB free, 99% used). Compacting Docker's disk needs their UAC approval.
+- Restart Windows once and confirm the portal opens signed in (the logon shortcut `scripts/install-local-signin.ps1` was never tested across a real reboot).
+
+**How to run the checks (this machine).**
+- Python: `C:/Users/arnonl/AppData/Local/Programs/Python/Python312/python.exe`; pytest with `-p no:cacheprovider --basetemp=<dir outside the Desktop>` and `COVERAGE_FILE=<outside the Desktop>`; PostgreSQL tests through a small runner that builds `HOLYCOW_TEST_DATABASE_URL` from `.env` without printing it (11 tests, ~45 s).
+- Portal (`scripts/admin-portal`): `npx tsc -b`, `npx eslint . --max-warnings 0`, `npx vite build --configLoader runner`, `npx playwright test --output=<dir outside the Desktop> --reporter=list` (a full run takes 5-8 min), then `npm run build` (publishes) and `node scripts/portal-runtime-ready.cjs`.
+- Deploy the backend: it is bind-mounted, so `docker compose restart holycow-backend` and wait for `/health` and `/ready`.
+- Editing quirks: several files use CRLF (edit with a script that keeps the endings); a bash heredoc with backslashes or many quotes gets mangled, so write scripts with the Write tool; new files may come back renamed `[conflicted]` by pCloud; the auto-mode classifier sometimes fails transiently, retry once.
+
 ## Portal round (2026-09-30): read this before changing the portal's screens or sign-in
 
 Read `docs/upgrade-2026-09.md` (section "Portal round") and `docs/portal-access-recovery.md` (last section).
@@ -42,7 +68,7 @@ Read the stage 4 section of `docs/upgrade-2026-09.md` before changing search ran
 **Stage 4 closing (2026-09-30).** Read the "One deadline per request" and "The text half and the write path" sections of `docs/upgrade-2026-09.md`.
 - **Done:** one deadline per search (`backend/core/deadline.py`, `RETRIEVAL_SEARCH_DEADLINE_SECONDS`, default 15). Database statements are cancelled, the model-load wait is bounded, and the online steps are skipped when too little time is left.
 - **Measured and left alone, with reasons in the doc:** the text half's `ts_rank_cd` (180-370 ms warm, not the 1-1.5 s once noted), the write path (embedding costs 125-290 ms per uncached text here; batching and thread counts do not help), and wiring `domain_reasoner` into the vector search (its Hebrew safety wording gives a false hit on a Garmin "height" question).
-- **Still needs the user:** the rerank decision, because measuring it means an AI call per question (42).
+- **The rerank decision:** measuring it means an AI call per question (42); the user answered "not now" on 2026-09-30.
 
 **How to measure.** Grade the curated questions as the QA screen does, in a separate process under `evaluating`, with nothing saved. Record before/after numbers in `docs/upgrade-2026-09.md`, and commit each change separately.
 
