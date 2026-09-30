@@ -4,6 +4,7 @@ import type { ApiKeys, Company } from '../types';
 import * as api from '../api';
 import { useI18n } from '../i18n';
 import { PageHeader } from './PageHeader';
+import { formatDateTime } from '../formatting';
 import { ProductResultsTable } from './ProductResultsTable';
 import { CrawlKnowledge } from './CrawlKnowledge';
 import { CrawlStatus } from './CrawlStatus';
@@ -55,15 +56,6 @@ function CrawlProgressBar({ progress, running, he }: { progress: CrawlProgress; 
             </div>
         </div>
     );
-}
-
-function toLocalDate(epoch?: number): string {
-    if (!epoch) return '-';
-    try {
-        return new Date(epoch * 1000).toLocaleString();
-    } catch {
-        return '-';
-    }
 }
 
 export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, onOpenSmartAi }: CrawlerDashboardProps) {
@@ -436,7 +428,7 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
                     </div>
                     {scopeDirty && <p role="status">{he ? 'יש לשמור את הבחירה מה לכלול לפני הפעלת הסחיבה.' : 'Save inclusion choices before starting the crawl.'}</p>}
                     <div className="meta">
-                        PID: {pid ?? '-'} | {lang === 'he' ? 'התחיל:' : 'Started:'} {toLocalDate(startedAt)} | {lang === 'he' ? 'קוד סיום:' : 'Exit:'} {exitCode ?? '-'}
+                        PID: {pid ?? '-'} | {lang === 'he' ? 'התחיל:' : 'Started:'} {formatDateTime(startedAt, lang, { empty: '-' })} | {lang === 'he' ? 'קוד סיום:' : 'Exit:'} {exitCode ?? '-'}
                     </div>
                 </div>
 

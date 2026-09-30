@@ -3,6 +3,7 @@ import type { DragEvent, KeyboardEvent } from 'react';
 import type { ApiKeys, Company } from '../types';
 import * as api from '../api';
 import { useI18n } from '../i18n';
+import { formatDateTime } from '../formatting';
 import { Icon } from './icons';
 
 interface FileUploadDialogProps {
@@ -408,7 +409,7 @@ export function FileUploadDialog({ company, keys, indexName, kind, onClose, onTo
                                                     {upload.error ? <div className="status-error">{upload.error}</div> : null}
                                                 </td>
                                                 <td style={{ textAlign: 'center' }}>{upload.rows}</td>
-                                                <td className="meta">{new Date(upload.uploaded_at * 1000).toLocaleString(he ? 'he-IL' : undefined)}</td>
+                                                <td className="meta">{formatDateTime(upload.uploaded_at, he ? 'he' : 'en')}</td>
                                                 <td>
                                                     <div className="inline" style={{ gap: 6, justifyContent: 'flex-end' }}>
                                                         {upload.status === 'needs_mapping' && (

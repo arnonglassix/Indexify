@@ -193,6 +193,7 @@ export default function App() {
   const [localAccess, setLocalAccess] = useState<LocalAccessState>(null);
   const [retryTick, setRetryTick] = useState(0);
   const [refreshAfterKey, setRefreshAfterKey] = useState(false);
+  const [studioCompanyId, setStudioCompanyId] = useState<string | null>(null);
   const signedInRef = useRef(false);
   const [userMode, setUserMode] = useState(() => localStorage.getItem('holycow_access_mode') === 'user' || window.location.hash.startsWith('#/login'));
   const [userSession, setUserSession] = useState<api.PortalSession | null>(null);
@@ -454,13 +455,13 @@ export default function App() {
     setRefreshAfterKey(true);
   };
 
+  // Back to the list of companies (the menu offers it to whoever has one).
   const handleCloseWorkspace = useCallback(() => {
-    if (userSession) { setTab('companyOperations'); window.location.hash = buildHash('companyOperations', userSession.user.company_id); return; }
     setActiveCompany(null);
     setActiveRole('viewer');
     setTab('welcome');
     window.location.hash = '#/hub';
-  }, [userSession]);
+  }, []);
 
   useEffect(() => {
     if (userMode) return;
@@ -565,6 +566,7 @@ export default function App() {
       case 'welcome':
         return <WelcomePage keys={activeApiKeys} accessRequired={!activeApiKeys.superAdminKey && !activeApiKeys.companyAdminKey} loadError={companiesError} companies={companies} onRefresh={refreshCompanies} loading={loading}
           onOpenWorkspace={handleOpenWorkspace} onNavigate={handleSetTab}
+          onEditCompany={(id) => { setStudioCompanyId(id); handleSetTab('manageCompanies'); }}
           accessPanel={<SignInPanel local={localAccess} onRetryLocal={() => setRetryTick((tick) => tick + 1)}
             onCompanyLogin={handleCompanyLogin} onOperatorKey={submitOperatorKey} onUserSignIn={switchToUserSignIn} />} />;
       case 'companyIndexes':
@@ -606,8 +608,8 @@ export default function App() {
         ) : companyScreenMissing;
       case 'manageCompanies':
         return <CompanyForm companies={companies} keys={globalApiKeys}
-          onRefresh={refreshCompanies} onOpenWorkspace={handleOpenWorkspace} onToast={showToast} loading={loading}
-          onNavigateTab={handleSetTab} />;
+          onRefresh={refreshCompanies} onToast={showToast} loading={loading}
+          onNavigateTab={handleSetTab} editCompanyId={studioCompanyId} />;
       case 'globalSecurity':
         return <GlobalSecurity keys={globalApiKeys} onToast={showToast} />;
       case 'globalBackups':

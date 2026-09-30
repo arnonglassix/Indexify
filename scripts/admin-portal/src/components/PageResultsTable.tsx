@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Icon } from './icons';
 import { useI18n } from '../i18n';
+import { formatDateTime } from '../formatting';
 import type { CrawledPageRow, CurationAction } from '../api';
 import { buildPageList, documentKey, isPdfRow, sectionNumber, type PageDocument, type PageSort } from '../pageGroups';
 
@@ -35,15 +36,6 @@ function sourceLabel(row: CrawledPageRow, he: boolean): string {
     return source || '—';
 }
 
-function formatDate(epoch: number | null | undefined, he: boolean): string {
-    if (!epoch) return '';
-    try {
-        return new Date(epoch * 1000).toLocaleString(he ? 'he-IL' : undefined);
-    } catch {
-        return '';
-    }
-}
-
 function statusLabel(status: string | undefined, he: boolean): string {
     if (status === 'new') return he ? 'חדש' : 'New';
     if (status === 'updated') return he ? 'עודכן' : 'Updated';
@@ -56,8 +48,8 @@ function ChangeCell({ row, he }: { row: CrawledPageRow; he: boolean }) {
     if (!status) {
         return <span className="meta" title={he ? 'נסחב לפני שנרשם מצב עדכון' : 'Captured before changes were recorded'}>—</span>;
     }
-    const changed = formatDate(changedAt, he);
-    const crawled = formatDate(crawledAt, he);
+    const changed = formatDateTime(changedAt, he ? 'he' : 'en', { empty: '' });
+    const crawled = formatDateTime(crawledAt, he ? 'he' : 'en', { empty: '' });
     const title = [
         changed ? `${he ? 'שינוי אחרון בתוכן' : 'Content last changed'}: ${changed}` : '',
         crawled ? `${he ? 'נסחב' : 'Crawled'}: ${crawled}` : '',

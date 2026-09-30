@@ -14,8 +14,7 @@ interface SidebarProps {
 
 export function Sidebar({ activeTab, onSetTab, activeCompany, onCloseWorkspace, userRole }: SidebarProps) {
     const hasCompany = !!activeCompany;
-    const { t, lang } = useI18n();
-    const he = lang === 'he';
+    const { t } = useI18n();
     const canAdmin = !userRole || ['owner', 'admin'].includes(userRole);
     // A user sees the screens their own permissions reach, not just their role's.
     const canBuild = canAdmin || api.canAny('sources') || api.canAny('upload') || api.canAny('crawl');
@@ -23,7 +22,9 @@ export function Sidebar({ activeTab, onSetTab, activeCompany, onCloseWorkspace, 
     const dataTypes = activeCompany?.data_types?.length ? activeCompany.data_types : ['catalog', 'content'];
     const usesCatalog = dataTypes.includes('catalog');
     const usesContent = dataTypes.includes('content');
-    const buildTitle = usesCatalog ? (he ? 'בניית הקטלוג' : 'Build catalog') : (he ? 'בניית המידע' : 'Build content');
+    const buildTitle = usesCatalog ? t.navBuildCatalog : t.navBuildContent;
+    // The group of search, checks and Glassix is named for what the company keeps.
+    const useTitle = usesCatalog && usesContent ? t.navUse : usesCatalog ? t.navUseCatalog : t.navUseContent;
 
     const btn = (tab: TabId, icon: string, label: string) => (
         <button
@@ -52,36 +53,37 @@ export function Sidebar({ activeTab, onSetTab, activeCompany, onCloseWorkspace, 
 
                     {/* Menu ordered by the product lifecycle: overview -> build -> use -> manage */}
                     <div className="sidebar-section">
-                        <div className="sidebar-section-title">{he ? 'סקירה' : 'Overview'}</div>
+                        <div className="sidebar-section-title">{t.navOverview}</div>
                         {btn('companyOperations', 'chart', t.statusTitle)}
                     </div>
 
                     {canBuild && <div className="sidebar-section">
                         <div className="sidebar-section-title">{buildTitle}</div>
                         {usesCatalog && btn('companyIndexes', 'indexes', t.tabIndexes)}
-                        {usesContent && btn('contentSources', 'link', he ? 'מקורות ידע' : 'Content sources')}
+                        {usesContent && btn('contentSources', 'link', t.tabContentSources)}
                         {canAdmin && btn('crawlerDashboard', 'crawl', t.tabLiveCrawl)}
                     </div>}
 
                     <div className="sidebar-section">
-                        <div className="sidebar-section-title">{he ? 'שימוש בקטלוג' : 'Use catalog'}</div>
+                        <div className="sidebar-section-title">{useTitle}</div>
                         {btn('companySearch', 'search', t.tabSearch)}
-                        {canQuality && btn('searchQuality', 'clipboard', he ? 'איכות החיפוש' : 'Search quality')}
+                        {canQuality && btn('searchQuality', 'clipboard', t.tabQuality)}
                         {canAdmin && btn('glassixMcp', 'chat', t.tabGlassix)}
                     </div>
 
                     {canAdmin && <div className="sidebar-section">
-                        <div className="sidebar-section-title">{he ? 'ניהול' : 'Manage'}</div>
+                        <div className="sidebar-section-title">{t.navManage}</div>
                         {btn('companyUsers', 'team', t.tabTeam)}
-                        {(!userRole || userRole === 'owner') && btn('companyBackups', 'package', he ? 'גיבויים' : 'Backups')}
-                        {btn('configurationHistory', 'clock', he ? 'היסטוריית שינויים' : 'Change history')}
+                        {(!userRole || userRole === 'owner') && btn('companyBackups', 'package', t.tabBackups)}
+                        {btn('configurationHistory', 'clock', t.tabHistory)}
                     </div>}
 
-                    <div className="sidebar-bottom">
+                    {/* Someone signed in to one company has no hub to go back to. */}
+                    {!userRole && <div className="sidebar-bottom">
                         <button className="menu-btn back-btn" onClick={onCloseWorkspace}>
-                            <span className="icon"><Icon name="back" size={17} /></span>{userRole ? (he ? 'חזרה למצב החברה' : 'Back to company status') : t.tabBackToHub}
+                            <span className="icon"><Icon name="back" size={17} /></span>{t.tabBackToHub}
                         </button>
-                    </div>
+                    </div>}
                 </>
             ) : (
                 <>
@@ -93,7 +95,7 @@ export function Sidebar({ activeTab, onSetTab, activeCompany, onCloseWorkspace, 
                     <div className="sidebar-section">
                         <div className="sidebar-section-title">{t.navGlobalGov}</div>
                         {btn('globalSecurity', 'shield', t.tabGlobalSecurity)}
-                        {btn('globalBackups', 'package', he ? 'גיבויים וענן' : 'Backups & cloud')}
+                        {btn('globalBackups', 'package', t.tabGlobalBackups)}
                     </div>
                 </>
             )}

@@ -273,6 +273,52 @@ top1 50.0 and MRR 0.556.
   - one deadline per request;
   - the write path.
 
+## Portal round: sign-in, one status, no repeated screens (2026-09-30)
+
+The request was that the portal opens signed in, everything works, and nothing is shown or done in
+two places. The measure is a read-only walk through the running portal (`npm run test:live`,
+`scripts/admin-portal/e2e-live/`): it opens the portal, signs in through the local sign-in service,
+opens the hub and two companies (ronlight, a content company; gamida, a catalog), clicks every menu
+entry at desktop and phone size, and reports uncaught errors, failed requests, visible failures,
+empty screens, English in the Hebrew interface, sideways scrolling, repeated menu labels or icons,
+screens without exactly one main heading, and any request that is not a read.
+
+**Before** (first run, desktop): no failed request and no console error, but 24 findings.
+- 13 screens without a main heading, and the company status titled with the hub's title.
+- Untranslated "Start URLs", "Related K", "Glassix API Knowledge Base".
+- gamida's interrupted-crawl message in English.
+- The hub menu had 5 entries and the company menu 11.
+
+**After**: none, at both sizes, and no request that is not a GET (the one POST the Glassix screen
+sends when it opens, `glassix-kb/test`, only lists categories). The hub menu has 4 entries and the
+company menu 10.
+
+| What was repeated | Now |
+|---|---|
+| "Company status" and "Overview" (same phase, runs, indexes, held-crawl card) | one screen, `CompanyStatus` |
+| Home, "All companies status" and a tab of the company studio | Home, with each company's state and alerts; the studio opens from the card's "Settings" |
+| "Crawl now" in four places, and next/last run shown twice on one screen | one `CrawlNowButton`; the schedule card only sets the schedule |
+| A "PGVector" tab with its own search box, a hard-coded 127.0.0.1:8777 and English text | removed; the search screen has the same agent search |
+| A "paste JSON" copy in the studio that no tab led to | removed; the indexes screen has the working one |
+| Ten date formatters, three wordings for one automation state | `formatDateTime`, `automation.ts` |
+| Six alias ids for screens in the router, the menu and the URLs | `LEGACY_TABS` in `screens.ts` (old links still open the new screen) |
+| Headers written per screen, 13 without one | `PageHeader` everywhere |
+| A "back to company status" button that repeated the first menu entry | removed for account users; operators keep "back to all companies" |
+| Two `:root` blocks redefining each other | one; a script proved all 35 custom properties resolve exactly as before |
+
+**A real defect found on the way:** with a company administrator's key, the status, search-quality and
+history screens were refused (`x-company-id` was not sent). Fixed in `portalRequest`.
+
+**Verification:** `tsc -b` and `eslint --max-warnings 0` clean; the 52 mocked browser cases pass at
+both sizes (one desktop case failed once on a browser teardown timeout while the machine was loaded,
+and passes alone); the live walk passes at both sizes; the Node tests pass (5).
+
+**Left for later rounds:**
+- The hard-coded hex colours in `CompanyForm`, `CompanyUsers` and `CustomerChatSimulator` (a single theme, so no visible effect).
+- The 376 `he ? ... : ...` strings outside the sidebar and the entry flow, which should move to `i18n.ts` as the files are touched.
+- Two API modules (`api.ts`, `portalApi.ts`) with two response handlers.
+- Stages 5-10 of the plan, and the rest of stage 4.
+
 ## Quality checks (QA automation)
 
 See `docs/quality-checks.md`. The curated Hebrew questions for ronlight and gamida are in

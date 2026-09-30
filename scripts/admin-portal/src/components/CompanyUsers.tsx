@@ -4,6 +4,7 @@ import type { Company, ApiKeys, CompanyUser, UserAction } from '../types';
 import * as api from '../api';
 import { Icon } from './icons';
 import { useI18n } from '../i18n';
+import { formatDateTime } from '../formatting';
 
 interface CompanyUsersProps {
     company: Company;
@@ -364,10 +365,10 @@ export const CompanyUsers: React.FC<CompanyUsersProps> = ({ company, keys, onToa
                                                 </span>
                                             </td>
                                             <td style={{ color: 'var(--muted)', fontSize: '12px' }}>
-                                                {u.created_at ? new Date(u.created_at * 1000).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-US') : '-'}
+                                                {formatDateTime(u.created_at, lang, { empty: '-' })}
                                             </td>
                                             <td style={{ color: 'var(--muted)', fontSize: '12px' }}>
-                                                {u.last_login_at ? new Date(u.last_login_at * 1000).toLocaleString(lang === 'he' ? 'he-IL' : 'en-US') : (lang === 'he' ? 'טרם התחבר' : 'Never')}
+                                                {formatDateTime(u.last_login_at, lang, { empty: lang === 'he' ? 'טרם התחבר' : 'Never' })}
                                             </td>
                                             <td>
                                                 <div style={{ display: 'flex', gap: '6px' }}>

@@ -110,14 +110,24 @@ export interface Translations {
     statusSub: string;
     statusRefresh: string;
     statusAllCompaniesTitle: string;
+    navOverview: string;
+    navBuildCatalog: string;
+    navBuildContent: string;
+    navUse: string;
+    navUseCatalog: string;
+    navUseContent: string;
+    navManage: string;
+    tabContentSources: string;
+    tabQuality: string;
+    tabBackups: string;
+    tabHistory: string;
+    tabGlobalBackups: string;
 
     // Company Studio / Form
     studioTitle: string;
     studioSub: string;
     studioTabWizard: string;
     studioTabEndpoints: string;
-    studioTabAddIndex: string;
-    studioTabList: string;
     newCompanyBtn: string;
     refreshBtn: string;
     saveAndGenerateBtn: string;
@@ -144,11 +154,6 @@ export interface Translations {
     copiedToast: string;
 
     // Add Index Panel
-    addIndexTitle: string;
-    addIndexSub: string;
-    optionAiCrawlerTitle: string;
-    optionAiCrawlerDesc: string;
-    optionAiCrawlerBtn: string;
     optionDirectUploadTitle: string;
     optionDirectUploadDesc: string;
     optionDirectUploadBtn: string;
@@ -169,7 +174,6 @@ export interface Translations {
     deactivateBtn: string;
     activateBtn: string;
     deleteBtn: string;
-    openWorkspaceBtn: string;
 
     // Roles
     roleOwner: string;
@@ -295,13 +299,23 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         statusSub: 'מצב אמיתי של הסחיבה, החיפוש, הגיבוי והבדיקות. מתעדכן לבד כשהמסך פתוח.',
         statusRefresh: 'רענן מצב',
         statusAllCompaniesTitle: 'כל החברות',
+        navOverview: 'סקירה',
+        navBuildCatalog: 'בניית הקטלוג',
+        navBuildContent: 'בניית המידע',
+        navUse: 'שימוש',
+        navUseCatalog: 'שימוש בקטלוג',
+        navUseContent: 'שימוש במידע',
+        navManage: 'ניהול',
+        tabContentSources: 'מקורות ידע',
+        tabQuality: 'איכות החיפוש',
+        tabBackups: 'גיבויים',
+        tabHistory: 'היסטוריית שינויים',
+        tabGlobalBackups: 'גיבויים וענן',
 
         studioTitle: 'מרכז חברות ולקוחות',
         studioSub: 'הקמת לקוח חדש, שיוך תחום עסקי, הנפקת כתובת Glassix MCP ייעודית, וסנכרון אינדקס.',
         studioTabWizard: '1. אשף הקמת / עריכת חברה',
         studioTabEndpoints: '2. כתובות ומפתחות שהונפקו',
-        studioTabAddIndex: '3. איך מוסיפים אינדקס לחברה?',
-        studioTabList: '4. כל החברות',
         newCompanyBtn: 'פתח חברה חדשה',
         refreshBtn: 'רענן',
         saveAndGenerateBtn: 'שמור חברה והנפק כתובות',
@@ -326,11 +340,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         copyApiKeyBtn: 'העתק מפתח API',
         copiedToast: 'הועתק ללוח בהצלחה!',
 
-        addIndexTitle: 'איך מוסיפים אינדקס לחברה?',
-        addIndexSub: 'קיימים 3 מסלולים מהירים ונוחים להזנת רופאים, חלקי רכב, או מוצרים לאינדקס ה-PGVector:',
-        optionAiCrawlerTitle: 'אפשרות א\': סחיבה אוטונומית חכמה עם Gemini AI',
-        optionAiCrawlerDesc: 'ה-AI סורק ומכייל את אתר הלקוח (כולל תמיכה באתרים עם שם משתמש וסיסמה), מחלץ את שדות היעד ושומר ישירות לקטלוג החברה.',
-        optionAiCrawlerBtn: 'פתח סחיבה חכמה עבור חברה זו →',
         optionDirectUploadTitle: 'אפשרות ב\': הזנה ישירה (Paste / Upload JSON)',
         optionDirectUploadDesc: 'הדבק מערך פריטים בפורמט JSON להזנה מיידית לאינדקס ה-PGVector של החברה.',
         optionDirectUploadBtn: 'הזן נתונים לאינדקס החברה',
@@ -350,7 +359,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         deactivateBtn: 'השבת גישה',
         activateBtn: 'הפעל גישה',
         deleteBtn: 'מחק',
-        openWorkspaceBtn: 'פתח מרחב →',
 
         roleOwner: 'בעלים (Owner)',
         roleAdmin: 'מנהל (Admin)',
@@ -471,13 +479,23 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         statusSub: 'The real state of crawling, search, backups and checks. Refreshes by itself while the screen is open.',
         statusRefresh: 'Refresh status',
         statusAllCompaniesTitle: 'All companies',
+        navOverview: 'Overview',
+        navBuildCatalog: 'Build catalog',
+        navBuildContent: 'Build content',
+        navUse: 'Use',
+        navUseCatalog: 'Use the catalog',
+        navUseContent: 'Use the content',
+        navManage: 'Manage',
+        tabContentSources: 'Content sources',
+        tabQuality: 'Search quality',
+        tabBackups: 'Backups',
+        tabHistory: 'Change history',
+        tabGlobalBackups: 'Backups & cloud',
 
         studioTitle: 'Company Management & Provisioning Studio',
         studioSub: 'Onboard new clients, assign business domain, generate dedicated Glassix MCP endpoint, and sync index.',
         studioTabWizard: '1. Company Wizard',
         studioTabEndpoints: '2. Provisioned Endpoints & Keys',
-        studioTabAddIndex: '3. Add Index & Catalogs',
-        studioTabList: '4. All Companies',
         newCompanyBtn: 'New Company',
         refreshBtn: 'Refresh',
         saveAndGenerateBtn: 'Save & Generate Endpoints',
@@ -502,11 +520,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         copyApiKeyBtn: 'Copy API Key',
         copiedToast: 'Copied to clipboard successfully!',
 
-        addIndexTitle: 'How to Add Index to this Company?',
-        addIndexSub: 'Choose from 3 fast and convenient paths to ingest doctors, auto parts, or products into PGVector:',
-        optionAiCrawlerTitle: 'Option A: Autonomous Web Scraping with Gemini AI',
-        optionAiCrawlerDesc: 'AI crawls and calibrates client websites (including login-protected sites), extracts target fields, and indexes directly.',
-        optionAiCrawlerBtn: 'Launch Smart AI Crawler for this Company →',
         optionDirectUploadTitle: 'Option B: Direct Upload / Paste JSON',
         optionDirectUploadDesc: 'Paste an array of product or doctor objects in JSON format to index immediately into PGVector.',
         optionDirectUploadBtn: 'Ingest Data into Company Index',
@@ -526,7 +539,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         deactivateBtn: 'Deactivate',
         activateBtn: 'Activate',
         deleteBtn: 'Delete',
-        openWorkspaceBtn: 'Open Workspace →',
 
         roleOwner: 'Owner',
         roleAdmin: 'Admin',

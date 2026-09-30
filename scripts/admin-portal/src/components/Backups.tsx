@@ -3,6 +3,7 @@ import type { ApiKeys, Company } from '../types';
 import * as api from '../api';
 import { useI18n } from '../i18n';
 import { useVisiblePolling } from '../hooks/useVisiblePolling';
+import { formatDateTime } from '../formatting';
 import { PageHeader } from './PageHeader';
 
 export function Backups({ keys, company }: { keys: ApiKeys; company?: Company }) {
@@ -18,7 +19,7 @@ export function Backups({ keys, company }: { keys: ApiKeys; company?: Company })
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [message, setMessage] = useState('');
-    const date = (value?: number | null) => value ? new Date(value * 1000).toLocaleString(he ? 'he-IL' : 'en-US') : (he ? 'טרם בוצע' : 'Never');
+    const date = (value?: number | null) => formatDateTime(value, lang, { empty: he ? 'טרם בוצע' : 'Never' });
     const refresh = useCallback(async () => {
         const history = await api.listBackups(keys, cid);
         setItems(history.items);

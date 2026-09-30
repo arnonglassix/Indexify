@@ -9,10 +9,11 @@ interface CompanyFormProps {
     companies: Company[];
     keys: ApiKeys;
     onRefresh: () => void;
-    onOpenWorkspace: (id: string, tab?: TabId) => void;
     onToast: (msg: string, type: 'info' | 'success' | 'error') => void;
     loading: boolean;
     onNavigateTab?: (tab: TabId) => void;
+    /** A company whose settings to open (chosen on the home screen). */
+    editCompanyId?: string | null;
 }
 
 const DOMAIN_OPTIONS = [
@@ -98,14 +99,14 @@ export function CompanyForm({
     companies,
     keys,
     onRefresh,
-    onOpenWorkspace,
     onToast,
     loading,
+    editCompanyId,
 }: CompanyFormProps) {
     const { t, lang, dir } = useI18n();
     const initialRefresh = useRef(onRefresh);
     useEffect(() => { initialRefresh.current(); }, []);
-    const [activeStudioTab, setActiveStudioTab] = useState<'wizard' | 'endpoints' | 'addIndex' | 'list' | 'features'>('wizard');
+    const [activeStudioTab, setActiveStudioTab] = useState<'wizard' | 'endpoints' | 'features'>('wizard');
 
     // Form State
     const [companyId, setCompanyId] = useState('');
@@ -127,9 +128,6 @@ export function CompanyForm({
 
     // Endpoints & Ingest State
     const [endpointsData, setEndpointsData] = useState<api.CompanyEndpointsResponse | null>(null);
-    const [jsonInput, setJsonInput] = useState('');
-    const [ingesting, setIngesting] = useState(false);
-    const [ingestSuccess, setIngestSuccess] = useState('');
     const [generatingKey, setGeneratingKey] = useState(false);
     const [activeApiKey, setActiveApiKey] = useState('');
 
@@ -186,6 +184,7 @@ export function CompanyForm({
     };
 
     const selectCompany = (c: Company) => {
+        setActiveStudioTab('wizard');
         setCompanyId(c.company_id);
         setName(c.name);
         setDomainType(c.domain_type || 'general');
@@ -210,7 +209,6 @@ export function CompanyForm({
         setActive(true);
         setDataTypes(ALL_DATA_TYPES);
         setEndpointsData(null);
-        setIngestSuccess('');
         setActiveApiKey('');
     };
 
@@ -313,32 +311,18 @@ export function CompanyForm({
         }
     };
 
-    const handleDirectIngest = async () => {
-        const cid = companyId.trim();
-        if (!cid) {
-            alert(lang === 'he' ? 'אנא בחר חברה תחילה' : 'Please select a company first');
-            return;
+    // The home screen names the company to edit; it is selected once the list has loaded.
+    const openedFor = useRef('');
+    useEffect(() => {
+        const wanted = (editCompanyId || '').toLowerCase();
+        const found = wanted && openedFor.current !== wanted ? companies.find((c) => c.company_id.toLowerCase() === wanted) : undefined;
+        if (found) {
+            openedFor.current = wanted;
+            selectCompany(found);
         }
-        if (!jsonInput.trim()) {
-            alert(lang === 'he' ? 'אנא הזן פריטים בפורמט JSON' : 'Please enter JSON items');
-            return;
-        }
-        setIngesting(true);
-        setIngestSuccess('');
-        try {
-            let parsed = JSON.parse(jsonInput.trim());
-            if (!Array.isArray(parsed)) {
-                parsed = [parsed];
-            }
-            const res = await api.ingestCompanyCatalog(keys, cid, parsed);
-            setIngestSuccess(lang === 'he' ? `✓ הוזנו בהצלחה ${res.ingested_count} פריטים!` : `✓ Successfully ingested ${res.ingested_count} items!`);
-            setJsonInput('');
-        } catch (err: unknown) {
-            alert('Error:' + errorMessage(err));
-        } finally {
-            setIngesting(false);
-        }
-    };
+        // selectCompany only sets form state and loads that company's endpoints and features.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [editCompanyId, companies]);
 
     const copyToClipboard = (text: string, label: string) => {
         navigator.clipboard.writeText(text);
@@ -419,7 +403,6 @@ export function CompanyForm({
                     { id: 'wizard', icon: <Icon name="wand" size={18} />, label: t.studioTabWizard },
                     { id: 'endpoints', icon: <Icon name="link" size={18} />, label: t.studioTabEndpoints },
                     { id: 'features', icon: <Icon name="sliders" size={18} />, label: lang === 'he' ? 'אפשרויות מופעלות' : 'Capabilities & Features' },
-                    { id: 'list', icon: <Icon name="clipboard" size={18} />, label: `${t.studioTabList} (${companies.length})` },
                 ].map((tab) => (
 
                     <button
@@ -831,200 +814,6 @@ export function CompanyForm({
 
                 </div>
             )}
-
-            {/* TAB 3: How to Add Index to Company */}
-            {activeStudioTab === 'addIndex' && (
-                <div className="card" style={{ marginBottom: '20px' }}>
-                    <div style={{ marginBottom: '18px' }}>
-                        <h2 style={{ fontSize: '17px', fontWeight: 800, color: 'var(--ink)', margin: '0 0 4px 0' }}>
-                             {t.addIndexTitle} ({name || companyId})
-                        </h2>
-                        <p style={{ margin: 0, fontSize: '13px', color: 'var(--muted)' }}>
-                            {t.addIndexSub}
-                        </p>
-                    </div>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '20px' }}>
-                        {/* Option 1: AI Web Crawler */}
-                        <div
-                            style={{
-                                background: '#ffffff',
-                                borderRadius: '14px',
-                                padding: '18px',
-                                border: '1.5px solid var(--accent-pastel)',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                justifyContent: 'space-between',
-                                boxShadow: 'var(--shadow-sm)',
-                            }}
-                        >
-                            <div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                                                                        <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 800, color: 'var(--ink)' }}>
-                                        {t.optionAiCrawlerTitle}
-                                    </h3>
-                                </div>
-                                <p style={{ fontSize: '13px', color: 'var(--muted)', lineHeight: '1.5' }}>
-                                    {t.optionAiCrawlerDesc}
-                                </p>
-                            </div>
-                            <button
-                                className="btn"
-                                onClick={() => {
-                                    const id = companyId.trim();
-                                    if (id) {
-                                        onOpenWorkspace(id, 'companyIndexes');
-                                        return;
-                                    }
-                                    onToast(
-                                        lang === 'he'
-                                            ? 'שמרו או בחרו חברה ואז פתחו אינדקסים מתוך מרחב החברה'
-                                            : 'Save or select a company, then open Indexes from its workspace',
-                                        'error'
-                                    );
-                                }}
-                                style={{ marginTop: '12px' }}
-                            >
-                                {t.optionAiCrawlerBtn}
-                            </button>
-                        </div>
-
-                        {/* Option 2: Direct JSONL Ingestion */}
-                        <div
-                            style={{
-                                background: '#ffffff',
-                                borderRadius: '14px',
-                                padding: '18px',
-                                border: '1.5px solid var(--accent-emerald-pastel)',
-                                boxShadow: 'var(--shadow-sm)',
-                            }}
-                        >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                                                                <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 800, color: 'var(--ink)' }}>
-                                    {t.optionDirectUploadTitle}
-                                </h3>
-                            </div>
-                            <p style={{ fontSize: '13px', color: 'var(--muted)', lineHeight: '1.5' }}>
-                                {t.optionDirectUploadDesc}
-                            </p>
-
-                            <textarea
-                                className="input"
-                                rows={4}
-                                placeholder={t.directUploadPlaceholder}
-                                value={jsonInput}
-                                onChange={(e) => setJsonInput(e.target.value)}
-                                style={{ direction: 'ltr', fontFamily: 'JetBrains Mono, monospace', fontSize: '12px', marginTop: '8px' }}
-                            />
-
-                            {ingestSuccess && (
-                                <div style={{ color: 'var(--accent-emerald)', fontSize: '13px', fontWeight: 700, marginTop: '8px' }}>
-                                    {ingestSuccess}
-                                </div>
-                            )}
-
-                            <button
-                                className="btn"
-                                onClick={handleDirectIngest}
-                                disabled={ingesting || !jsonInput.trim()}
-                                style={{ marginTop: '12px', background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)' }}
-                            >
-                                {ingesting ? '...' : t.optionDirectUploadBtn}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* TAB 4: Companies List Table */}
-            {activeStudioTab === 'list' && (
-                <div className="card">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-                        <div className="label" style={{ margin: 0, fontSize: '13px' }}>
-                            {t.studioTabList} ({companies.length})
-                        </div>
-                    </div>
-
-                    {companies.length === 0 ? (
-                        <div style={{ textAlign: 'center', padding: '40px', color: 'var(--muted)' }}>
-                            {lang === 'he' ? 'לא נמצאו חברות במערכת.' : 'No companies found.'}
-                        </div>
-                    ) : (
-                        <div style={{ overflowX: 'auto' }}>
-                            <table>
-                                <thead>
-                                    <tr>
-                                        <th>{lang === 'he' ? 'תחום' : 'Domain'}</th>
-                                        <th>{lang === 'he' ? 'מזהה חברה (Slug)' : 'Slug ID'}</th>
-                                        <th>{lang === 'he' ? 'שם חברה' : 'Company Name'}</th>
-                                        <th>{lang === 'he' ? 'ספקים מורשים' : 'Vendors'}</th>
-                                        <th>Glassix MCP</th>
-                                        <th>{t.colStatus}</th>
-                                        <th>{t.colActions}</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {companies.map((c) => {
-                                        const dInfo = DOMAIN_OPTIONS.find((d) => d.id === c.domain_type) || DOMAIN_OPTIONS[4];
-                                        return (
-                                            <tr key={c.company_id} className="clickable-row" onClick={() => selectCompany(c)}>
-                                                <td>
-                                                    <span style={{ fontSize: '18px' }} title={lang === 'he' ? dInfo.nameHe : dInfo.nameEn}>
-                                                        {dInfo.icon}
-                                                    </span>
-                                                </td>
-                                                <td>
-                                                    <code style={{ color: '#4338ca' }}>{c.company_id}</code>
-                                                </td>
-                                                <td style={{ fontWeight: 800, color: 'var(--ink)' }}>{c.name}</td>
-                                                <td>
-                                                    {(c.vendors || []).map((v) => (
-                                                        <span key={v} className="chip">
-                                                            {v}
-                                                        </span>
-                                                    ))}
-                                                </td>
-                                                <td>
-                                                    <button
-                                                        className="btn ghost btn-xs"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            copyToClipboard(
-                                                                `http://localhost:8777/mcp/${c.company_id}`,
-                                                                'Glassix MCP'
-                                                            );
-                                                        }}
-                                                    >
-                                                        {t.copyMcpBtn}
-                                                    </button>
-                                                </td>
-                                                <td>
-                                                    <span className={`cc-status ${c.active ? 'active' : 'inactive'}`}>
-                                                        {c.active ? t.active : t.inactive}
-                                                    </span>
-                                                </td>
-                                                <td>
-                                                    <button
-                                                        className="btn btn-xs"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            onOpenWorkspace(c.company_id);
-                                                        }}
-                                                    >
-                                                        {t.openWorkspaceBtn}
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                        );
-                                    })}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
-                </div>
-            )}
-
-
 
             {/* TAB 5: FEATURES & CAPABILITIES */}
 

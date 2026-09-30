@@ -48,3 +48,15 @@ Final regression run: all 12 selected browser tests passed with a clean exit, in
 ## Portal HTTP 404 is separate from sign-in (2026-09-16)
 
 A recurring `{"detail":"Not Found"}` on `/portal/` was caused by the generated entry point being renamed externally in the checkout, while company authentication/APIs remained healthy. Serving a separately published local runtime through the existing `PORTAL_DIST_HOST` override resolved that failure; the launcher and all six company checks passed with no changes to authentication. See `portal-static-recovery.md` before rotating keys or changing sessions for this symptom.
+
+## The portal signs in by itself after Windows starts (2026-09-30)
+
+After a reboot Docker Desktop (HKCU Run) and the containers (`restart: unless-stopped`) come up by themselves, but the host helper that gives the portal its local administrator session started only from the desktop launcher. A portal opened directly then showed "sign-in required", with a 401 and `ERR_CONNECTION_REFUSED` in the console.
+
+- **Start at logon.** `scripts/install-local-signin.ps1` adds a shortcut to the user's own Startup folder and starts the helper once (`-Remove` deletes the shortcut, `-NoStart` only adds it). It needs no administrator rights and adds no service, scheduled task or registry entry. The helper is lazy: it runs `docker compose exec` only when the portal asks, so starting it before Docker is ready is safe. Its restrictions are unchanged: loopback bind, exact Host and Origin, custom POST header, nothing secret in logs.
+- **One starter.** `scripts/start-local-signin.ps1` is the logic that lived inside `start_holycow_docker.ps1` (health check of service, version and project, hidden `node`, wait). The launcher and the Startup shortcut both call it.
+- **The portal says why.** `api.restoreLocalSession` throws a `LocalSessionError` with a reason: `helper_down`, `server_not_ready` (the helper answers 503 with `code: backend_not_ready`), `denied` or `not_local`. The sign-in panel on Home names the case, offers "try again now", and the portal retries every 3 s for 90 s without asking the server's own bootstrap again each time.
+- **One sign-in panel.** Company ID and key, a person's own account (no page reload), or the system administrator behind a fold. The settings dialog no longer opens by itself; it keeps the language and the key fields.
+- **A company key needs its company.** `portalRequest` now sends `x-company-id` taken from the `/companies/{id}/` path segment. Before, the status, search-quality and history screens were refused for a company administrator's key while working for an account.
+
+Tests: `tests/local-signin-install.test.cjs`, `tests/docker-local-session.test.cjs` (the 503 code), and in `e2e/portal.spec.ts` the absent-service, refused-service and key-mode journeys.

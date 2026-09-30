@@ -1,5 +1,14 @@
 # Project memory
 
+## Portal round (2026-09-30): read this before changing the portal's screens or sign-in
+
+Read `docs/upgrade-2026-09.md` (section "Portal round") and `docs/portal-access-recovery.md` (last section).
+- **Sign-in.** The local sign-in service starts at Windows logon (`scripts/install-local-signin.ps1`, removable with `-Remove`). The portal has one sign-in panel and says why it could not sign in by itself.
+- **One status screen, one list of companies, one header.** The company status is `CompanyStatus`, Home is the list of companies, and every screen starts with `PageHeader`. Before adding a button, screen or label, check that it does not repeat one; `npm run test:live` fails on repeated menu labels or icons, a screen without one main heading, English in the Hebrew interface, and any request that is not a read.
+- **Run `npm run test:live` after any portal change.** It needs the server on 8777 and the local sign-in service. It never starts a crawl, publish, Glassix or AI call.
+- **The launcher builds the portal when its source is newer than the published one.** A portal that does not compile therefore stops `start_holycow_docker.ps1` before Docker starts.
+- **Disk.** On 2026-09-30 C: reached 0 bytes free (a 15.6 GB pagefile after memory pressure, and Docker's 15.5 GB disk file holding about 8 GB). Compacting Docker's disk (administrator approval, Docker stopped) returned about 4 GB. See `docs/docker-startup.md`.
+
 ## Upgrade status: where to resume (2026-09-29)
 
 The plan is 10 stages, run in order, as the user confirmed.

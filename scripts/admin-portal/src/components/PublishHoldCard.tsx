@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ApiKeys, PublishHold } from '../types';
 import * as api from '../api';
 import { useI18n } from '../i18n';
+import { formatDateTime } from '../formatting';
 
 // [Hebrew, English] for each measure a held crawl can have fallen on.
 const MEASURES: Record<string, [string, string]> = {
@@ -79,7 +80,7 @@ export function PublishHoldCard({ hold, companyId, keys, onDone, onToast, onCraw
                     </tbody>
                 </table>
             </div>
-            <div className="meta">{he ? 'נסחב: ' : 'Crawled: '}{new Date(hold.held_at * 1000).toLocaleString(he ? 'he-IL' : 'en-US')}</div>
+            <div className="meta">{he ? 'נסחב: ' : 'Crawled: '}{formatDateTime(hold.held_at, lang)}</div>
             {error && <p role="alert" className="status-error">{error}</p>}
             {api.can('publish') ? (
                 <div className="inline publish-hold-actions">

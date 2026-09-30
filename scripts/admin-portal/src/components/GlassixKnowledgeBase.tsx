@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ApiKeys, Company } from '../types';
 import * as api from '../api';
 import { useI18n } from '../i18n';
+import { formatDateTime } from '../formatting';
 import { useVisiblePolling } from '../hooks/useVisiblePolling';
 
 interface GlassixKnowledgeBaseProps {
@@ -404,7 +405,7 @@ export function GlassixKnowledgeBase({ company, keys, onToast, onSaved }: Glassi
                         {status.state === 'done' ? (he ? 'הדחיפה האחרונה הושלמה' : 'The last push completed')
                             : status.state === 'done_with_errors' ? (he ? 'הדחיפה האחרונה הושלמה עם שגיאות' : 'The last push completed with errors')
                                 : (he ? 'הדחיפה האחרונה נכשלה, ולא נשלח כלום' : 'The last push failed; nothing was sent')}
-                        {status.finished_at ? ` · ${new Date(status.finished_at * 1000).toLocaleString(he ? 'he-IL' : 'en-US')}` : ''}
+                        {status.finished_at ? ` · ${formatDateTime(status.finished_at, lang)}` : ''}
                     </div>
                     <button type="button" className="btn ghost btn-xs" disabled={busy !== ''} onClick={() => void dismiss()}>{he ? 'הסר הודעה' : 'Dismiss message'}</button>
                     {status.error ? <p className="status-error">{status.error}</p> : null}

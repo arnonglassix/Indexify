@@ -15,15 +15,19 @@ interface WelcomePageProps {
     onRefresh: () => void;
     onOpenWorkspace: (id: string, tab?: TabId) => void;
     onNavigate: (tab: TabId) => void;
+    /** Opens a company's settings (the company studio) rather than its workspace. */
+    onEditCompany?: (id: string) => void;
     loading: boolean;
     /** Shown instead of the company list until the portal has access (see SignInPanel). */
     accessPanel?: ReactNode;
 }
 
 const STATUS_CHIP: Record<string, string> = { healthy: 'ok', attention: 'warn', unavailable: 'bad' };
+// Tags shown on a card's single line; the rest are counted in a last tag.
+const MAX_TAGS = 3;
 
 /** Every company on one screen: how each is doing, and the way into its workspace. */
-export function WelcomePage({ companies, keys, onRefresh, onOpenWorkspace, onNavigate, loading, accessRequired, loadError, accessPanel }: WelcomePageProps) {
+export function WelcomePage({ companies, keys, onRefresh, onOpenWorkspace, onNavigate, onEditCompany, loading, accessRequired, loadError, accessPanel }: WelcomePageProps) {
     const { t, lang } = useI18n();
     const he = lang === 'he';
     const [filter, setFilter] = useState('');
@@ -131,9 +135,14 @@ export function WelcomePage({ companies, keys, onRefresh, onOpenWorkspace, onNav
                                         {c.active === false && <span className="chip">{t.inactive}</span>}
                                     </div>
                                 </div>
-                                <div className="chip-row">
+                                <div className="chip-row one-line">
                                     {(c.vendors || []).length > 0
-                                        ? (c.vendors || []).slice(0, 4).map((v) => <span key={v} className="chip">{v}</span>)
+                                        ? <>
+                                            {(c.vendors || []).slice(0, MAX_TAGS).map((v) => <span key={v} className="chip">{v}</span>)}
+                                            {(c.vendors || []).length > MAX_TAGS && (
+                                                <span className="chip" title={(c.vendors || []).slice(MAX_TAGS).join(', ')}>+{(c.vendors || []).length - MAX_TAGS}</span>
+                                            )}
+                                        </>
                                         : <span className="meta">{t.welcomeNoVendors}</span>}
                                 </div>
                                 {row && (
@@ -151,7 +160,9 @@ export function WelcomePage({ companies, keys, onRefresh, onOpenWorkspace, onNav
                                     </ul>
                                 )}
                                 <div className="company-card-foot">
-                                    <span className="meta">API: {c.api_keys_count || 0}</span>
+                                    {onEditCompany
+                                        ? <button className="btn btn-xs ghost" onClick={() => onEditCompany(c.company_id)}>{he ? 'הגדרות' : 'Settings'}</button>
+                                        : <span className="meta">API: {c.api_keys_count || 0}</span>}
                                     <button className="btn btn-xs" onClick={() => onOpenWorkspace(c.company_id)}>{t.welcomeOpenWorkspaceBtn}</button>
                                 </div>
                             </article>

@@ -46,21 +46,18 @@
 }
 
 :root {
-  /* ===== 2028 LIGHT PASTEL THEME ===== */
-  --bg: #f8fafc;
-  --bg-gradient: radial-gradient(circle at 10% 10%, #ede9fe 0%, transparent 40%),
-                 radial-gradient(circle at 90% 90%, #e0f2fe 0%, transparent 45%),
-                 radial-gradient(circle at 50% 50%, #fef3c7 0%, transparent 35%),
-                 #f8fafc;
-  --card: #ffffff;
-  --card-glass: rgba(255, 255, 255, 0.94);
-  --card-border: #e2e8f0;
-  --card-hover: #f1f5f9;
+  /* ===== The tokens of the whole portal: a light embossed ground with a pastel palette ===== */
+  --bg: #e7ebf0;
+  --bg-gradient: #e7ebf0;                 /* flat ground for embossing */
+  --card: #e7ebf0;
+  --card-glass: #e7ebf0;
+  --card-border: transparent;
+  --card-hover: #e7ebf0;
   
   --ink: #0f172a;            /* Slate 900 - high crisp legibility */
   --ink-secondary: #334155;  /* Slate 700 */
   --muted: #64748b;          /* Slate 500 */
-  --line: #e2e8f0;
+  --line: #d5dbe4;
 
   /* Pastel Palette */
   --accent: #4f46e5;         /* Indigo primary */
@@ -76,16 +73,22 @@
   --accent-rose-pastel: #ffe4e6;
 
   --hover: rgba(99, 102, 241, 0.08);
-  --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.04);
-  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.06);
-  --shadow-lg: 0 16px 40px rgba(15, 23, 42, 0.08), 0 0 20px rgba(99, 102, 241, 0.06);
+  --shadow-sm: 5px 5px 10px rgba(163,177,198,.5), -5px -5px 10px rgba(255,255,255,.9);
+  --shadow-md: 9px 9px 18px rgba(163,177,198,.55), -9px -9px 18px rgba(255,255,255,.95);
+  --shadow-lg: 16px 16px 32px rgba(163,177,198,.6), -16px -16px 32px rgba(255,255,255,.95);
 
-  --radius: 16px;
-  --radius-sm: 10px;
+  --radius: 22px;
+  --radius-sm: 15px;
   --sidebar-w: 260px;
   --topbar-h: 62px;
   --good: #059669;
   --bad: #e11d48;
+
+  /* Embossed surfaces */
+  --neu-dark: rgba(163, 177, 198, 0.60);
+  --neu-light: rgba(255, 255, 255, 0.95);
+  --neu-inset: inset 4px 4px 9px rgba(163,177,198,.6), inset -4px -4px 9px rgba(255,255,255,.95);
+  --neu-inset-sm: inset 3px 3px 6px rgba(163,177,198,.55), inset -3px -3px 6px rgba(255,255,255,.95);
 }
 
 * {
@@ -657,6 +660,8 @@ tr:hover td {
 
 /* Status Chips & Badges */
 .chip {
+  white-space: nowrap;
+  flex: 0 0 auto;
   background: var(--accent-pastel);
   color: #4338ca;
   border: 1px solid rgba(99, 102, 241, 0.25);
@@ -1268,30 +1273,9 @@ code {
 
 /* =======================================================================
    2028 EMBOSSED THEME (light neumorphism + electric border)
-   System-wide re-skin via tokens + shared surfaces. Appended last so it
-   wins the cascade. Inspired by embossed/neumorphic UI with an animated
+   Shared surfaces built on the tokens at the top of this file (:root). Inspired by embossed/neumorphic UI with an animated
    electric conic-gradient border, brand-tinted (cyan -> indigo).
    ======================================================================= */
-:root {
-  --bg: #e7ebf0;
-  --bg-gradient: #e7ebf0;                 /* flat ground for embossing */
-  --card: #e7ebf0;
-  --card-glass: #e7ebf0;
-  --card-border: transparent;
-  --card-hover: #e7ebf0;
-  --line: #d5dbe4;
-  --radius: 22px;
-  --radius-sm: 15px;
-
-  /* embossed dual shadows */
-  --neu-dark: rgba(163, 177, 198, 0.60);
-  --neu-light: rgba(255, 255, 255, 0.95);
-  --shadow-sm: 5px 5px 10px rgba(163,177,198,.5), -5px -5px 10px rgba(255,255,255,.9);
-  --shadow-md: 9px 9px 18px rgba(163,177,198,.55), -9px -9px 18px rgba(255,255,255,.95);
-  --shadow-lg: 16px 16px 32px rgba(163,177,198,.6), -16px -16px 32px rgba(255,255,255,.95);
-  --neu-inset: inset 4px 4px 9px rgba(163,177,198,.6), inset -4px -4px 9px rgba(255,255,255,.95);
-  --neu-inset-sm: inset 3px 3px 6px rgba(163,177,198,.55), inset -3px -3px 6px rgba(255,255,255,.95);
-}
 
 @property --hc-ang { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
 @keyframes hcElectric { to { --hc-ang: 360deg; } }
@@ -1532,7 +1516,10 @@ select option { background: #ffffff; color: var(--ink); }
 .company-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .company-card-head h3 { margin: 0 0 4px; font-size: 15px; font-weight: 800; color: var(--ink); }
 .company-card-head code { color: var(--accent); font-size: 11px; }
-.company-card-state { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.company-card-state { display: flex; flex-wrap: nowrap; gap: 4px; justify-content: flex-end; flex: 0 0 auto; }
+.company-card-head > div:first-child { min-width: 0; }
+/* The tags of a card sit on one line; what does not fit is counted in the last tag. */
+.chip-row.one-line { flex-wrap: nowrap; overflow: hidden; }
 .company-card-facts { margin: 0; }
 .company-card-alerts { margin: 0; padding-inline-start: 18px; font-size: 12px; color: var(--ink-secondary); }
 .company-card-foot { display: flex; justify-content: space-between; align-items: center; padding-top: 10px; border-top: 1px solid var(--line); }

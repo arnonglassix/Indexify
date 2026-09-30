@@ -133,3 +133,11 @@ the recovery dialog.
   and after creating files check for `[conflicted]` copies.
 - **Durable fix (the user's):** exclude this project, or at least `artifacts/`,
   `state/` and `.coverage`, from pCloud.
+
+## Disk full, compaction, and the socket recovery that followed (2026-09-30)
+
+C: reached 0 bytes free while tests ran, which stops writes, breaks files and can take the database down. What was found and done:
+- **Where the space had gone.** The Windows pagefile was 15.6 GB after memory pressure (Docker, Chrome, the test suite together). `docker_data.vhdx` was 15.5 GB and held about 8 GB, because the file never shrinks by itself. `%APPDATA%\Claude\vm_bundles` is 10.7 GB and is not this project's.
+- **Compaction (approved by the user, UAC).** Stop the containers (`docker compose stop`, volumes untouched), end Docker Desktop, `wsl --shutdown`, then as administrator `diskpart`: select the vdisk, `attach vdisk readonly`, `compact vdisk`, `detach vdisk`. The file went from 15.5 to 14.0 GB and free space from 26 MB to about 4.4 GB (the pagefile shrinking with the memory pressure accounts for most of that). Nothing was deleted.
+- **The forced stop leaves the two broken AF_UNIX socket folders again** (`Docker\run` and `docker-secrets-engine`; the privileged `com.docker.backend` cannot be ended without administrator rights, so the launcher's own recovery runs out of retries). What worked: one elevated script that stops `com.docker.service`, ends the Docker processes, runs `wsl --shutdown`, renames both folders aside (`-stale-<timestamp>`, never deleted), recreates `Docker\run` and starts the service; then the normal launcher.
+- **Prevention.** Run pytest and Playwright with their temp folders outside the synchronised Desktop (`--basetemp`, `COVERAGE_FILE`, `PLAYWRIGHT_OUTPUT_DIR`) and delete them afterwards; check free space before a long run. The durable fixes are still the user's: an ESET exclusion for `%LOCALAPPDATA%\Docker` and `docker-secrets-engine`, excluding the project from pCloud, and freeing space on C:.
