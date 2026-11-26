@@ -32,7 +32,12 @@ class SiteConfig:
     max_pages: int = 2500
     max_depth: int = 4
     delay_range_sec: tuple[float, float] = (0.6, 1.6)
+    auth_config: Optional[Dict[str, Any]] = field(default=None, repr=False)
+    # A header the site's owner lets through their firewall; sent only to its origin.
+    access_header: Optional[Dict[str, str]] = field(default=None, repr=False)
     use_playwright: bool = False
+    local_browser_enabled: bool = False
+    preferred_collection_method: str = ''
     js_fallback: bool = True
     custom_selectors: Dict[str, str] = field(default_factory=dict)
     # "catalog" extracts products; "content" keeps the pages themselves as Markdown.
@@ -344,6 +349,14 @@ def normalize_vendor_definitions(raw_vendors: Any) -> List[Dict[str, Any]]:
             "max_pages": max_pages,
             "max_depth": max_depth,
         }
+        evaluation = item.get('strategy_evaluation')
+        if isinstance(evaluation, dict):
+            record['strategy_evaluation'] = evaluation
+        if item.get('preferred_collection_method') in {'http', 'zendesk_help_center_api'}:
+            record['preferred_collection_method'] = item['preferred_collection_method']
+        if item.get('local_browser_enabled'):
+            record['local_browser_enabled'] = True
+            record['use_playwright'] = True
         if item.get("custom_selectors"):
             record["custom_selectors"] = item["custom_selectors"]
         if item.get("product_keywords"):
@@ -367,6 +380,16 @@ def normalize_vendor_definitions(raw_vendors: Any) -> List[Dict[str, Any]]:
             record["request_delay_sec"] = max(0.0, min(120.0, float(item.get("request_delay_sec") or 0)))
             record["max_requests_per_minute"] = max(0, min(600, int(item.get("max_requests_per_minute") or 0)))
             record["respect_robots"] = bool(item.get("respect_robots"))
+        from .source_auth import normalize_auth
+        auth = normalize_auth(item.get('auth_config'), start_urls, allow_incomplete=True)
+        if auth:
+            record['auth_config'] = auth
+        from .source_auth import normalize_access_header
+        access = normalize_access_header(item.get('access_header'), start_urls)
+        if access:
+            record['access_header'] = access
+        if auth or any(urllib.parse.urlsplit(url).fragment.startswith('/') for url in start_urls):
+            record['use_playwright'] = True
         normalized.append(record)
 
     return normalized
@@ -425,6 +448,10 @@ def build_vendor_configs() -> List[SiteConfig]:
             start_urls=start_urls,
             allowed_hosts=hosts,
             use_playwright=use_pw,
+            local_browser_enabled=bool(vendor.get('local_browser_enabled')),
+            preferred_collection_method=vendor.get('preferred_collection_method', ''),
+            auth_config=vendor.get('auth_config'),
+            access_header=vendor.get('access_header'),
             max_pages=max_pages,
             max_depth=max_depth,
             custom_selectors=custom_sel if isinstance(custom_sel, dict) else {},

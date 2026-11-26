@@ -4,13 +4,16 @@ import type { ApiKeys, Company } from '../types';
 import * as api from '../api';
 import { useI18n } from '../i18n';
 import { PageHeader } from './PageHeader';
+import { ChromeCrawlMonitor } from './ChromeCrawlMonitor';
 import { formatDateTime } from '../formatting';
 import { ProductResultsTable } from './ProductResultsTable';
 import { CrawlKnowledge } from './CrawlKnowledge';
 import { CrawlStatus } from './CrawlStatus';
 import { useCuration } from '../hooks/useCuration';
-import { latestProgress, pagesDoneFromLog, progressUnit, readableLog, type CrawlProgress } from '../crawlProgress';
+import { latestAuthentication, latestProgress, pagesDoneFromLog, progressUnit, readableLog, type CrawlProgress } from '../crawlProgress';
 import { listsAreDue } from '../listRefresh';
+import { SourceBrowserControl } from './SourceBrowserControl';
+import { isChromeKnowledgeSource } from '../chromeSource';
 
 interface CrawlerDashboardProps {
     company: Company;
@@ -57,6 +60,11 @@ function CrawlProgressBar({ progress, running, he }: { progress: CrawlProgress; 
 export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, onOpenSmartAi }: CrawlerDashboardProps) {
     const [vendors, setVendors] = useState<string[]>([]);
     const [selectedVendors, setSelectedVendors] = useState<string[]>([]);
+    const [browserSources, setBrowserSources] = useState<{name: string; url: string}[]>([]);
+    const selectedBrowserSources = browserSources.filter(source => selectedVendors.includes(source.name));
+    const [chromeStartRequest, setChromeStartRequest] = useState(0);
+    const [chromeRunning, setChromeRunning] = useState(false);
+    const acknowledgeChromeRequest = useCallback(() => setChromeStartRequest(0), []);
     const [scopeDirty, setScopeDirty] = useState(false);
     const [running, setRunning] = useState(false);
     const [pauseRequested, setPauseRequested] = useState(false);
@@ -86,6 +94,8 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
         const data = await api.loadCrawlerVendors(keys, companyId);
         const nextVendors = (data.vendors || []).map((item) => text(item.name)).filter(Boolean);
         const definitions = data.vendors || [];
+        setBrowserSources(definitions.filter(item => item.kind === 'content' && isChromeKnowledgeSource(item.start_urls?.[0] || ''))
+            .map(item => ({name: item.name, url: item.start_urls![0]})));
         const kinds = {
             catalog: definitions.some((item) => (item.kind || 'catalog') === 'catalog'),
             content: definitions.some((item) => item.kind === 'content'),
@@ -116,7 +126,7 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
             api.loadCrawlerRunState(keys, companyId),
             api.loadCrawlerLogs(keys, companyId, 220),
         ]);
-        const nowRunning = Boolean(state.running);
+        const nowRunning = Boolean(state.running) || chromeRunning;
         const loadLists = listsAreDue({
             forced: reload === true, loaded: pagesLoaded.current,
             wasRunning: runningRef.current, running: nowRunning, ageMs: Date.now() - listsLoadedAt.current,
@@ -146,7 +156,7 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
             setPages(Array.isArray(livePages.pages) ? livePages.pages : []);
             setTotalPages(Number(livePages.total_pages || 0));
         }
-    }, [keys, companyId]);
+    }, [keys, companyId, chromeRunning]);
 
     const refreshAll = useCallback(async (toast = false) => {
         setBusy(true);
@@ -164,7 +174,7 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
         refreshAll(false);
     }, [refreshAll]);
 
-    useVisiblePolling(refreshRuntime, running ? 2500 : 5000, false);
+    useVisiblePolling(refreshRuntime, chromeRunning ? 10000 : running ? 2500 : 5000, false);
 
     const runPayload = useMemo(() => ({
         mode,
@@ -182,6 +192,11 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
     }), [mode, selectedVendors, syncToGlassix, maxPages, maxDepth, forcePlaywright, companyId]);
 
     const startRun = async () => {
+        if (selectedBrowserSources.length) {
+            if (selectedVendors.length !== 1) { onToast('יש לבחור מקור אחד לסחיבה דרך Chrome.', 'info'); return; }
+            setChromeStartRequest(Date.now());
+            return;
+        }
         setBusy(true);
         try {
             await api.startCrawlerRun(keys, companyId, runPayload);
@@ -279,6 +294,7 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
     const pagesDone = useMemo(() => pagesDoneFromLog(logText), [logText]);
     const shownLog = useMemo(() => readableLog(logText, he), [logText, he]);
     const progress = useMemo(() => latestProgress(logText), [logText]);
+    const authentication = useMemo(() => latestAuthentication(logText, he), [logText, he]);
     const finished = !running && !!startedAt && exitCode === 0;
     // What the company's crawl sources are called: indexes collect products, knowledge
     // sources collect pages, and a company may keep either or both.
@@ -322,6 +338,11 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
                     </div>
                 }
             />
+
+            {!selectedBrowserSources.length ? <ChromeCrawlMonitor companyId={companyId} onOpen={source => {
+                const match = browserSources.find(item => item.name === source);
+                if (match) setSelectedVendors([match.name]);
+            }} /> : null}
 
                 <div className="card section">
                     <div className="label">{lang === 'he' ? '1 · בחירת אינדקסים ומקורות ידע' : '1 · Choose indexes and knowledge sources'}</div>
@@ -374,24 +395,28 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
                     </div>
                 </div>
 
-            <CrawlKnowledge companyId={companyId} keys={keys} pages={pages} crawling={running}
+            <CrawlKnowledge companyId={companyId} keys={keys} pages={pages} crawling={running || chromeRunning}
                 loadText={(row) => api.loadCrawlerPageText(keys, companyId, row.data.url, row.vendor)}
                 onCurate={curatePage} onDirtyChange={setScopeDirty} selectedSources={selectedVendors} onSaved={() => onToast(he ? 'הבחירה נשמרה לסחיבה הבאה' : 'Choices saved for the next crawl', 'success')}>
-            <CrawlStatus companyId={companyId} keys={keys} />
+            {!selectedBrowserSources.length ? <CrawlStatus companyId={companyId} keys={keys} /> : null}
 
+            {selectedBrowserSources.length ? <>
+                <p role="status">{he ? 'המקור שנבחר נאסף דרך Chrome המחובר. מאמרים וצרופות מקוריות זמינות נשמרים לבדיקה; הפרסום לחיפוש הוא שלב נפרד. יש לבחור מקורות של השרת בנפרד.' : 'Chrome collects articles and available original attachments for review. Search publication is separate. Server sources must run separately.'}</p>
+                <SourceBrowserControl keys={keys} companyId={companyId} sources={selectedBrowserSources} embedded startRequest={chromeStartRequest} onRequestHandled={acknowledgeChromeRequest} onBusyChange={setChromeRunning} />
+            </> : null}
             <div className="dashboard-toolbar">
                 <div className="inline" style={{ gap: '8px' }}>
                     <span className="chip">{lang === 'he' ? 'חברה' : 'Company'}: {companyId}</span>
                     <span className="chip">{lang === 'he' ? `${sourcesWord} שנבחרו` : 'Selected'}: {selectedVendors.length}</span>
                     <span className="chip">{lang === 'he' ? 'מוצרים' : 'Products'}: {totalProducts}</span>
-                    <span className={`chip ${running || finished ? 'ok' : ''}`} role="status" data-testid="crawl-run-status">{runStatus}</span>
+                    {!selectedBrowserSources.length ? <span className={`chip ${running || finished ? 'ok' : ''}`} role="status" data-testid="crawl-run-status">{runStatus}</span> : null}
                 </div>
             </div>
 
             <div className="section">
                 <div className="card">
                     <div className="label">{lang === 'he' ? '3 · הפעלת הסחיבה' : '3 · Run crawl'}</div>
-                    <div className="form-grid">
+                    {!selectedBrowserSources.length ? <div className="form-grid">
                         <div>
                             <div className="label">{lang === 'he' ? 'מצב סחיבה' : 'Mode'}</div>
                             <select className="select" value={mode} onChange={(e) => setMode(e.target.value as 'crawl' | 'crawl-sync')}>
@@ -415,32 +440,38 @@ export function CrawlerDashboard({ company, keys, onToast, onOpenVendorSources, 
                             <input id="crawler-sync-glassix" className="check" type="checkbox" checked={syncToGlassix} onChange={(e) => setSyncToGlassix(e.target.checked)} />
                             <label htmlFor="crawler-sync-glassix">{lang === 'he' ? 'דחיפת KB ל-Glassix (אופציונלי, לא MCP)' : 'Optional Glassix KB push (not MCP)'}</label>
                         </div>
-                    </div>
+                    </div> : null}
                     <div className="inline" style={{ marginTop: 12, gap: '8px' }}>
-                        <button className="btn" onClick={startRun} disabled={busy || running || scopeDirty || selectedVendors.length === 0}>
-                            {busy ? '...' : (lang === 'he' ? 'הפעל זחלן' : 'Start')}
+                        <button className="btn" onClick={startRun} disabled={busy || running || chromeRunning || scopeDirty || selectedVendors.length === 0 || (selectedBrowserSources.length > 0 && selectedVendors.length !== 1)}>
+                            {busy || chromeRunning ? '...' : (lang === 'he' ? (selectedBrowserSources.length ? 'הפעל סחיבה' : 'הפעל זחלן') : 'Start')}
                         </button>
-                        <button className="btn ghost" onClick={pauseOrResume} disabled={busy || !running}>
+                        {!selectedBrowserSources.length ? <><button className="btn ghost" onClick={pauseOrResume} disabled={busy || !running}>
                             {pauseRequested ? (lang === 'he' ? 'המשך' : 'Resume') : (lang === 'he' ? 'השהה' : 'Pause')}
                         </button>
                         <button className="btn danger" onClick={stopRun} disabled={busy || !running}>
                             {lang === 'he' ? 'עצור' : 'Stop'}
-                        </button>
+                        </button></> : null}
                     </div>
                     {scopeDirty && <p role="status">{he ? 'יש לשמור את הבחירה מה לכלול לפני הפעלת הסחיבה.' : 'Save inclusion choices before starting the crawl.'}</p>}
-                    <div className="meta">
+                    {!selectedBrowserSources.length ? <div className="meta">
                         PID: {pid ?? '-'} | {lang === 'he' ? 'התחיל:' : 'Started:'} {formatDateTime(startedAt, lang, { empty: '-' })} | {lang === 'he' ? 'קוד סיום:' : 'Exit:'} {exitCode ?? '-'}
-                    </div>
+                    </div> : null}
                 </div>
 
 
             </div>
 
-            <div className="card section">
-                <div className="label">{lang === 'he' ? 'יומן ריצה (Run Logs)' : 'Run Logs'}</div>
-                {progress ? <CrawlProgressBar progress={progress} running={running} he={he} /> : null}
+            <details className="card section" open={selectedBrowserSources.length === 0}>
+                <summary>{lang === 'he' ? (selectedBrowserSources.length ? 'יומן זחלן השרת — נפרד מסחיבת Chrome' : 'יומן ריצה (Run Logs)') : 'Server run logs'}</summary>
+                {authentication ? <div role="status" data-testid="source-auth-status" className="hint">
+                    {authentication.message}
+                    {!running && ['connecting', 'submitting', 'automatic_browser', 'manual_required'].includes(authentication.state)
+                        ? (he ? ' · הניסיון הסתיים ללא אימות כניסה.' : ' · The attempt ended without verified sign-in.') : ''}
+                </div> : null}
+                {running && !progress ? <div role="status" className="hint">{he ? 'מכין את הסחיבה. אחוזי התקדמות יתעדכנו עם סריקת הדפים.' : 'Preparing the crawl. Progress updates when pages are scanned.'}</div> : null}
+                {progress && !(authentication && (['blocked', 'failed'].includes(authentication.state) || (running && ['connecting', 'submitting', 'automatic_browser', 'manual_required'].includes(authentication.state)))) ? <CrawlProgressBar progress={progress} running={running} he={he} /> : null}
                 <pre className="crawler-logs">{shownLog || (lang === 'he' ? 'אין יומני ריצה כרגע.' : 'No logs yet.')}</pre>
-            </div>
+            </details>
 
             </CrawlKnowledge>
             {(sourceKinds.catalog || products.length > 0 || !sourceKinds.content) && (

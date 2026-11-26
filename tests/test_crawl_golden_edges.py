@@ -4,6 +4,8 @@ See tests/test_crawl_golden.py for what these are and how the snapshots are made
 """
 
 import json
+import pytest
+from pipeline.crawler.access import SourceAccessError
 
 from pipeline.crawler.engine import crawl_site
 from tests.crawl_world import Reply, World, compare, record
@@ -146,7 +148,12 @@ def test_a_challenge_answer_with_links_and_one_without(tmp_path, monkeypatch):
     world.zendesk_later = {"https://help.example/help/a"}
     world.zendesk_errors = {"https://help.example/help/b", "https://help.example/help/d"}
     world.pages["https://help.example/help/found2"] = Reply("https://help.example/help/found2", article("Found too"))
-    compare("challenge_variants", crawl(tmp_path, monkeypatch, world, content_cfg()))
+    # Intentional behavior change: an unresolved security challenge now fails
+    # the run rather than declaring the remaining queue successfully collected.
+    with pytest.raises(SourceAccessError):
+        crawl(tmp_path, monkeypatch, world, content_cfg())
+    pages = tmp_path / content_cfg().name / 'pages.jsonl'
+    assert not pages.exists() or 'challenge-platform' not in pages.read_text()
 
 
 def test_reading_without_the_browser_can_fail(tmp_path, monkeypatch):

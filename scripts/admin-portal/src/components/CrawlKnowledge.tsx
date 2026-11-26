@@ -8,6 +8,32 @@ import { PageResultsTable } from './PageResultsTable';
 import { CrawlTypeChoices } from './CrawlTypeChoices';
 import { MediaCitationLink, MediaProcessingSettings, type Inventory, type Asset, type Deck } from './MediaKnowledge';
 
+type Original = {id: string; index: string; filename: string; format: string; size: number; source_url: string; uploaded_at: number};
+type SavedInventory = Inventory & {originals?: Original[]; captures?: {id: string; index: string; title: string; url: string; uploaded_at: number}[]};
+
+function OriginalContent({file, keys, companyId}: {file: Original; keys: ApiKeys; companyId: string}) {
+    const {lang} = useI18n();
+    const [error, setError] = useState('');
+    const [busy, setBusy] = useState(false);
+    const path = `/v1/media/companies/${encodeURIComponent(companyId)}/originals/${file.id}/file`;
+    const kind = ['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(file.format) ? 'image' : ['mp4', 'webm', 'mov', 'm4v'].includes(file.format) ? 'video' : 'document';
+    return <>
+        <p>{lang === 'he' ? 'נשמר קובץ מקורי ללא המרה לטקסט' : 'Original file retained without text conversion'} · {file.size.toLocaleString()} B</p>
+        {file.source_url && <a href={file.source_url} target="_blank" rel="noopener noreferrer">{lang === 'he' ? 'למאמר המקור' : 'Source article'}</a>}
+        {kind !== 'document' && <MediaCitationLink keys={keys} companyId={companyId} citation={{kind, source_url: file.source_url, url: path, title: file.filename, requires_auth: true}} />}
+        <button className="btn ghost" disabled={busy} onClick={async () => {
+            setBusy(true); setError('');
+            let blob = '';
+            try {
+                blob = await api.mediaBlob(keys, companyId, path);
+                const link = document.createElement('a'); link.href = blob; link.download = file.filename; link.click();
+            } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
+            finally { setBusy(false); if (blob) window.setTimeout(() => URL.revokeObjectURL(blob), 60000); }
+        }}>{lang === 'he' ? 'הורדת הקובץ המקורי' : 'Download original file'}</button>
+        {error && <p role="alert">{error}</p>}
+    </>;
+}
+
 export function CrawlKnowledge({ companyId, keys, pages, loadText, onCurate, children, selectedSources, onDirtyChange, onSaved, crawling }: {
     companyId: string; keys: ApiKeys; pages: api.CrawledPageRow[];
     /** A crawl is running and adding to the content. */
@@ -20,7 +46,7 @@ export function CrawlKnowledge({ companyId, keys, pages, loadText, onCurate, chi
     onCurate: (row: api.CrawledPageRow, action: api.CurationAction, fields?: { title: string; markdown: string }) => Promise<void>;
 }) {
     const { lang } = useI18n(); const he = lang === 'he';
-    const [data, setData] = useState<Inventory | null>(null);
+    const [data, setData] = useState<SavedInventory | null>(null);
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
     const [sourceFilter, setSourceFilter] = useState('');
@@ -29,7 +55,7 @@ export function CrawlKnowledge({ companyId, keys, pages, loadText, onCurate, chi
     const [visualSource, setVisualSource] = useState('');
     const load = useCallback(async (signal?: AbortSignal) => {
         try {
-            const result = await api.mediaRequest<Inventory>(keys, companyId, `/v1/media/companies/${encodeURIComponent(companyId)}`);
+            const result = await api.mediaRequest<SavedInventory>(keys, companyId, `/v1/media/companies/${encodeURIComponent(companyId)}`);
             if (!signal?.aborted) { setData(result); setError(''); }
         } catch (e) { if (!signal?.aborted) setError(String(e instanceof Error ? e.message : e)); }
     }, [companyId, keys]);
@@ -74,12 +100,27 @@ export function CrawlKnowledge({ companyId, keys, pages, loadText, onCurate, chi
             {data?.items.filter(item => item.refs.some(ref => ref.presentation_id === deck.id && ref.slide_id === slide.slide_id)).map(item => <section key={item.id}>{assetContent({ ...item, refs: item.refs.filter(ref => ref.presentation_id === deck.id && ref.slide_id === slide.slide_id) }, deck.index)}</section>)}
         </article>)}
     </>;
-    const rows = [...pages.filter(p => !['presentation_pending', 'media'].includes(p.data.source))];
+    const captures = new Map((data?.captures || []).map(item => [item.id, item]));
+    const rows = pages.filter(p => !['presentation_pending', 'media'].includes(p.data.source)).map(row => {
+        const capture = captures.get(/^upload:\/\/([a-f0-9]{32})\//.exec(row.data.url)?.[1] || '');
+        return capture && capture.index === row.vendor ? {...row, data: {...row.data, title: capture.title, source: 'dom', source_file: undefined,
+            capture_url: capture.url, crawled_at: capture.uploaded_at}} : row;
+    });
     const attachments: Record<string, { status: string; sourceUrl?: string; content: ReactNode }> = {};
     const add = (id: string, vendor: string, title: string, kind: string, text: string, state: string, sourceUrl: string, content: ReactNode) => {
         rows.push({ vendor, data: { url: id, title, source: kind, markdown: text, word_count: text.split(/\s+/).filter(Boolean).length, tables: 0, lang: 'he', content_hash: id, source_file: title } });
         attachments[id] = { status: status(state), sourceUrl, content };
     };
+    for (const file of data?.originals || []) {
+        const kind = ['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(file.format) ? 'image' : ['mp4', 'webm', 'mov', 'm4v'].includes(file.format) ? 'video' : ['pptx', 'ppt', 'odp'].includes(file.format) ? 'presentation' : file.format === 'pdf' ? 'pdf' : 'upload';
+        const id = `original:${file.id}`;
+        add(id, file.index, file.filename, kind, '', 'ready', file.source_url,
+            <OriginalContent file={file} keys={keys} companyId={companyId} />);
+        attachments[id].status = he ? 'קובץ מקורי נשמר' : 'Original file saved';
+        rows[rows.length - 1].data.crawled_at = file.uploaded_at;
+        rows[rows.length - 1].data.changed_at = file.uploaded_at;
+        rows[rows.length - 1].data.crawl_status = 'new';
+    }
     for (const deck of data?.presentations || []) add(`presentation:${deck.id}`, deck.index, deck.title, 'presentation', deck.slides.map(s => s.text + '\n' + s.notes).join('\n'), deck.status, deck.slides[0]?.source_url || '', deckContent(deck));
     for (const item of data?.items || []) {
         const refs = item.refs.filter(ref => !ref.presentation_id);
@@ -112,6 +153,9 @@ export function CrawlKnowledge({ companyId, keys, pages, loadText, onCurate, chi
         {children}
         <section className="card section" aria-label={he ? 'תוכן שנאסף בסחיבה' : 'Captured crawl content'}>
         <h2>{he ? 'תוכן שנאסף בסחיבה' : 'Captured crawl content'}</h2>
+        {(data?.captures?.length || data?.originals?.length) ? <p role="status">{he
+            ? `${data?.captures?.length || 0} מאמרים מהדפדפן · ${data?.originals?.length || 0} קבצים מקוריים שנשמרו. סחיבה חוזרת מעדכנת מאמר קיים באותה כתובת.`
+            : `${data?.captures?.length || 0} browser articles; ${data?.originals?.length || 0} saved original files. Recrawling updates the existing article at the same URL.`}</p> : null}
         <p>{he ? 'דפי תוכן, מסמכים ומדיה לפי האינדקס או מקור הידע שממנו הגיעו. פענוח ברקע מתעדכן כאן גם אחרי שהסחיבה הסתיימה.' : 'Pages, documents and media grouped by their originating source. Background processing updates here after the crawl completes.'}</p>
         <label className="inline" style={{ margin: '16px 0' }}>{he ? 'אינדקס או מקור ידע' : 'Index or knowledge source'}
             <select className="select" value={sourceFilter} onChange={e => setSourceFilter(e.target.value)}><option value="">{he ? 'כל המקורות' : 'All sources'}</option>{sourceNames.map(name => <option key={name}>{name}</option>)}</select>

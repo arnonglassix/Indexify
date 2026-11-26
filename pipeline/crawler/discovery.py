@@ -23,6 +23,10 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 
+from backend.core.http_safety import UnsafeURL, public_http_get
+
+from .utils import DEFAULT_HEADERS
+
 logger = logging.getLogger(__name__)
 
 # A sitemap index points at other sitemaps; follow a bounded number so a
@@ -36,9 +40,15 @@ _SITEMAP_DIRECTIVE_RE = re.compile(r"^\s*sitemap:\s*(\S+)", re.I | re.M)
 
 
 def _get(session: requests.Session, url: str) -> Optional[bytes]:
+    # A crawl's plain session goes through the network guard, like every page: a
+    # sitemap may point anywhere, and the site owner's access header (on the session)
+    # must reach it too. Calibration's SafeSession guards its own get.
     try:
-        response = session.get(url, timeout=TIMEOUT, allow_redirects=True)
-    except requests.RequestException as exc:
+        if type(session) is requests.Session:
+            response = public_http_get(url, session=session, headers=DEFAULT_HEADERS, timeout=TIMEOUT, max_bytes=MAX_BYTES)
+        else:
+            response = session.get(url, timeout=TIMEOUT, allow_redirects=True)
+    except (requests.RequestException, UnsafeURL) as exc:
         logger.debug("sitemap fetch failed %s: %s", url, exc)
         return None
     if response.status_code != 200 or len(response.content) > MAX_BYTES:

@@ -1,4 +1,4 @@
-﻿# Python cache
+# Python cache
 __pycache__/
 **/__pycache__/
 *.pyc
@@ -34,3 +34,10 @@ Thumbs.db
 
 # Local embedded PostgreSQL data (pgserver)
 .localdb/
+
+# Machine-local migrated runtime (contains credentials and PostgreSQL data)
+IndexifyRuntime/
+Start-Indexify.cmd
+
+# pCloud sync conflict copies
+*conflicted*

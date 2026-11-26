@@ -1,5 +1,53 @@
 # Local Docker startup and desktop shortcut
 
+## New-machine installation (2026-10-28)
+
+The checkout now resides at `C:/Users/arnonl/CodeApp/Indexify`. Docker Desktop
+4.97.0 was installed through WinGet (installer hash verified), WSL 3.0.3 through
+the Windows installer, and Node.js 22.23.4 under
+`%LOCALAPPDATA%/Indexify/tools/node` (official archive SHA-256 verified).
+The Docker installer enabled Windows features and reported that a restart is
+required. Engine/application readiness must be checked separately from successful
+installation; do not assume the September machine's Docker volumes exist here.
+
+`scripts/install-indexify-shortcut.ps1` creates **Indexify Docker.lnk** on the
+current user's Desktop, with a multi-size icon matching the existing portal SVG.
+It invokes `start_holycow_docker.ps1 -NoBuild`, which starts Docker if needed,
+starts the database/backend, verifies HTTP readiness and authenticated local
+company access, then opens the portal. Compose builds a missing backend image on
+the first run. The launcher supports both per-user and Program Files Docker
+installations, and adds the standalone Node directory to its own PATH.
+The unrelated **HOLYCOW HUB.lnk** and the earlier native launcher are preserved.
+
+This machine's native runtime has one company configuration and 833 catalog
+files under `IndexifyRuntime/local-state` and `local-catalogs`. Its PostgreSQL
+`companies` and `products` tables both contained zero rows. A successful logical
+database export (8,710 bytes) was saved under `IndexifyRuntime/local-backups`.
+Private `.env` host-mount overrides reuse those runtime folders and backups;
+`RETRIEVAL_DISABLE_AUTOMATION=true` and `AUTO_HEAL_ENABLED=false` preserve the
+native runtime's disabled background work. PostgreSQL's new Docker volume is
+separate from the native cluster. This is not recovery of the former machine's
+production database. The local runtime is excluded from Git and Docker's build
+context because it contains private state, a Python environment and a database.
+
+Validation: five Node startup/publication/session tests passed; both PowerShell
+scripts parsed; the generated shortcut target/arguments/icon were read back;
+`docker compose config --quiet`, loopback/mount inspection, portal production
+build/publication and runtime preflight passed.
+
+**Completed on 2026-10-29 after the Windows reboot.** Docker engine 29.9.2
+responded; the first `holycow-backend:local` image built successfully and both
+Compose services became healthy. The standard launcher completed with
+`-NoBuild -NoBrowser -NoErrorDialog`: database connectivity, `/health`, `/ready`,
+portal HTTP 200 and authenticated company access all passed. Launching the actual
+Desktop shortcut then completed successfully with the browser-opening step.
+Read-only Chrome smoke checks at 1440x1000 and 390x844 verified automatic sign-in,
+the configured company status, one main heading, no horizontal overflow, no
+JavaScript errors and zero write requests. The only configured company on this
+migrated machine is `test`; the two-company
+live suite's ronlight/gamida precondition is absent. No customer data was seeded
+and no crawl, AI QA run or Glassix write was performed.
+
 For the 2026-09-27 launcher/security update and its current Docker Desktop blocker, read `security-startup-2026-09-27.md`. The launcher now checks and, when necessary, rebuilds/publishes the portal even with `-NoBuild`; Compose defaults the local API/portal bind to 127.0.0.1. A targeted, preserving socket recovery replaces unconditional cold-start cleanup. The latest live Docker engine did not become ready, so the September 16 live health result below must not be read as a current September 27 verification.
 
 Brand update on 2026-09-09: the product is now **Indexify**. Desktop **Indexify.lnk** starts the same verified launcher, with the same arguments, hidden window and project directory as the original **HOLYCOW Docker.lnk**. Both shortcuts remain available; **HOLYCOW HUB.lnk** remains untouched. Launcher messages now use Indexify. The final branding image was built and authenticated company access passed through the standard launcher. Internal Compose names and startup/storage paths are unchanged. See `indexify-brand.md`.
@@ -141,3 +189,80 @@ C: reached 0 bytes free while tests ran, which stops writes, breaks files and ca
 - **Compaction (approved by the user, UAC).** Stop the containers (`docker compose stop`, volumes untouched), end Docker Desktop, `wsl --shutdown`, then as administrator `diskpart`: select the vdisk, `attach vdisk readonly`, `compact vdisk`, `detach vdisk`. The file went from 15.5 to 14.0 GB and free space from 26 MB to about 4.4 GB (the pagefile shrinking with the memory pressure accounts for most of that). Nothing was deleted.
 - **The forced stop leaves the two broken AF_UNIX socket folders again** (`Docker\run` and `docker-secrets-engine`; the privileged `com.docker.backend` cannot be ended without administrator rights, so the launcher's own recovery runs out of retries). What worked: one elevated script that stops `com.docker.service`, ends the Docker processes, runs `wsl --shutdown`, renames both folders aside (`-stale-<timestamp>`, never deleted), recreates `Docker\run` and starts the service; then the normal launcher.
 - **Prevention.** Run pytest and Playwright with their temp folders outside the synchronised Desktop (`--basetemp`, `COVERAGE_FILE`, `PLAYWRIGHT_OUTPUT_DIR`) and delete them afterwards; check free space before a long run. The durable fixes are still the user's: an ESET exclusion for `%LOCALAPPDATA%\Docker` and `docker-secrets-engine`, excluding the project from pCloud, and freeing space on C:.
+
+### Company status ingestion diagnosis (2026-10-29)
+
+The company `test` showed `No valid products or pages to ingest` after an ingest
+attempt. Read-only inspection inside Docker confirmed that the mount is visible,
+but neither an active manifest nor a legacy `companies/test` catalog exists.
+The sole saved run `_runs/acee2e1805f947d691fcbac590f761f3` contains 412 pages:
+2,155 parsed sections, 1,858 after 297 repeated sections are removed, zero parse
+errors. `measure_company` for that staging root reports `needs_heal=false`.
+These are staged crawl files, not a published/searchable catalog. Startup health
+and the earlier browser smoke checks establish service readiness, not published
+search content. The normal ingest against the active root correctly finds zero
+eligible rows. Do not activate an arbitrary staged run automatically: project
+instructions require explicit user approval for publication. Approval was requested for publishing the saved pages into local search only; no publication was performed during diagnosis.
+**Approved trial publication completed (2026-10-29).** The user approved local
+publication and said these are trial data to delete later. No deletion was requested
+now. The existing transactional `search_service.publish_catalog` published only
+company `test` from the inspected run, after the normal quality gate passed and
+the real fastembed 0.8.0 multilingual model was confirmed. It committed 1,858
+page sections, all with vectors; 411 distinct source URLs remain after repeated
+sections were removed from the 412 saved pages. There are zero product/media
+rows in this publication. The active version is
+`acee2e1805f947d691fcbac590f761f3`; no publication journal remains pending.
+The existing schedule/job services recorded `mcp_ready` and a
+`ready / approved_local_trial_recovery` event. The Glassix publication hook was
+not invoked; no new crawl or external generative AI call ran.
+
+Verified in the running API: no active error, `phase=null`, status `mcp_ready`,
+1,858 searchable rows. Chrome verification entered the company through its actual
+Home **open workspace** button, waited for **מצב החברה**, confirmed zero active
+error banners and the displayed 1,858 count. This replaces the earlier hash-only
+smoke's weaker check, which could observe Home before the company finished opening.
+Keep the trial data until the user asks to delete it; the historical failed ingest
+event remains in the diagnostic job history.
+## External browser and standalone Node resolution (2026-11-02)
+
+The user reported a startup popup at 12:56:50 saying Node.js was required.
+The standalone Node installation was present and executable when inspected; the
+original error could not be reproduced on the next standard launcher run.
+Both the launcher and the standalone sign-in starter now prefer the absolute
+`%LOCALAPPDATA%/Indexify/tools/node/node.exe` path explicitly, before PATH lookup.
+The existing PATH addition still makes sibling npm available for portal builds.
+A fresh Windows PowerShell 5.1 run with PATH restricted to Windows system folders
+passed portal preflight, Compose readiness and authenticated company access.
+The local-session/startup/runtime Node tests and PowerShell parsing passed.
+
+The user wants Indexify in their normal external browser, not the in-app browser.
+Chrome was opened and the actual **WYZE → מקורות ידע** screen was verified with
+its prepared source and empty credential fields. A direct deep link initially
+showed no open company after bootstrap; navigating via Home → WYZE → sources
+worked. Do not claim that fresh-profile deep-link recovery was fixed here.
+No user credentials were entered and no crawl was started.
+
+## Shortcut recovery and explicit Chrome launch (2026-11-03)
+
+The actual desktop shortcut points to the correct checkout and passes `-NoBuild`.
+The latest failed user run logged a missing Node.js runtime, although the absolute
+per-user executable was present at inspection. `scripts/resolve-node.ps1` now
+provides shared resolution for the launcher and logon helper: the per-user runtime
+(environment and Windows known-folder location), migrated sibling `.tools`, system
+installation and PATH. The chosen directory also supplies npm on PATH.
+
+A real Windows PowerShell 5.1 launch reproduced a second, deterministic failure:
+Compose writes successful `Container ... Running` progress to stderr, and the
+source-browser starter's `Stop` preference terminated startup before company-access
+verification or browser opening. That native call now temporarily uses `Continue`
+and decides success by the process exit code, restoring the caller preference.
+An optional source-browser failure remains a warning rather than hiding the portal.
+
+`scripts/open-indexify-browser.ps1` explicitly opens the portal in installed Chrome,
+as requested, after readiness and authenticated company access. No sign-in or
+network exposure policy was changed. A Windows PowerShell 5.1 run with `-NoBrowser`
+passed, followed by a normal run with browser opening (both exit 0). Windows
+reported a Chrome window titled Indexify. The UI inspection helper then stopped
+because it could not reliably determine the browser URL; page content was not
+independently inspected. Three existing startup/session/runtime Node tests passed,
+and all five changed PowerShell scripts parsed. No reboot was tested.

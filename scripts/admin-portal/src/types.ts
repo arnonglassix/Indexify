@@ -241,6 +241,13 @@ export interface CompanyCrawlTriggerResponse {
 }
 
 export interface CompanyIndex {
+    local_browser_enabled?: boolean;
+    auth_config?: {
+        enabled?: boolean; auth_mode?: string; login_url?: string; username?: string;
+        password?: string; password_set?: boolean; username_selector?: string;
+        password_selector?: string; submit_selector?: string; success_indicator?: string;
+    } | null;
+    access_header?: { name?: string; value?: string; value_set?: boolean; origin?: string } | null;
     media_enabled?: boolean;
     crawl_content_types?: string[];
     name: string;

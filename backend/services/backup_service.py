@@ -122,6 +122,9 @@ class BackupService:
                         source(path, f'state/{relative}', logical)
                     tree(settings.STATE_ROOT / 'auth_sessions' / 'companies' / tenant,
                          f'state/auth_sessions/companies/{tenant}', f'STATE_ROOT/auth_sessions/companies/{tenant}')
+                    for session_kind in ('sessions', 'byparr_sessions'):
+                        tree(settings.STATE_ROOT / 'local_browser' / session_kind / tenant,
+                             f'state/local_browser/{session_kind}/{tenant}', f'STATE_ROOT/local_browser/{session_kind}/{tenant}')
                     endpoints = company_service.get_company_endpoints(tenant, base_url)
                     # Curl snippets duplicate secrets; the raw record already preserves company keys.
                     add(f'companies/{tenant}/endpoints.json', _json({'company_id': tenant, 'endpoints': endpoints['endpoints']}))

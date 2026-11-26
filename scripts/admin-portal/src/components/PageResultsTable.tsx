@@ -171,7 +171,7 @@ export function PageResultsTable({ rows, attachments = {}, emptyLabel, loadText,
     const renderPage = (row: CrawledPageRow, nested: boolean) => {
         const item = row.data;
         const attachment = attachments[item.url];
-        const address = attachment?.sourceUrl || item.url;
+        const address = attachment?.sourceUrl || item.capture_url || item.url;
         const removed = isRemoved(row);
         const section = nested ? sectionLabel(row, he) : '';
         return (

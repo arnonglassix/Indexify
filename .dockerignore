@@ -22,3 +22,5 @@ node_modules
 **/dist
 agent-transcripts
 *.log
+IndexifyRuntime
+Start-Indexify.cmd

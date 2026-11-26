@@ -345,3 +345,79 @@ def test_crawl_inclusion_choices_preserve_tenant_source_and_csrf_permissions(por
     inventory = portal.client.get('/v1/media/companies/alpha').json()
     assert [r['name'] for r in inventory['sources']] == ['Mine']
     assert inventory['sources'][0]['crawl_content_types'] == ['pdf', 'presentations']
+
+
+def test_source_credentials_are_write_only_and_masked_round_trip_preserves_them(portal):
+    csrf = login(portal)
+    row = {'name': 'protected', 'start_urls': ['https://fixture.invalid/#/'],
+           'auth_config': {'enabled': True, 'username': 'fixture-user', 'password': 'private-fixture-password'}}
+    response = portal.client.post('/api/vendors', headers=csrf, json={'vendors': [row]})
+    assert response.status_code == 200, response.text
+    assert 'private-fixture-password' not in response.text
+    public = response.json()['vendors']
+    assert public[0]['auth_config']['password_set']
+    assert portal.client.post('/api/vendors', headers=csrf, json={'vendors': public}).status_code == 200
+    assert portal.indexes.get_indexes('alpha')[0]['auth_config']['password'] == 'private-fixture-password'
+    from pipeline.config import build_vendor_configs
+    from unittest.mock import patch
+    with patch.dict('os.environ', {'CATALOG_VENDORS_FILE': str(portal.indexes.indexes_file('alpha'))}):
+        runtime = build_vendor_configs()[0]
+    assert runtime.auth_config['password'] == 'private-fixture-password'
+    assert runtime.auth_config['username'] == 'fixture-user'
+    health = portal.client.get('/v1/admin/companies/alpha/automation')
+    assert 'private-fixture-password' not in health.text
+    assert 'private-fixture-password' not in portal.client.get('/api/vendors').text
+    public[0]['auth_config'] = None
+    assert portal.client.post('/api/vendors', headers=csrf, json={'vendors': public}).status_code == 200
+    assert not portal.indexes.get_indexes('alpha')[0].get('auth_config')
+
+
+def test_source_browser_commands_preserve_csrf_tenant_and_named_source_scope(portal, tmp_path, monkeypatch):
+    from pipeline.crawler import local_browser as bridge
+    from backend.services import migration_transfer
+    monkeypatch.setattr(migration_transfer, '_temporary_root', lambda company: str(tmp_path / 'transfers' / company))
+    monkeypatch.setattr(migration_transfer, 'require_space', lambda *args: None)
+    monkeypatch.setattr(bridge, 'root', lambda: tmp_path / 'browser')
+    bridge.atomic(bridge.root() / 'heartbeat.json', {'at': __import__('time').time()})
+    portal.indexes.save_indexes('alpha', [{'name': 'Mine', 'kind': 'content', 'start_urls': ['https://consist.wyze1.info/#/']},
+                                          {'name': 'Theirs', 'start_urls': ['https://fixture.invalid/other']}])
+    grant(portal, 'catalog_editor', sources=['Mine'], actions=['crawl'])
+    csrf = login(portal, 'catalog_editor')
+    endpoint = '/api/v1/source-browser/open?index='
+    assert portal.client.post(endpoint + 'Mine').status_code == 403
+    assert portal.client.post(endpoint + 'Theirs', headers=csrf).status_code == 403
+    assert portal.client.post(endpoint + 'Mine&company_id=beta', headers=csrf).status_code == 403
+    assert portal.client.get('/api/v1/source-browser/status?index=Theirs').status_code == 403
+    assert portal.client.get('/api/v1/source-browser/export?index=Theirs').status_code == 403
+    assert portal.client.get('/api/v1/source-browser/export?index=Mine&company_id=beta').status_code == 403
+    exported = portal.client.get('/api/v1/source-browser/export?index=Mine')
+    assert exported.status_code == 200
+    assert exported.headers['cache-control'] == 'no-store'
+    structure = {'root_url': 'https://consist.wyze1.info/#/', 'completed': True,
+                 'nodes': [{'url': 'https://consist.wyze1.info/#/', 'title': 'Knowledge', 'kind': 'folder'}], 'edges': []}
+    endpoint_structure = '/api/v1/source-browser/structure'
+    assert portal.client.post(endpoint_structure + '?index=Mine', json=structure).status_code == 403
+    assert portal.client.post(endpoint_structure + '?index=Theirs', headers=csrf, json=structure).status_code == 403
+    assert portal.client.post(endpoint_structure + '?index=Mine&company_id=beta', headers=csrf, json=structure).status_code == 403
+    assert portal.client.post(endpoint_structure + '?index=Mine', headers=csrf, json=structure).status_code == 200
+    original = {'filename': 'fixture.pdf', 'size': 4, 'source_url': 'https://consist.wyze1.info/#/object/view/1'}
+    files = '/api/v1/source-browser/files'
+    assert portal.client.post(files + '?index=Mine', json=original).status_code == 403
+    assert portal.client.post(files + '?index=Theirs', headers=csrf, json=original).status_code == 403
+    assert portal.client.post(files + '?index=Mine&company_id=beta', headers=csrf, json=original).status_code == 403
+    transfer = portal.client.post(files + '?index=Mine', headers=csrf, json=original)
+    assert transfer.status_code == 200, transfer.text
+    job = transfer.json()['id']
+    endpoint_file = files + '/' + job
+    assert portal.client.put(endpoint_file + '?index=Theirs&offset=0', headers=csrf, content=b'data').status_code == 403
+    assert portal.client.put(endpoint_file + '?index=Mine&offset=0', content=b'data').status_code == 403
+    assert portal.client.put(endpoint_file + '?index=Mine&offset=0', headers=csrf, content=b'data').status_code == 200
+    assert portal.client.post(endpoint_file + '/finish?index=Theirs', headers=csrf).status_code == 403
+    assert portal.client.delete(endpoint_file + '?index=Mine').status_code == 403
+    assert portal.client.delete(endpoint_file + '?index=Mine', headers=csrf).status_code == 200
+    opened = portal.client.post(endpoint + 'Mine', headers=csrf)
+    assert opened.status_code == 200, opened.text
+    jobs = list((bridge.root() / 'requests' / 'local').glob('*.json'))
+    assert len(jobs) == 1
+    assert json.loads(jobs[0].read_text())['spec']['company'] == 'alpha'
+    assert portal.indexes.get_indexes('alpha')[0]['local_browser_enabled']

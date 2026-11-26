@@ -285,6 +285,49 @@ def save_media_upload(company_id: str, index_name: str, filename: str, temporary
     return meta
 
 
+def save_original_upload(company_id: str, index_name: str, filename: str, temporary: Path) -> Dict[str, Any]:
+    """Migration originals are retained without requiring text extraction or AI."""
+    index = _find_index(company_id, index_name)
+    if index.get('kind') != 'content':
+        raise UploadError('צרופות מיגרציה נשמרות במקור ידע בלבד')
+    display = Path(filename.replace('\\', '/')).name.strip()
+    extension = Path(display).suffix.lower().lstrip('.')
+    if not re.fullmatch(r'[a-z0-9]{1,8}', extension) or not temporary.is_file() or not 0 < temporary.stat().st_size <= 250_000_000:
+        raise UploadError('קובץ המקור אינו תקין')
+    with temporary.open('rb') as handle:
+        digest = hashlib.file_digest(handle, 'sha256').hexdigest()
+    existing = next((item for item in list_uploads(company_id, index_name)
+                     if item.get('migration_only') and item.get('filename') == display and item.get('sha256') == digest), None)
+    if existing:
+        return existing
+    file_id = uuid.uuid4().hex
+    folder = uploads_root(company_id) / file_id
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    if shutil.disk_usage(folder.parent).free < temporary.stat().st_size + 50_000_000:
+        raise UploadError('אין מספיק מקום לשמירת הצרופה המקורית')
+    folder.mkdir(parents=True)
+    target = folder / f'original.{extension}'
+    pending = folder / 'copy.tmp'
+    try:
+        shutil.copyfile(temporary, pending)
+        with pending.open('rb') as handle:
+            copied_digest = hashlib.file_digest(handle, 'sha256').hexdigest()
+        if copied_digest != digest:
+            raise UploadError('עותק הצרופה שונה מקובץ המקור')
+        pending.replace(target)
+        meta = {'file_id': file_id, 'filename': display, 'index_name': index['name'], 'index_kind': 'content',
+                'format': extension, 'original': target.name, 'size': target.stat().st_size, 'sha256': digest,
+                'uploaded_at': int(time.time()), 'status': 'ready', 'rows': 0, 'error': None,
+                'migration_only': True, 'indexing_status': 'not_requested', 'replaced': False}
+        atomic_json(folder / 'meta.json', meta)
+    except Exception:
+        # Only this new UUID folder belongs to this failed copy. The source
+        # spool and all pre-existing uploads remain available for retry.
+        shutil.rmtree(folder)
+        raise
+    return meta
+
+
 def _convert_content(folder: Path, meta: Dict[str, Any], original: Path, index: Dict[str, Any]) -> None:
     from pipeline.crawler.documents import csv_rows, docx_pages, table_pages, xlsx_sheets
     from pipeline.crawler.page_cache import stamp_change
@@ -416,6 +459,9 @@ class UploadHistory:
     def save_media_upload(self, company_id: str, index_name: str, filename: str, temporary: Path, product_id: str = '') -> Dict[str, Any]:
         return save_media_upload(company_id, index_name, filename, temporary, product_id)
 
+    def save_original_upload(self, company_id: str, index_name: str, filename: str, temporary: Path) -> Dict[str, Any]:
+        return save_original_upload(company_id, index_name, filename, temporary)
+
     def apply_mapping(self, company_id: str, file_id: str, mapping: Dict[str, str]) -> Dict[str, Any]:
         return apply_mapping(company_id, file_id, mapping)
 
@@ -426,7 +472,7 @@ class UploadHistory:
 def _wire_history() -> None:
     from .configuration_history import tracked
 
-    for name in ("save_upload", "save_media_upload", "apply_mapping", "delete_upload"):
+    for name in ("save_upload", "save_media_upload", "save_original_upload", "apply_mapping", "delete_upload"):
         setattr(UploadHistory, name, tracked("uploads")(getattr(UploadHistory, name)))
 
 

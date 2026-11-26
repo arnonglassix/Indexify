@@ -22,6 +22,46 @@ const PROGRESS_LINE = /^(.*?):\s+(\d+)%\|[^|]*\|\s*(\d+)\/(\d+)\s*\[([^<\],]*)(?
 // Hebrew run ("[17.01 ,02:31s/page]"). A left-to-right mark after it stops that.
 const LRM = '‎';
 
+const AUTH_MESSAGES: Record<string, [string, string]> = {
+    automatic_browser: ['מנסה חיבור אוטומטי בדפדפן המקומי…', 'Trying the automatic local browser…'],
+    manual_required: ['נדרשת כניסה ידנית. חלון המקור נפתח במחשב; השלימו כניסה ופתחו מאמר, ואז לחצו בדוק ושמור חיבור.', 'Manual sign-in required. Complete sign-in and open an article, then verify and save the connection.'],
+    content_verified: ['הגישה לתוכן דרך הדפדפן המקומי אומתה', 'Local browser content access verified'],
+    connecting: ['מתחבר למקור הידע…', 'Connecting to the knowledge source…'],
+    submitting: ['פרטי הכניסה נשלחו; ממתין לאימות…', 'Credentials submitted; waiting for verification…'],
+    authenticated: ['הכניסה למקור אומתה בהצלחה', 'Source sign-in verified successfully'],
+    reused: ['החיבור השמור למקור אומת בהצלחה', 'Saved source session verified successfully'],
+    failed: ['ההתחברות למקור נכשלה. בדקו פרטי כניסה או צורך באימות נוסף.', 'Source sign-in failed. Check credentials or additional verification.'],
+    blocked: ['האתר מציג אימות אבטחה של Cloudflare. הכניסה לא אומתה; נדרש אישור גישה ממנהל האתר או מקור ייבוא מורשה.', 'Cloudflare security verification blocked access. Sign-in is unverified; site authorization or an authorized import source is required.'],
+};
+
+// The kinds pipeline/crawler/access.classify_block reports. A challenge keeps the
+// general "blocked" wording above.
+const BLOCK_MESSAGES: Record<string, [string, string]> = {
+    waf_rule: ['חוק אבטחה של Cloudflare באתר חוסם את הסורק (שגיאה 1020). רק מנהל האתר יכול לאשר גישה — ראו "גישה מאושרת על ידי בעל האתר" בהגדרות המקור.', 'A Cloudflare security rule blocks the crawler (error 1020). Only the site administrator can allow access — see "Access granted by the site owner" in the source settings.'],
+    browser_signature: ['Cloudflare חוסם את הסורק לפי סוג הדפדפן (שגיאה 1010). רק מנהל האתר יכול לאשר גישה.', 'Cloudflare blocks the crawler by its browser signature (error 1010). Only the site administrator can allow access.'],
+    ip_or_country: ['Cloudflare חוסם את כתובת השרת או את המדינה שלו. רק מנהל האתר יכול לאשר גישה.', 'Cloudflare blocks the server\'s address or country. Only the site administrator can allow access.'],
+    forbidden: ['האתר מסרב לגישה (HTTP 403). נדרש אישור גישה מצד מנהל האתר.', 'The site refuses access (HTTP 403). The site administrator must allow access.'],
+};
+
+interface AuthEvent { state: string; block?: string; ray_id?: string }
+
+function authEvent(line: string): AuthEvent | null {
+    try {
+        const value = JSON.parse(line);
+        return value.event === 'source_auth' && Object.hasOwn(AUTH_MESSAGES, value.state) ? value : null;
+    } catch { return null; }
+}
+
+export function latestAuthentication(raw: string, he: boolean): { state: string; message: string; rayId?: string } | null {
+    let event: AuthEvent | null = null;
+    for (const line of raw.split(/\r?\n|\r/)) event = authEvent(line) ?? event;
+    if (!event) return null;
+    const block = event.state === 'blocked' && event.block && Object.hasOwn(BLOCK_MESSAGES, event.block) ? BLOCK_MESSAGES[event.block] : null;
+    const rayId = event.state === 'blocked' && /^[0-9a-f]{16}$/.test(event.ray_id || '') ? event.ray_id : undefined;
+    const message = (block || AUTH_MESSAGES[event.state])[he ? 0 : 1];
+    return { state: event.state, message: rayId ? `${message} (Ray ID: ${rayId})` : message, rayId };
+}
+
 export function parseProgressLine(line: string): CrawlProgress | null {
     const match = PROGRESS_LINE.exec(line.trimEnd());
     if (!match) return null;
@@ -61,6 +101,11 @@ export function readableLog(raw: string, he: boolean): string {
     const out: string[] = [];
     let previousBar = '';
     for (const line of raw.split(/\r?\n|\r/)) {
+        if (authEvent(line)) {
+            out.push(latestAuthentication(line, he)!.message);
+            previousBar = '';
+            continue;
+        }
         const progress = parseProgressLine(line);
         if (progress === null) {
             out.push(line);

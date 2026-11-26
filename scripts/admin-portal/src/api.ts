@@ -171,6 +171,7 @@ function buildCrawlerHeaders(keys: ApiKeys, companyId: string): Record<string, s
 export interface CrawlerVendorDef {
     name: string;
     kind?: 'catalog' | 'content';
+    start_urls?: string[];
 }
 
 export interface CrawlerVendorsResponse {
@@ -222,6 +223,7 @@ export interface CrawlerRunResponse {
 }
 
 export interface VendorDefinition {
+    local_browser_enabled?: boolean;
     name: string;
     start_urls: string[];
     allowed_hosts: string[];
@@ -283,6 +285,7 @@ export interface CrawledPageRow {
         crawled_at?: number;
         /** For a page converted from an uploaded file: the file's name. */
         source_file?: string;
+        capture_url?: string;
         curation?: CurationMark;
         images?: { url: string; alt: string }[];
     };
@@ -525,9 +528,102 @@ export async function loadVendorDefinitions(keys: ApiKeys, companyId?: string): 
     return handleCrawlerResponse<VendorDefinitionsResponse>(resp);
 }
 
+export interface SourceBrowserStatus {
+    available: boolean; byparr_available: boolean; enabled: boolean;
+    state: string; prompt_id: string; words: number; updated_at: number;
+    engine?: string;
+    reason?: string; retry_after?: number;
+    stage?: string; authentication?: string;
+}
+async function localCrawlRequest(send: () => Promise<Response>, onWait?: (seconds: number) => void): Promise<Response> {
+    for (let attempt = 0; ; attempt++) {
+        const response = await send();
+        if (response.status !== 429 || attempt >= 2) return response;
+        const value = response.headers.get('Retry-After') || '5';
+        const seconds = /^\d+$/.test(value) ? Number(value) : Math.ceil((Date.parse(value) - Date.now()) / 1000);
+        // Respect the local server's window; longer pauses return to the saved
+        // queue instead of holding the browser's temporary original indefinitely.
+        if (!Number.isFinite(seconds) || seconds > 120) return response;
+        const wait = Math.max(1, seconds) + 1;
+        onWait?.(wait);
+        await new Promise(resolve => window.setTimeout(resolve, wait * 1000));
+    }
+}
+
+export async function saveBrowserCapture(keys: ApiKeys, companyId: string, source: string, capture: {url: string; title: string; text: string}) {
+    const response = await localCrawlRequest(() => fetch(`/api/v1/source-browser/capture?company_id=${encodeURIComponent(companyId)}&index=${encodeURIComponent(source)}`,
+        {method: 'POST', headers: {...buildCrawlerHeaders(keys, companyId), 'Content-Type': 'application/json'}, body: JSON.stringify(capture), signal: AbortSignal.timeout(30000)}));
+    return handleCrawlerResponse<{ok: boolean; upload: {status: string; rows?: number}}>(response);
+}
+export async function saveKnowledgeStructure(keys: ApiKeys, companyId: string, source: string, structure: import('./chromeCrawl').ChromeStructure) {
+    const response = await localCrawlRequest(() => fetch(`/api/v1/source-browser/structure?company_id=${encodeURIComponent(companyId)}&index=${encodeURIComponent(source)}`,
+        {method: 'POST', headers: {...buildCrawlerHeaders(keys, companyId), 'Content-Type': 'application/json'}, body: JSON.stringify(structure), signal: AbortSignal.timeout(30000)}));
+    return handleCrawlerResponse<{ok: boolean}>(response);
+}
+export async function exportSourceKnowledge(keys: ApiKeys, companyId: string, source: string) {
+    const response = await fetch(`/api/v1/source-browser/export?company_id=${encodeURIComponent(companyId)}&index=${encodeURIComponent(source)}`,
+        {headers: buildCrawlerHeaders(keys, companyId)});
+    if (!response.ok) { await handleCrawlerResponse(response); return; }
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement('a');
+    link.href = url; link.download = 'indexify-kms-export.zip';
+    document.body.appendChild(link); link.click(); link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+export async function transferOriginalFile(keys: ApiKeys, companyId: string, source: string,
+    file: {filename: string; size: number; source_url: string}, read: (offset: number) => Promise<Uint8Array>,
+    progress: (offset: number) => void, waiting?: (seconds: number) => void) {
+    const base = '/api/v1/source-browser/files';
+    const query = `?company_id=${encodeURIComponent(companyId)}&index=${encodeURIComponent(source)}`;
+    const headers = buildCrawlerHeaders(keys, companyId);
+    const transfer = await handleCrawlerResponse<{id: string; offset: number; chunk_size: number}>(await localCrawlRequest(() => fetch(base + query,
+        {method: 'POST', headers, body: JSON.stringify(file), signal: AbortSignal.timeout(30000)}), waiting));
+    try {
+    let offset = transfer.offset;
+    while (offset < file.size) {
+        const chunk = await read(offset);
+        if (!chunk.length || chunk.length > transfer.chunk_size || offset + chunk.length > file.size) throw new Error('מקטע הצרופה אינו תקין.');
+        const send = () => localCrawlRequest(() => fetch(`${base}/${transfer.id}${query}&offset=${offset}`,
+            {method: 'PUT', headers: {...headers, 'Content-Type': 'application/octet-stream'}, body: new Uint8Array(chunk).buffer, signal: AbortSignal.timeout(30000)}), waiting);
+        let response: Response;
+        try { response = await send(); } catch { response = await send(); }
+        const ack = await handleCrawlerResponse<{offset: number}>(response);
+        if (ack.offset !== offset + chunk.length) throw new Error('השרת לא אישר את מקטע הצרופה.');
+        offset = ack.offset; progress(offset);
+    }
+    const finish = () => localCrawlRequest(() => fetch(`${base}/${transfer.id}/finish${query}`, {method: 'POST', headers, signal: AbortSignal.timeout(120000)}), waiting);
+    let response: Response;
+    try { response = await finish(); } catch { response = await finish(); }
+    return await handleCrawlerResponse<{upload: {file_id: string; status: string}}>(response);
+    } catch (error) {
+        await fetch(`${base}/${transfer.id}${query}`, {method: 'DELETE', headers, signal: AbortSignal.timeout(5000)}).catch(() => undefined);
+        throw error;
+    }
+}
+export async function loadSourceBrowser(keys: ApiKeys, companyId: string, source: string): Promise<SourceBrowserStatus> {
+    const response = await fetch(`/api/v1/source-browser/status?company_id=${encodeURIComponent(companyId)}&index=${encodeURIComponent(source)}`,
+        { headers: buildCrawlerHeaders(keys, companyId) });
+    return handleCrawlerResponse<SourceBrowserStatus>(response);
+}
+export async function commandSourceBrowser(keys: ApiKeys, companyId: string, source: string, action: 'open' | 'verify' | 'close' | 'enable') {
+    const response = await fetch(`/api/v1/source-browser/${action}?company_id=${encodeURIComponent(companyId)}&index=${encodeURIComponent(source)}`,
+        { method: 'POST', headers: buildCrawlerHeaders(keys, companyId), body: '{}' });
+    return handleCrawlerResponse<{ ok: boolean; state: string }>(response);
+}
+
+export async function openSendixInRegularChrome(): Promise<void> {
+    try {
+        const response = await fetch('http://127.0.0.1:18777/source-login/sendix', {
+            method: 'POST', headers: {'x-holycow-local-session': '1'}, signal: AbortSignal.timeout(15000),
+        });
+        if (response.ok) return;
+    } catch { /* Explain a stopped helper without exposing raw network errors. */ }
+    throw new Error('לא ניתן לפתוח את Chrome הרגיל. הפעילו את קיצור הדרך של Indexify ונסו שוב.');
+}
+
 export async function loadCompanies(keys: ApiKeys, companyId?: string): Promise<CompaniesResponse> {
     const q = companyId ? `?company_id=${encodeURIComponent(companyId)}` : '';
-    const resp = await fetch(`/v1/admin/companies${q}`, { method: 'GET', headers: buildHeaders(keys, companyId) });
+    const resp = await fetch(`/v1/admin/companies${q}`, { method: 'GET', headers: buildHeaders(keys, companyId), signal: AbortSignal.timeout(15000) });
     return handleResponse<CompaniesResponse>(resp);
 }
 
@@ -782,6 +878,8 @@ export interface SiteRecipeData {
 }
 
 export interface ContentCalibrationPlan {
+    strategy_evaluation?: {status: 'verified' | 'provisional' | 'unverified'; selected: string | null; reason: string; speed_comparable?: boolean;
+        candidates: {method: string; coverage: number | null; complete: boolean; items_per_minute: number | null; missing_types: string[]}[]};
     scope: string;
     include_url_patterns: string[];
     exclude_url_patterns: string[];

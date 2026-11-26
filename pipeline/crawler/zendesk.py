@@ -32,6 +32,9 @@ def is_cloudflare_challenge_response(status_code: int, body: str) -> bool:
 
 
 def is_cloudflare_challenge_html(body: str) -> bool:
+    from .access import is_security_verification
+    if is_security_verification(body):
+        return True
     text = str(body or "").lower()
     if "just a moment" not in text:
         return False

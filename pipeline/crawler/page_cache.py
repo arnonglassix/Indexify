@@ -17,8 +17,10 @@ class PageCache:
         self.folder = Path(site_dir) / "_page_cache"
         recipe = {key: getattr(cfg, key, None) for key in (
             "start_urls", "allowed_hosts", "custom_selectors", "product_keywords",
-            "catalog_keywords", "use_playwright", "js_fallback", "crawl_content_types",
+              "catalog_keywords", "use_playwright", "js_fallback", "crawl_content_types",
         )}
+        if getattr(cfg, 'auth_config', None):
+            recipe['auth_fingerprint'] = hashlib.sha256(json.dumps(cfg.auth_config, sort_keys=True).encode()).hexdigest()
         self.recipe_fingerprint = hashlib.sha256(json.dumps(
             {"parser": _PARSER_REVISION, "recipe": recipe}, sort_keys=True, default=str).encode()).hexdigest()
 

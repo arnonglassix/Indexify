@@ -18,6 +18,7 @@ exactly when the old calibration fell back to a catalog recipe for a content sit
 from __future__ import annotations
 
 import math
+import time
 import html as html_module
 from collections import Counter
 from typing import Any, Dict, List, Optional, Sequence
@@ -203,11 +204,14 @@ def calibrate_content_source(
         include = []
 
     discovered = discover_urls(session, [start_url], [host] if host else [], exclude_patterns=from_robots, limit=MAX_PAGES)
+    start_clock = time.monotonic()
     try:
         start_response = session.get(start_url, timeout=20, allow_redirects=True)
     except requests.RequestException:
         start_response = None
     start_html = _text(start_response)
+    start_page = extract_readable(start_url, start_html, min_words=max(0, int(current.get('min_words') or 25)))
+    start_seconds = max(.000001, time.monotonic() - start_clock)
     # A site behind Cloudflare -- or one already refusing us -- bans an address that
     # crawls at the default pace, as www.garmin.co.il did with error 1015.
     protection = detect_protection(start_response)
@@ -270,7 +274,9 @@ def calibrate_content_source(
     # endpoint works. Verify actual readable bodies before replacing a browser
     # recommendation or raising the crawl ceiling. A failed probe leaves the
     # conservative existing plan intact.
+    api_clock = time.monotonic()
     alternative = _zendesk_article_probe(session, start_url, host, current)
+    api_seconds = max(.000001, time.monotonic() - api_clock)
     if alternative:
         max_pages = min(MAX_PAGES, max(max_pages, int(current.get("max_pages") or 0),
                                        _page_ceiling(alternative["articles"], None)))
@@ -286,7 +292,26 @@ def calibrate_content_source(
         if protection:
             summary.append("דף הפתיחה חסום; נשמר קצב בקשות זהיר")
 
+    from .crawl_strategy import select_strategy
+    from pipeline.crawler.access import classify_block
+    blocked = classify_block(getattr(start_response, 'status_code', 500), start_html, getattr(start_response, 'headers', {}))
+    blocked = blocked or bool(BeautifulSoup(start_html, 'lxml').select_one('input[type="password"]'))
+    required = [kind for kind in ('pages', 'pdf', 'documents', 'images', 'videos', 'presentations') if includes(current, kind)]
+    candidates = [{'method': 'http', 'attempted': 1, 'accepted': int(includes(current, 'pages') and start_page is not None and not blocked and getattr(start_response, 'status_code', 500) < 400),
+                   'expected': 1 if scope == 'single' else None, 'inventory_complete': scope == 'single',
+                   'verified_types': ['pages'] if start_page else [], 'elapsed_seconds': start_seconds,
+                   'blocked': bool(blocked), 'benchmark': 'entry_page'}]
+    if alternative:
+        candidates.append({'method': 'zendesk_help_center_api', 'attempted': alternative['articles'],
+                           'accepted': alternative['readable_articles'], 'expected': alternative['articles'],
+                           'inventory_complete': not alternative['limited'], 'verified_types': ['pages'],
+                           'elapsed_seconds': api_seconds, 'benchmark': 'zendesk_inventory'})
+    evaluation = select_strategy(candidates, required)
+    if evaluation['status'] == 'verified':
+        delivery = {**delivery, 'needs_browser': False}
+    summary.append(evaluation['reason'])
     return {
+        'strategy_evaluation': evaluation,
         "scope": scope,
         "include_url_patterns": include,
         "exclude_url_patterns": exclude,
@@ -304,7 +329,7 @@ def calibrate_content_source(
     }
 
 
-PLAN_FIELDS = ("scope", "include_url_patterns", "exclude_url_patterns", "max_pages", "use_playwright") + POLITE_FIELDS
+PLAN_FIELDS = ("scope", "include_url_patterns", "exclude_url_patterns", "max_pages", "use_playwright", "strategy_evaluation") + POLITE_FIELDS
 
 
 def apply_content_plan(index: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str, Any]:
@@ -314,4 +339,6 @@ def apply_content_plan(index: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str,
         if field in plan:
             updated[field] = plan[field]
     updated["kind"] = "content"
+    evaluation = plan.get('strategy_evaluation') or {}
+    updated['preferred_collection_method'] = evaluation.get('selected', '') if evaluation.get('status') == 'verified' else ''
     return updated

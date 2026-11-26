@@ -34,8 +34,8 @@ $health = Get-SessionHealth
 if (-not (Test-ProjectSessionHelper $health)) {
     if ($health) { throw 'Local portal sign-in could not start. Check whether port 18777 is used by another application.' }
     if (-not $NodeExecutable) {
-        $node = Get-Command node.exe -ErrorAction SilentlyContinue
-        $NodeExecutable = if ($node) { $node.Source } else { Join-Path $env:ProgramFiles 'nodejs/node.exe' }
+        . (Join-Path $PSScriptRoot 'resolve-node.ps1')
+        $NodeExecutable = Resolve-IndexifyNode -ProjectDirectory $ProjectDirectory
     }
     if (-not (Test-Path -LiteralPath $NodeExecutable)) { throw 'Node.js is required for the local portal sign-in.' }
     if (-not $DockerExecutable) {
@@ -55,3 +55,4 @@ if (-not (Test-ProjectSessionHelper $health)) {
 if (-not (Test-ProjectSessionHelper $health)) {
     throw 'Local portal sign-in could not start. Check whether port 18777 is used by another application.'
 }
+& (Join-Path $ProjectDirectory 'scripts/start-local-browser.ps1') -ProjectDirectory $ProjectDirectory -DockerExecutable $DockerExecutable

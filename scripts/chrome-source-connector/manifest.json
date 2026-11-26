@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "Indexify Source Connector",
+  "version": "0.5.0",
+  "description": "Collect a WYZE article from your signed-in tab into local Indexify.",
+  "permissions": [
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://consist.wyze1.info/*",
+    "https://sendix.wyze1.info/*"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://127.0.0.1:8777/portal/*"
+      ],
+      "js": [
+        "portal.js"
+      ]
+    }
+  ],
+  "icons": {
+    "16": "icons/indexify-16.png",
+    "32": "icons/indexify-32.png",
+    "48": "icons/indexify-48.png",
+    "128": "icons/indexify-128.png"
+  },
+  "action": {
+    "default_title": "Indexify Source Connector",
+    "default_icon": {
+      "16": "icons/indexify-16.png",
+      "32": "icons/indexify-32.png",
+      "48": "icons/indexify-48.png"
+    }
+  }
+}

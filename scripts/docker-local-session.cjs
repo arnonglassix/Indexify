@@ -2,13 +2,32 @@
 // Never publish this listener or log the session response.
 const http = require('node:http');
 const path = require('node:path');
-const { execFile } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
+const fs = require('node:fs');
+const { once } = require('node:events');
 const { promisify } = require('node:util');
 
 const PORT = 18777;
 const ORIGINS = new Set(['http://127.0.0.1:8777', 'http://localhost:8777']);
 const project = path.resolve(__dirname, '..');
 const run = promisify(execFile);
+const SENDIX_LOGIN = 'https://sendix.wyze1.info/#/';
+
+function normalChromeLaunch(env = process.env, exists = filename => fs.existsSync(filename)) {
+    const roots = [env.ProgramFiles, env['ProgramFiles(x86)'], env.LOCALAPPDATA].filter(Boolean);
+    const executable = roots.map(root => path.join(root, 'Google', 'Chrome', 'Application', 'chrome.exe')).find(exists);
+    if (!executable) throw new Error('Chrome unavailable');
+    // The normal installed Chrome chooses its existing user profile. Never add
+    // automation, proxy, user-data-dir or profile-import arguments here.
+    return { executable, args: ['--new-tab', SENDIX_LOGIN] };
+}
+
+async function openSendixInChrome() {
+    const launch = normalChromeLaunch();
+    const child = spawn(launch.executable, launch.args, {shell: false, detached: true, stdio: 'ignore', windowsHide: false});
+    await once(child, 'spawn');
+    child.unref();
+}
 const bootstrapCode = `
 import json, urllib.request
 from backend.core.config import settings
@@ -31,7 +50,7 @@ async function dockerSession(docker) {
     return session;
 }
 
-function createServer(getSession) {
+function createServer(getSession, openSource = openSendixInChrome) {
     return http.createServer(async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -42,7 +61,7 @@ function createServer(getSession) {
         // Exact Host validation also prevents DNS rebinding to the listener.
         if (req.headers.host !== `127.0.0.1:${PORT}`) return reply(403, { error: 'Forbidden host' });
         if (req.method === 'GET' && req.url === '/health') {
-            return reply(200, { service: 'holycow-local-session', version: 1, project });
+            return reply(200, { service: 'holycow-local-session', version: 1, project, source_login_chrome: true });
         }
         const origin = req.headers.origin;
         if (!ORIGINS.has(origin)) {
@@ -50,7 +69,7 @@ function createServer(getSession) {
         }
         res.setHeader('Access-Control-Allow-Origin', origin);
         res.setHeader('Vary', 'Origin');
-        if (req.url !== '/session') return reply(404, { error: 'Not found' });
+        if (!['/session', '/source-login/sendix'].includes(req.url)) return reply(404, { error: 'Not found' });
         if (req.method === 'OPTIONS') {
             if (req.headers['access-control-request-method'] !== 'POST') return reply(403, { error: 'Forbidden method' });
             res.setHeader('Access-Control-Allow-Methods', 'POST');
@@ -59,6 +78,10 @@ function createServer(getSession) {
         }
         if (req.method !== 'POST' || req.headers['x-holycow-local-session'] !== '1') {
             return reply(403, { error: 'Local session header required' });
+        }
+        if (req.url === '/source-login/sendix') {
+            try { await openSource(); return reply(200, {ok: true, opened: true}); }
+            catch { return reply(503, {error: 'Could not open regular Chrome', code: 'chrome_unavailable'}); }
         }
         try { return reply(200, await getSession()); }
         // Not a hint about why (Docker output can hold secrets): the portal only needs to know
@@ -72,4 +95,4 @@ if (require.main === module) {
     server.requestTimeout = 50000;
     server.listen(PORT, '127.0.0.1');
 }
-module.exports = { createServer, dockerSession };
+module.exports = { createServer, dockerSession, normalChromeLaunch };

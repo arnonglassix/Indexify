@@ -71,6 +71,17 @@ def test_large_body_rejected(monkeypatch):
         safety.public_http_get("https://target.example", max_bytes=10)
 
 
+def test_browser_login_deadline_bounds_transport_and_prevents_late_requests(monkeypatch):
+    monkeypatch.setattr(socket, 'getaddrinfo', lambda *_, **__: addresses('93.184.216.34'))
+    monkeypatch.setattr(safety.time, 'monotonic', lambda: 100.0)
+    calls = fake_pools(monkeypatch, [HTTPResponse(body=io.BytesIO(b'ok'), status=200, preload_content=False)])
+    safety.public_http_get('https://target.example', deadline=102.0)
+    assert calls[0]['timeout'].read_timeout == 2.0
+    with pytest.raises(safety.UnsafeURL, match='time'):
+        safety.public_http_get('https://target.example', deadline=99.0)
+    assert len(calls) == 1
+
+
 def test_mixed_public_private_dns_rejected(monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", lambda *_, **__: addresses("93.184.216.34") + addresses("10.0.0.1"))
     with pytest.raises(safety.UnsafeURL):

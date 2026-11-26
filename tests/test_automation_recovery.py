@@ -128,6 +128,19 @@ def test_incomplete_or_cancelled_crawl_does_not_ingest(automation, monkeypatch, 
     assert "last_ingest_at" not in cs.save_company_crawl_schedule.call_args.args[1]
 
 
+def test_manual_cancel_finishes_without_scheduler_and_never_ingests(automation, monkeypatch):
+    auto, cs = automation
+    auto._running_company = 'acme'
+    auto._running_job_id = 'manual-job'
+    monkeypatch.setattr(crawler_service, 'stop_crawl', Mock())
+    auto._ingest_company = Mock()
+    result = auto.cancel('acme')
+    assert result['status'] == 'cancelled'
+    assert auto._running_company is None
+    assert not auto._ingest_company.called
+    assert cs.save_company_crawl_schedule.call_args.args[1]['last_run_status'] == 'cancelled'
+
+
 def test_weak_catalog_is_blocked_after_clean_exit(automation):
     auto, cs = automation
     auto._running_company = "acme"

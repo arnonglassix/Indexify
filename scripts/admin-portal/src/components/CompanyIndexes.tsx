@@ -10,8 +10,13 @@ import { CrawlNowButton } from './CrawlNowButton';
 import { PageHeader } from './PageHeader';
 import { CRAWL_TYPES } from '../crawlContentTypes';
 import { Dialog } from './Dialog';
+import { SourceLoginFields } from './SourceLoginFields';
+import { SourceAccessHeader } from './SourceAccessHeader';
+import { SourceRunFeedback } from './SourceRunFeedback';
+import { SourceBrowserControl } from './SourceBrowserControl';
+import { isChromeKnowledgeSource } from '../chromeSource';
 
-const sourceRunStatusHe: Record<string, string> = { idle: 'ממתין', triggered_running: 'בסחיבה', running: 'בסחיבה', queued: 'בתור', success: 'הושלם', completed: 'הושלם', failed: 'נכשל', error: 'שגיאה', paused: 'מושהה' };
+const sourceRunStatusHe: Record<string, string> = { credentials_required: 'נדרשים פרטי כניסה', idle: 'ממתין', triggered_running: 'בסחיבה', running: 'בסחיבה', queued: 'בתור', success: 'הושלם', completed: 'הושלם', cancelled: 'בוטל', failed: 'נכשל', error: 'שגיאה', paused: 'מושהה' };
 
 interface CompanyIndexesProps {
     company: Company;
@@ -24,6 +29,8 @@ interface CompanyIndexesProps {
 }
 
 interface EditorState {
+    authConfig: CompanyIndex['auth_config'];
+    accessHeader: CompanyIndex['access_header'];
     name: string;
     scope: 'single' | 'list' | 'section' | 'site';
     minWords: number;
@@ -53,6 +60,8 @@ function asLines(value: string): string[] {
 
 function toEditor(v: CompanyIndex | null, kind: 'catalog' | 'content' = 'catalog'): EditorState {
     return {
+        authConfig: v?.auth_config ? { ...v.auth_config, password: '' } : null,
+        accessHeader: v?.access_header ? { ...v.access_header, value: '' } : null,
         name: String(v?.name || ''),
         scope: (v?.scope || 'section') as EditorState['scope'],
         minWords: Number(v?.min_words ?? 25),
@@ -147,7 +156,12 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
     const persist = async (next: CompanyIndex[], toastMsg?: string) => {
         setSaving(true);
         try {
-            const saved = await api.saveVendorDefinitions(keys, next as api.VendorDefinition[], companyId);
+            // Browser connection mode is changed by its own source control.
+            // Preserve it if the editor was opened before that control was used.
+            const current = await api.loadVendorDefinitions(keys, companyId);
+            const modes = new Map((current.vendors || []).map(item => [item.name, item.local_browser_enabled]));
+            const records = next.map(item => modes.has(item.name) ? { ...item, local_browser_enabled: modes.get(item.name) } : item);
+            const saved = await api.saveVendorDefinitions(keys, records as api.VendorDefinition[], companyId);
             setIndexes((saved.vendors || next) as CompanyIndex[]);
             if (toastMsg) onToast(toastMsg, 'success');
             return true;
@@ -164,9 +178,16 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
             onToast(lang === 'he' ? (isContent ? 'חובה לתת שם למקור הידע' : 'חובה לתת שם לאינדקס') : (isContent ? 'Content source name is required' : 'Index name is required'), 'error');
             return;
         }
+        const auth = editor.authConfig && editor.authConfig.enabled !== false && editor.authConfig.auth_mode !== 'none' ? editor.authConfig : null;
+        if (auth && (!auth.username?.trim() || (!auth.password && !auth.password_set))) {
+            onToast(lang === 'he' ? 'יש להזין שם משתמש וסיסמה למקור שדורש התחברות' : 'Enter a username and password for this source', 'error');
+            return;
+        }
         const row: CompanyIndex = {
             ...(selectedIndex >= 0 ? indexes[selectedIndex] : {}),
             name: editor.name.trim(),
+            auth_config: auth ? { ...auth, login_url: auth.login_url?.trim() || asLines(editor.startUrls)[0] } : null,
+            access_header: editor.accessHeader ? { name: editor.accessHeader.name?.trim(), value: editor.accessHeader.value?.trim() || '' } : null,
             start_urls: asLines(editor.startUrls),
             allowed_hosts: asLines(editor.allowedHosts),
             use_playwright: editor.usePlaywright,
@@ -221,11 +242,13 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
         }
         const blocked = plan.exclude_url_patterns.join(', ');
         const verified = plan.verified_discovery;
-        const route = verified
+        const evaluation = plan.strategy_evaluation;
+        const measures = evaluation?.candidates.map(item => `${item.method === 'http' ? 'קריאה רגילה' : 'ממשק מאמרים'}: ${item.coverage === null ? 'כיסוי טרם אומת' : `${Math.round(item.coverage * 100)}% מהפריטים הידועים`} · ${item.items_per_minute === null ? 'ללא מדידת קצב' : `${item.items_per_minute} פריטים לדקה`}`).join(' | ') || '';
+        const route = (verified
             ? (lang === 'he'
                 ? ` · אומת API ציבורי: ${verified.readable_articles} דפי טקסט מתוך ${verified.articles} מאמרים${verified.limited ? ' לפחות, הספירה חלקית' : ''}`
                 : ` · public API verified: ${verified.readable_articles} text pages from ${verified.articles} articles${verified.limited ? ' at least, count incomplete' : ''}`)
-            : '';
+            : '') + (evaluation ? ` · ${evaluation.reason} ${measures}` : '');
         return lang === 'he'
             ? ` · ${plan.sitemap_pages ? `${plan.sitemap_pages} דפים ב-sitemap` : 'אין sitemap'}${route} · ${plan.include_url_patterns.length ? `רק ${plan.include_url_patterns.join(', ')}` : 'כל האתר'}${blocked ? ` · נחסמו ${blocked}` : ''} · ${plan.use_playwright ? 'עם דפדפן' : 'בלי דפדפן'} · תקרה ${plan.max_pages}${plan.polite_mode ? ' · מצב נימוס (האתר מוגן)' : ''}`
             : ` · ${plan.sitemap_pages ? `${plan.sitemap_pages} sitemap pages` : 'no sitemap'}${route} · ${plan.include_url_patterns.length ? `only ${plan.include_url_patterns.join(', ')}` : 'whole site'}${blocked ? ` · excluded ${blocked}` : ''} · ${plan.use_playwright ? 'browser' : 'no browser'} · ceiling ${plan.max_pages}${plan.polite_mode ? ' · polite mode (protected site)' : ''}`;
@@ -352,6 +375,8 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                     : t.indexesSub}
             />
             {loadError && <div className="status-error" role="alert">{loadError} <button className="btn ghost btn-xs" onClick={() => { void loadIndexes(); }}>{lang === 'he' ? 'נסה שוב' : 'Retry'}</button></div>}
+            {indexes.some((item) => (item.kind || 'catalog') === kind && item.auth_config?.enabled) ? <SourceRunFeedback key={companyId} keys={keys} companyId={companyId} /> : null}
+            <SourceBrowserControl keys={keys} companyId={companyId} sources={indexes.filter(item => (item.kind || 'catalog') === kind).map(item => ({ name: item.name, url: item.auth_config?.login_url || item.start_urls?.[0] || '' }))} />
 
             {uploadTarget && (
                 <FileUploadDialog
@@ -551,6 +576,10 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                         <div className="label">{lang === 'he' ? 'אתרים מותרים' : 'Hosts'}</div>
                         <textarea className="input" aria-label={lang === 'he' ? 'אתרים מותרים' : 'Hosts'} rows={3} value={editor.allowedHosts} onChange={(e) => setEditor({ ...editor, allowedHosts: e.target.value })} style={{ direction: 'ltr' }} />
                     </div>
+                    <SourceLoginFields value={editor.authConfig} onChange={authConfig => setEditor({ ...editor, authConfig })}
+                        startUrl={asLines(editor.startUrls)[0] || ''} disabled={!api.can('sources', editor.name)} he={lang === 'he'} />
+                    <SourceAccessHeader value={editor.accessHeader} onChange={accessHeader => setEditor({ ...editor, accessHeader })}
+                        startUrl={asLines(editor.startUrls)[0] || ''} disabled={!api.can('sources', editor.name)} he={lang === 'he'} />
                     <fieldset className="access-fieldset section" disabled={!api.can('sources', editor.name)}>
                         <legend>{lang === 'he' ? 'מה לכלול בסחיבה' : 'What to include in the crawl'}</legend>
                         <CrawlTypeChoices value={editor.contentTypes} onChange={contentTypes => setEditor({ ...editor, contentTypes })} />
@@ -575,7 +604,9 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                                 <option value="section">{lang === 'he' ? 'תת-אתר (מומלץ)' : 'Section of the site (recommended)'}</option>
                                 <option value="site">{lang === 'he' ? 'אתר שלם' : 'The whole site'}</option>
                             </select>
-                            <div className="meta">{editor.scope === 'site'
+                            <div className="meta">{isChromeKnowledgeSource(editor.startUrls.split('\n')[0].trim())
+                                ? (lang === 'he' ? 'סחיבת Chrome מופעלת במסך סחיבה חיה וממשיכה עד סיום התור, ללא תקרת 200 פריטים. הגדרות ההיקף כאן שייכות לסורק השרת.' : 'Start Chrome collection from Live Crawl; it runs until the queue is exhausted without a 200-item cap. These scope settings apply to the server crawler.')
+                                : editor.scope === 'site'
                                 ? (lang === 'he'
                                     ? `סחיבת אתר שלם עוצרת אחרי ${editor.maxPages} עמודים. אתר גדול יכול להגיע לתקרה.`
                                     : `A whole-site crawl stops after ${editor.maxPages} pages. A large site can reach that ceiling.`)
@@ -647,7 +678,7 @@ export function CompanyIndexes({ company, keys, onToast, onOpenLiveCrawl, kind =
                     </div>
                     <div className="inline" style={{ marginTop: 14, gap: 8 }}>
                         <button className="btn" onClick={saveEditor} disabled={saving || loading || !(selectedIndex >= 0 ? api.can('sources', indexes[selectedIndex]?.name) : api.canAny('sources'))}>{saving ? '...' : t.btnSave}</button>
-                        {api.can('crawl') && <CrawlNowButton className="btn ghost" keys={keys} companyId={companyId} onToast={onToast} onStarted={onOpenLiveCrawl} disabled={saving || !indexes.some((item) => item.enabled !== false)} />}
+                        {kind !== 'content' && api.can('crawl') && <CrawlNowButton className="btn ghost" keys={keys} companyId={companyId} onToast={onToast} onStarted={onOpenLiveCrawl} disabled={saving || !indexes.some((item) => item.enabled !== false)} />}
                     </div>
                 </div>
             </div>

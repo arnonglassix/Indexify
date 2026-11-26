@@ -78,6 +78,24 @@ def test_configuration_roundtrip_preserves_urls_secrets_and_tenant_isolation(bac
         restore(path, target)
 
 
+def test_local_browser_sessions_are_backed_up_without_jobs_or_other_tenants(backups, tmp_path):
+    for kind in ('sessions', 'byparr_sessions'):
+        for cid in ('alpha', 'beta'):
+            folder = settings.STATE_ROOT / 'local_browser' / kind / cid
+            folder.mkdir(parents=True)
+            (folder / 'fixture.json').write_text(json.dumps({'tenant': cid, 'cookie': 'fixture-private-cookie'}))
+    jobs = settings.STATE_ROOT / 'local_browser' / 'requests' / 'local'
+    jobs.mkdir(parents=True)
+    (jobs / 'fixture.json').write_text('{"private":"command"}')
+    result = backups.create('alpha')
+    target = tmp_path / 'browser-session-restore'
+    restore(backups.resolve(result['backup_id'], 'alpha'), target)
+    for kind in ('sessions', 'byparr_sessions'):
+        assert json.loads((target / 'state/local_browser' / kind / 'alpha/fixture.json').read_text())['tenant'] == 'alpha'
+        assert not (target / 'state/local_browser' / kind / 'beta').exists()
+    assert not (target / 'state/local_browser/requests').exists()
+
+
 def test_data_archive_contains_active_catalog_and_database(backups, tmp_path, monkeypatch):
     directory = settings.OUT_ROOT / '_runs/version/companies/alpha/Vendor'
     directory.mkdir(parents=True)

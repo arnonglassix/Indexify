@@ -62,6 +62,7 @@ export const CHANGE_LABELS: [string, string, string][] = [
 // The server writes some of its own messages in English (it also writes for logs and
 // for other clients); the ones a person meets on a screen are said here in their words.
 const serverMessages: [RegExp, [string, string]][] = [
+    [/^No valid products or pages to ingest$/i, ['לא נאסף תוכן תקין להעברה לחיפוש.', 'No valid products or pages to ingest']],
     [/^Worker restarted before this job completed/i, ['השרת הופעל מחדש לפני שהריצה הסתיימה. אפשר להפעיל אותה שוב.', 'The server restarted before this run finished. You can start it again.']],
 ];
 

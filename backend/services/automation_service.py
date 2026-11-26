@@ -280,11 +280,21 @@ class AutomationService:
                     raise RuntimeError("Recovered crawler still runs; wait for its exit before cancellation")
                 self._interrupted.pop(cid, None)
                 status = "cancelled"
+                from .index_service import index_service
+                active_names = [row['name'] for row in index_service.get_indexes(cid)
+                                if row.get('last_run_status') in {'triggered_running', 'running'}]
+                if active_names:
+                    index_service.mark_run(cid, status='cancelled', names=active_names)
             self._retry_after.pop(cid, None)
             self._persist_state()
             if status != "idle":
                 company_service.save_company_crawl_schedule(cid, {"last_run_status": status})
                 self.append_job(cid, {"event": status})
+            # Manual cancellation must finish even when the scheduler is disabled.
+            # The cancelled-job fence prevents ingestion/healing of partial output.
+            if status == "stopping" and not crawler_service.is_running():
+                self._finish_running_if_idle()
+                status = "cancelled"
             return {"ok": True, "company_id": cid, "status": status}
 
     def enqueue(self, company_id: str, *, reason: str = "manual", company_svc: Any = None) -> Dict[str, Any]:
@@ -901,7 +911,7 @@ class AutomationService:
             run_status = f"failed_{exit_code}"
         self._set_phase("validating")
         quality = self._measure_quality(cid)
-        self._persist_index_quality(cid, quality, status="success" if process_ok else "failed")
+        self._persist_index_quality(cid, quality, status="cancelled" if cancelled else "success" if process_ok else "failed")
 
         features = company_service.get_company_features(cid)
         weak = [str(name) for name in (quality.get("weak_vendors") or []) if str(name).strip()]

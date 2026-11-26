@@ -12,6 +12,7 @@ import { useI18n, fill } from './i18n';
 import { UserAccountBar, UserSignIn } from './components/UserAccess';
 import { SignInPanel, type LocalAccessState } from './components/SignInPanel';
 import type { StatusAction } from './components/CompanyStatus';
+import { ChromeCrawlMonitor } from './components/ChromeCrawlMonitor';
 
 const CompanyStatus = lazy(screenLoaders.companyOperations);
 const Backups = lazy(screenLoaders.companyBackups);
@@ -379,7 +380,8 @@ export default function App() {
           break;
         } catch (error) {
           // Servers that disable local bootstrap retain the normal sign-in flow.
-          const reason = error instanceof api.LocalSessionError ? error.reason : 'denied';
+          const reason = error instanceof api.LocalSessionError ? error.reason
+            : error instanceof DOMException && ['TimeoutError', 'AbortError'].includes(error.name) ? 'server_not_ready' : 'denied';
           if (cancelled) break;
           setLocalAccess(reason);
           if (attempt === 0) setRestoringAccess(false);
@@ -464,16 +466,17 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (userMode) return;
+    if (userMode || restoringAccess) return;
     const parsed = parseLocationHash();
     if (parsed.companyId) {
       void handleOpenWorkspace(parsed.companyId, parsed.tab);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [userMode, restoringAccess, globalKeys.superAdminKey]);
 
   useEffect(() => {
     const onHash = () => {
+      if (restoringAccess) return;
       const parsed = parseLocationHash();
       if (parsed.companyId) {
         const sameCompany = normalizeCompanyId(activeCompany?.company_id) === normalizeCompanyId(parsed.companyId);
@@ -489,7 +492,7 @@ export default function App() {
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
-  }, [activeCompany, handleOpenWorkspace]);
+  }, [activeCompany, handleOpenWorkspace, restoringAccess]);
 
   const handleSetTab = (newTab: TabId) => {
     const mapped = canonicalTab(newTab);
@@ -704,6 +707,7 @@ export default function App() {
               and keying on it too forced a remount even between tabs that render
               the same screen (indexes is reached under several tab ids). */}
           <div key={activeCompany?.company_id || 'hub'} className="tab-content">
+            {activeCompany && !restoringAccess && !['crawlerDashboard', 'companyIndexes', 'contentSources'].includes(tab) ? <ChromeCrawlMonitor companyId={activeCompany.company_id} onOpen={() => handleSetTab('crawlerDashboard')} /> : null}
             <Suspense fallback={<div className="empty-state" role="status">{lang === 'he' ? 'טוען מסך…' : 'Loading screen…'}</div>}>
               {restoringAccess
                 ? <div className="empty-state" role="status">{lang === 'he' ? 'מחדש גישה וטוען חברות…' : 'Restoring access and loading companies…'}</div>

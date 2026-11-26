@@ -3,6 +3,7 @@ import type { ApiKeys } from '../types';
 import * as api from '../api';
 import { errorMessage } from '../errors';
 import { fill, useI18n } from '../i18n';
+import { isChromeKnowledgeSource } from '../chromeSource';
 
 interface CrawlNowButtonProps {
     keys: ApiKeys;
@@ -23,6 +24,11 @@ export function CrawlNowButton({ keys, companyId, onToast, onStarted, className 
     const start = useCallback(async () => {
         setStarting(true);
         try {
+            const definitions = await api.loadCrawlerVendors(keys, companyId);
+            if (definitions.vendors.some(source => source.kind === 'content' && isChromeKnowledgeSource(source.start_urls?.[0] || ''))) {
+                onToast('לחברה יש מקור המחובר דרך Chrome. בחרו אותו במסך סחיבה חיה והפעילו משם.', 'info');
+                return;
+            }
             const result = await api.triggerCompanyCrawl(keys, companyId);
             onToast(result.message, 'success');
             await onStarted?.();

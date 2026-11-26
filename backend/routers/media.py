@@ -61,10 +61,29 @@ def inventory(request: Request, company_id: str, index: str = ''):
             pass
     # Built from plain values, and several megabytes for a large tenant: answered directly, since
     # converting a dictionary that size to JSON-compatible types first took longer than the query.
+    from ..services.knowledge_inventory import inventory as saved_inventory
     return JSONResponse({'items': service.list_assets(cid, index, principal.sources), 'usage': service.usage(cid),
+                         **saved_inventory(cid, [source['name'] for source in sources]),
                          'sources': sources,
                          'presentations': presentations(cid, index, principal.sources),
                          'config': service.public_config(cid)})
+
+
+@router.get('/v1/media/companies/{company_id}/originals/{file_id}/file', dependencies=[Depends(authorize_catalog)])
+def original_file(request: Request, company_id: str, file_id: str):
+    from ..services import knowledge_inventory, upload_service
+    from ..services.index_service import index_service
+    cid, principal = scope(request)
+    if company_id != cid:
+        raise HTTPException(404, 'הקובץ אינו זמין')
+    names = [row['name'] for row in index_service.get_indexes(cid)
+             if principal.sources is None or row['name'].lower() in {s.lower() for s in principal.sources}]
+    try:
+        path, filename = knowledge_inventory.original(cid, file_id, names)
+    except upload_service.UploadError as exc:
+        raise HTTPException(exc.status, str(exc))
+    return FileResponse(path, filename=filename, headers={'Cache-Control': 'private, no-store',
+                        'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox"})
 
 
 @router.get('/v1/media/companies/{company_id}/{mid}/{variant}', dependencies=[Depends(authorize_catalog)])

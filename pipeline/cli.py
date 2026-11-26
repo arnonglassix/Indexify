@@ -198,6 +198,8 @@ def _sync_failure_messages(results: List[Dict[str, Any]]) -> List[str]:
 
 
 def main_catalog(argv: Optional[List[str]] = None) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    logging.getLogger().setLevel(logging.INFO)
     parser = build_catalog_parser()
     args = normalize_catalog_args(parser.parse_args(argv))
 

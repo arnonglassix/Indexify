@@ -297,6 +297,16 @@ def test_real_api_auth_scope_and_streamed_upload(setup_media, monkeypatch):
     assert client.get(url.replace('/acme/', '/other/'), headers=headers).status_code == 403
     bad = client.post('/v1/admin/uploads?index=Help&filename=bad.png', headers=headers, content=b'not an image')
     assert bad.status_code == 400
+    from backend.services import upload_service
+    native_path = setup_media[0] / 'native.jpg'
+    native_path.write_bytes(image_bytes())
+    original = upload_service.save_original_upload('acme', 'Help', 'native.jpg', native_path)
+    original_url = f"/v1/media/companies/acme/originals/{original['file_id']}/file"
+    assert client.get(original_url).status_code == 401
+    assert client.get(original_url, headers=headers).content == image_bytes()
+    assert client.get(original_url.replace('/acme/', '/other/'), headers=headers).status_code == 403
+    native_inventory = client.get('/v1/media/companies/acme', headers=headers).json()['originals']
+    assert native_inventory[0]['filename'] == 'native.jpg'
 
 
 def test_excluded_media_is_hidden_even_if_database_publication_failed(setup_media):

@@ -226,6 +226,30 @@ test('loads company screen code once a company is open, and pauses hidden-screen
     await expect.poll(() => polls).toBe(1);
 });
 
+test('deep company link waits for recovered credentials before opening workspace', async ({ page }) => {
+    await fixture(page);
+    await page.route('**/v1/admin/session/bootstrap', route => route.fulfill({status: 403, json: {detail: 'Administrator credentials are required'}}));
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    await page.route('http://127.0.0.1:18777/session', async route => {
+        await pending;
+        return route.fulfill({json: {global: {super_admin_key: 'deep-fixture-admin'}}});
+    });
+    await page.route('**/v1/admin/companies', route => route.fulfill({json: {items: [company]}}));
+    const workspaceKeys: string[] = [];
+    await page.route('**/v1/admin/company/workspace?**', route => {
+        workspaceKeys.push(route.request().headers()['x-super-admin-key'] || '');
+        return route.fulfill({json: {company, role: 'super_admin'}});
+    });
+    await page.goto(`/#/company/${companyId}/status`);
+    await expect(page.getByText('מחדש גישה וטוען חברות…', {exact: true})).toBeVisible();
+    expect(workspaceKeys).toEqual([]);
+    release();
+    await expect.poll(() => workspaceKeys.length).toBe(1);
+    expect(workspaceKeys).toEqual(['deep-fixture-admin']);
+    await expect(page.locator('.sidebar-company-badge')).toContainText(companyId);
+});
+
 test('fresh local browser restores authorized companies without entering keys', async ({ page }) => {
     let companyRequests = 0;
     await page.route('**/v1/admin/session/bootstrap', route => route.fulfill({ json: { ok: true, global: { super_admin_key: 'local-fixture-admin' } } }));

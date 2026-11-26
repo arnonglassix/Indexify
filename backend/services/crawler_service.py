@@ -4,7 +4,9 @@ import asyncio
 from collections import deque
 from itertools import islice
 import logging
+import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -17,6 +19,9 @@ from ..schemas.crawler import CrawlerRunRequest, CrawlerStatusResponse
 
 logger = logging.getLogger("gamida.backend.crawler_service")
 
+# The kinds pipeline/crawler/access.classify_block reports for a blocked source.
+BLOCK_KINDS = {'challenge', 'waf_rule', 'browser_signature', 'ip_or_country', 'forbidden', 'rate_limited'}
+
 
 class CrawlerService:
     def __init__(self, *, max_log_lines: int = 5000) -> None:
@@ -27,6 +32,7 @@ class CrawlerService:
         self._last_exit_code: Optional[int] = None
         self._log_lines: Deque[str] = deque(maxlen=max_log_lines)
         self._log_path: str = ""
+        self._auth_feedback: str = ""
         self._control_dir: str = ""
         self._active_company_id: str = ""
         self._output_root: str = ""
@@ -89,8 +95,23 @@ class CrawlerService:
             if owner and AutomationService._pid_alive(owner.get("pid")):
                 raise RuntimeError("A crawler from the previous worker is still running")
 
+            if req.company_id:
+                from .company_service import company_service
+                from .index_service import index_service
+                from pipeline.source_auth import auth_enabled
+                features = company_service.get_company_features(req.company_id)
+                selected = req.vendors or index_service.enabled_names(req.company_id)
+                if isinstance(selected, str):
+                    selected = [part.strip() for part in selected.split(',') if part.strip()]
+                if not features.get('auth_crawling_enabled', True) and any(
+                    auth_enabled(row.get('auth_config')) for row in index_service.get_indexes(req.company_id)
+                    if row['name'] in selected
+                ):
+                    raise RuntimeError('התחברות למקורות אינה פעילה בחברה זו')
+
             # Reset flags and state
             self._log_lines.clear()
+            self._auth_feedback = ""
             self._started_at = time.time()
             self._last_log_at = self._started_at
             self._last_exit_code = None
@@ -163,6 +184,10 @@ class CrawlerService:
             log_dir = str(settings.LOG_ROOT)
             os.makedirs(log_dir, exist_ok=True)
             self._log_path = os.path.join(log_dir, f"crawl_{ts}.log")
+            initial_message = 'מכין את תהליך הסחיבה…'
+            self._log_lines.append(initial_message)
+            with open(self._log_path, 'a', encoding='utf-8') as initial_log:
+                initial_log.write(initial_message + '\n')
 
             # Launch process
             env = dict(os.environ)
@@ -171,6 +196,7 @@ class CrawlerService:
                 try:
                     from .index_service import index_service
                     env["CATALOG_VENDORS_FILE"] = str(index_service.indexes_file(req.company_id))
+                    env["CATALOG_COMPANY_ID"] = req.company_id
                 except Exception:
                     pass
             self._process = subprocess.Popen(
@@ -215,6 +241,18 @@ class CrawlerService:
                     clean_line = line.rstrip("\r\n")
                     with self._lock:
                         self._log_lines.append(clean_line)
+                        try:
+                            event = json.loads(clean_line)
+                            if event.get('event') == 'source_auth' and event.get('state') in {'connecting', 'submitting', 'authenticated', 'reused', 'failed', 'blocked', 'automatic_browser', 'manual_required', 'content_verified'}:
+                                feedback = {'event': 'source_auth', 'state': event['state']}
+                                # The block's kind and Ray ID are fixed, non-secret fields.
+                                if event['state'] == 'blocked' and str(event.get('block') or '') in BLOCK_KINDS:
+                                    feedback['block'] = event['block']
+                                    if re.fullmatch(r'[0-9a-f]{16}', str(event.get('ray_id') or '')):
+                                        feedback['ray_id'] = event['ray_id']
+                                self._auth_feedback = json.dumps(feedback)
+                        except (ValueError, AttributeError, TypeError):
+                            pass
                         self._last_log_at = time.time()
                     if file_handle:
                         file_handle.write(clean_line + "\n")
@@ -341,7 +379,10 @@ class CrawlerService:
         with self._lock:
             if company_id is not None and self._active_company_id != company_id:
                 return []
-            return _tail(self._log_lines, limit)
+            lines = _tail(self._log_lines, limit)
+            if limit > 0 and self._auth_feedback and self._auth_feedback not in lines:
+                lines.insert(0, self._auth_feedback)
+            return lines
 
 
 def _tail(lines: Deque[str], count: int) -> List[str]:

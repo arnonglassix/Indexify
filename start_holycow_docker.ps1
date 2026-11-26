@@ -117,14 +117,18 @@ try {
     if (-not $hasLock) { throw 'Indexify startup is already running. Please wait for the portal to open.' }
     Set-Location -LiteralPath $projectDirectory
     $dockerCommand = Get-Command docker.exe -ErrorAction SilentlyContinue
-    $script:dockerExecutable = if ($dockerCommand) { $dockerCommand.Source } else { Join-Path $env:ProgramFiles 'Docker/Docker/resources/bin/docker.exe' }
+    $dockerRoots = @((Join-Path $env:LOCALAPPDATA 'Programs/DockerDesktop'), (Join-Path $env:ProgramFiles 'Docker/Docker'))
+    $dockerRoot = $dockerRoots | Where-Object { Test-Path -LiteralPath (Join-Path $_ 'resources/bin/docker.exe') } | Select-Object -First 1
+    $script:dockerExecutable = if ($dockerCommand) { $dockerCommand.Source } elseif ($dockerRoot) { Join-Path $dockerRoot 'resources/bin/docker.exe' } else { '' }
+    if (-not $script:dockerExecutable) { throw 'Docker Desktop is not installed. Install Docker Desktop and WSL 2, then run this shortcut again.' }
     if (-not (Test-Path -LiteralPath $script:dockerExecutable)) { throw 'Docker Desktop is not installed.' }
 
     # The portal is served from a separate host mount. A missing or stale build
     # must be repaired even when -NoBuild skips rebuilding the Docker image.
-    $nodeCommand = Get-Command node.exe -ErrorAction SilentlyContinue
-    $nodeExecutable = if ($nodeCommand) { $nodeCommand.Source } else { Join-Path $env:ProgramFiles 'nodejs/node.exe' }
-    if (-not (Test-Path -LiteralPath $nodeExecutable)) { throw 'Node.js is required for the local portal.' }
+    # A per-user Node installation also works from a desktop shortcut's clean PATH.
+    . (Join-Path $projectDirectory 'scripts/resolve-node.ps1')
+    $nodeExecutable = Resolve-IndexifyNode -ProjectDirectory $projectDirectory
+    $env:PATH = (Split-Path -Parent $nodeExecutable) + ';' + $env:PATH
     $portalCheck = Join-Path $projectDirectory 'scripts/admin-portal/scripts/portal-runtime-ready.cjs'
     $portalStatus = & $nodeExecutable $portalCheck
     $portalCheckExitCode = $LASTEXITCODE
@@ -145,7 +149,7 @@ try {
 
     if (-not (Test-DockerReady)) {
         Write-ProgressLog 'Starting Docker Desktop...'
-        $desktopExecutable = Join-Path $env:ProgramFiles 'Docker/Docker/Docker Desktop.exe'
+        $desktopExecutable = if ($dockerRoot) { Join-Path $dockerRoot 'Docker Desktop.exe' } else { Join-Path $env:ProgramFiles 'Docker/Docker/Docker Desktop.exe' }
         if (-not (Test-Path -LiteralPath $desktopExecutable)) { throw 'Docker Desktop executable was not found.' }
         # A failed Desktop dialog can remain open between launcher attempts. A
         # recent matching error still belongs to this cold-start incident.
@@ -235,7 +239,7 @@ try {
         } finally { $localSession = $null }
     } while ($true)
     Write-ProgressLog "Indexify is ready: $portalUrl"
-    if (-not $NoBrowser) { Start-Process $portalUrl | Out-Null }
+    if (-not $NoBrowser) { & (Join-Path $projectDirectory 'scripts/open-indexify-browser.ps1') -Url $portalUrl }
 } catch {
     $failure = $_.Exception.Message
     Write-ProgressLog $failure

@@ -1,6 +1,8 @@
 """Crawl engine: BFS crawl loop, checkpointing, pause/stop control, and CrawlResult."""
 
 import logging
+from ..source_auth import SourceLoginError
+from .access import OWNER_ONLY_BLOCKS, SourceAccessError, classify_block, ray_id, require_source_content
 import html as html_module
 import urllib.parse
 import os
@@ -357,7 +359,7 @@ class _SiteCrawl:
         self.catalog_rows: List[Dict[str, Any]] = []
         self.products_before = 0
 
-        self.use_playwright_primary = cfg.use_playwright
+        self.use_playwright_primary = cfg.use_playwright or bool(getattr(cfg, 'auth_config', None)) or any(urllib.parse.urlsplit(url).fragment.startswith('/') for url in cfg.start_urls)
         self.use_playwright_fallback = bool(cfg.js_fallback)
         self.adaptive_force_playwright = self.use_playwright_primary
         self.requests_pages_seen = 0
@@ -374,6 +376,9 @@ class _SiteCrawl:
 
     def run(self) -> CrawlResult:
         cfg = self.cfg
+        if getattr(cfg, 'auth_config', None):
+            from ..source_auth import normalize_auth
+            cfg.auth_config = normalize_auth(cfg.auth_config, cfg.start_urls, allow_incomplete=getattr(cfg, 'local_browser_enabled', False))
         self._prepare_output()
         self._load_or_reset_rows()
         self._make_control_dir()
@@ -382,11 +387,17 @@ class _SiteCrawl:
         _event(self.run_id, "crawl_start", vendor=cfg.name, resume=self.resume, resumed=self.resumed)
 
         self.session = requests.Session()
+        self.session.origin_headers = self._access_headers()
         self.robots = RobotsCache()
         self.throttle = PoliteThrottle(cfg)
 
-        self._seed_from_help_center_articles()
-        self._seed_from_sitemap()
+        if getattr(cfg, 'auth_config', None) and not PLAYWRIGHT_AVAILABLE:
+            raise RuntimeError('נדרש דפדפן מותקן לצורך התחברות למקור')
+        # Authenticated SPAs discover links in their signed-in DOM. Public sitemap
+        # probing before login can stall and cannot discover private hash routes.
+        if not getattr(cfg, 'auth_config', None) and not getattr(cfg, 'local_browser_enabled', False):
+            self._seed_from_help_center_articles()
+            self._seed_from_sitemap()
         self.products_before = len(self.parsed_product_urls)
         self._decide_on_the_browser()
 
@@ -396,8 +407,22 @@ class _SiteCrawl:
         with ExitStack() as stack:
             if self.playwright_enabled and self.queue:
                 try:
-                    self.browser = stack.enter_context(PlaywrightSession())
+                    if getattr(cfg, 'local_browser_enabled', False):
+                        from .local_browser import LocalBrowserSession
+                        self.browser = stack.enter_context(LocalBrowserSession(cfg, self.stop_flag_path))
+                    else:
+                        self.browser = stack.enter_context(PlaywrightSession())
+                    if getattr(self.browser, '_context', None) is not None:
+                        self.browser._context._origin_headers = self.session.origin_headers
+                    if getattr(cfg, 'auth_config', None) and not getattr(cfg, 'local_browser_enabled', False):
+                        from .source_login import login
+                        from .source_session import session_path
+                        login(self.browser, cfg.auth_config, self.session, state_path=session_path(cfg.name))
                 except Exception as exc:
+                    if isinstance(exc, SourceAccessError):
+                        raise
+                    if getattr(cfg, 'auth_config', None):
+                        raise RuntimeError('ההתחברות למקור נכשלה. בדקו את הפרטים; אם נדרש אימות נוסף, הסחיבה נעצרת.') from None
                     logging.warning(
                         "Playwright initialization failed for %s: %s. Falling back to requests.",
                         cfg.name,
@@ -509,6 +534,8 @@ class _SiteCrawl:
         nothing links to. Catalog crawls are untouched -- they are steered by product
         keywords, which a sitemap does not replace."""
         cfg = self.cfg
+        if getattr(cfg, 'preferred_collection_method', '') == 'http':
+            return
         if not (self.is_content and not self.resumed and len(cfg.start_urls) == 1 and includes(cfg, 'pages')):
             return
         start_url = canonicalize_url(norm_url(cfg.start_urls[0]))
@@ -738,8 +765,16 @@ class _SiteCrawl:
             return _STOP
         if page is None:
             return None
+        browser_page = getattr(self.browser, '_page', None) if page.by_browser else None
+        if browser_page is not None and browser_page.locator("input[type='password']").first.is_visible():
+            raise SourceLoginError('המקור דורש התחברות. סמנו במקור נדרשים שם משתמש וסיסמה והזינו את הפרטים.')
         if self._challenge_answered_by_the_api(page):
             return None
+        try:
+            require_source_content(page.html)
+        except SourceAccessError as exc:
+            self._report_block(exc, page.url)
+            raise
         self._keep(page)
         self._count_page()
         self._checkpoint_if_due()
@@ -819,11 +854,20 @@ class _SiteCrawl:
             if self.adaptive_force_playwright and self.browser is not None and not force_requests_for_binary_candidate:
                 try:
                     page.html = self.browser.fetch_html(url)
+                    for cookie in getattr(self.browser, 'cookies', []):
+                        self.session.cookies.set(cookie['name'], cookie['value'], domain=cookie['domain'],
+                                                 path=cookie.get('path', '/'), secure=cookie.get('secure', False))
+                    if getattr(cfg, 'auth_config', None) and getattr(self.browser, '_page', None) is not None and self.browser._page.locator(self.browser._login_password_selector).first.is_visible():
+                        raise SourceLoginError('פג תוקף ההתחברות למקור. בדקו את פרטי הכניסה ונסו שוב.')
                     page.by_browser = True
                 except Exception as exc:
+                    if getattr(cfg, 'auth_config', None) or getattr(cfg, 'local_browser_enabled', False):
+                        raise SourceLoginError('קריאת המקור המחובר נכשלה; הסחיבה נעצרה ללא פרסום.') from None
                     logging.warning("playwright fetch failed %s: %s; falling back to requests", url, exc)
             if not page.by_browser:
                 return self._read_response(page)
+        except SourceLoginError:
+            raise
         except Exception as exc:
             logging.warning("fetch failed %s: %s", url, exc)
             self.fetch_failures += 1
@@ -901,7 +945,36 @@ class _SiteCrawl:
                     len(api_links),
                 )
                 self._enqueue(api_links, depth)
+            elif is_cloudflare_challenge_html(response.text):
+                error = SourceAccessError('challenge', ray_id(response.text, response.headers))
+                self._report_block(error, url)
+                raise error
+            self._count_page()
+            return
+        block = classify_block(response.status_code, error_body, response.headers)
+        # A rule only the site's owner can change stops the crawl with its reason. A
+        # plain 403 does so only before anything was read: one forbidden page
+        # inside an open site is just a page we may not read.
+        if block and (block["kind"] in OWNER_ONLY_BLOCKS
+                      or (block["kind"] == "forbidden" and not self.pages_captured and not self.parsed_product_urls)):
+            error = SourceAccessError(block['kind'], block['ray_id'])
+            self._report_block(error, url)
+            raise error
         self._count_page()
+
+    def _access_headers(self) -> Dict[str, Dict[str, str]]:
+        """The site owner's access header, keyed by the one origin it may be sent to."""
+        access = getattr(self.cfg, 'access_header', None)
+        if not access:
+            return {}
+        from ..source_auth import normalize_access_header
+        access = normalize_access_header(access, self.cfg.start_urls)
+        return {access['origin']: {access['name']: access['value']}}
+
+    def _report_block(self, error: SourceAccessError, url: str) -> None:
+        from .source_login import _feedback
+        _feedback('blocked', error)
+        _event(self.run_id, "crawl_access_blocked", vendor=self.cfg.name, url=url, block=error.kind, ray_id=error.ray_id)
 
     def _binary_response(self, url: str, content_type: str) -> None:
         """A page address that answered with a file: it is downloaded, if that kind of file is wanted."""

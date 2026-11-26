@@ -11,7 +11,7 @@ import { test, expect, type Page, type Request } from '@playwright/test';
  * request that is not a GET is reported, so the walk itself is proven read-only.
  */
 
-const COMPANIES = ['ronlight', 'gamida'];
+const COMPANIES = (process.env.INDEXIFY_LIVE_COMPANIES || 'ronlight,gamida').split(',').map(id => id.trim()).filter(Boolean);
 const LOADING = /טוען מסך|Loading screen|מחדש גישה|Restoring access|פותח את מרחב החברה/;
 
 // English that belongs in a Hebrew screen: product, protocol and vendor names, header
@@ -33,6 +33,8 @@ function watch(page: Page) {
     const findings: Finding[] = [];
     const writes: string[] = [];
     let screen = 'start';
+    const startedOn = new WeakMap<Request, string>();
+    const startedUrl = new WeakMap<Request, string>();
     page.on('pageerror', error => findings.push(`[${screen}] uncaught error: ${error.message}`));
     page.on('console', message => {
         if (message.type() !== 'error') return;
@@ -51,9 +53,16 @@ function watch(page: Page) {
     });
     page.on('requestfailed', (request: Request) => {
         const url = new URL(request.url());
+        // The polling hook aborts its read when its screen unmounts. Ignore only
+        // that exact endpoint/error after navigation; same-screen failures remain.
+        if (request.method() === 'GET' && url.pathname === '/v1/admin/operations'
+            && request.failure()?.errorText === 'net::ERR_ABORTED' && startedOn.has(request)
+            && (startedOn.get(request) !== screen || startedUrl.get(request) !== page.url())) return;
         findings.push(`[${screen}] request failed ${request.method()} ${url.origin}${url.pathname}: ${request.failure()?.errorText}`);
     });
     page.on('request', request => {
+        startedOn.set(request, screen);
+        startedUrl.set(request, page.url());
         const url = new URL(request.url());
         if (request.method() !== 'GET' && request.method() !== 'OPTIONS' && url.port !== '18777' && !READS_BY_POST.test(url.pathname)) writes.push(`${request.method()} ${url.pathname}`);
     });
@@ -61,7 +70,9 @@ function watch(page: Page) {
 }
 
 async function settle(page: Page) {
-    await expect(page.locator('.tab-content')).not.toContainText(LOADING, { timeout: 45_000 });
+    // Native bootstrap (15s), host helper (50s) and companies (15s) are bounded
+    // individually. Allow their documented cold-start budgets together.
+    await expect(page.locator('.tab-content')).not.toContainText(LOADING, { timeout: 90_000 });
     await page.waitForLoadState('networkidle', { timeout: 8_000 }).catch(() => undefined);
     await page.waitForTimeout(400);
 }

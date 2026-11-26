@@ -24,6 +24,7 @@ export function isPdfRow(row: CrawledPageRow): boolean {
 
 /** The file a page belongs to, or null for an ordinary web page. */
 export function documentKey(row: CrawledPageRow): string | null {
+    if (row.data.capture_url) return null;
     const url = row.data.url || '';
     if (url.startsWith('upload://') || isPdfRow(row)) return url.split('#')[0];
     return null;

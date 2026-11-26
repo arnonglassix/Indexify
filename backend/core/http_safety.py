@@ -37,22 +37,34 @@ def public_address(url: str) -> tuple[str, str, int]:
 
 def public_http_request(method: str, url: str, *, headers=None, cookies=None, data=None,
                         timeout: float = 20, session=None, max_bytes: int = 4_000_000, follow_redirects: bool = True,
-                        output=None):
-    """Pin the connection to the validated IP while preserving TLS SNI and Host."""
+                        output=None, deadline=None, origin_headers=None):
+    """Pin the connection to the validated IP while preserving TLS SNI and Host.
+
+    origin_headers maps "scheme://host:port" to headers added only on a hop to that
+    exact origin (a site owner's access header); they never follow a redirect away.
+    A session may carry them as its origin_headers attribute."""
     client = session or requests.Session()
+    if origin_headers is None:
+        origin_headers = getattr(client, "origin_headers", None)
     current = str(url).strip()
     method = method.upper()
     supplied_headers = dict(headers or {})
-    deadline = time.monotonic() + max(60, timeout * 10)
+    deadline = deadline if deadline is not None else time.monotonic() + max(60, timeout * 10)
     for hop in range(5):
         host, address, port = public_address(current)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise UnsafeURL("Response exceeded the total download time")
+        request_timeout = min(timeout, remaining)
         parsed = urlsplit(current)
         prepared = client.prepare_request(requests.Request(method, current, headers=supplied_headers, cookies=cookies, data=data))
         request_headers = dict(prepared.headers)
         host_header = f"[{host}]" if ":" in host else host
         default_port = 443 if parsed.scheme == "https" else 80
         request_headers["Host"] = host_header if port == default_port else f"{host_header}:{port}"
-        pool_kwargs = {"host": address, "port": port, "timeout": urllib3.Timeout(connect=min(5, timeout), read=timeout), "retries": False}
+        for name, value in ((origin_headers or {}).get(f"{parsed.scheme}://{host}:{port}") or {}).items():
+            request_headers[name] = value
+        pool_kwargs = {"host": address, "port": port, "timeout": urllib3.Timeout(connect=min(5, request_timeout), read=request_timeout), "retries": False}
         pool = (urllib3.HTTPSConnectionPool(**pool_kwargs, server_hostname=host, assert_hostname=host, cert_reqs="CERT_REQUIRED")
                 if parsed.scheme == "https" else urllib3.HTTPConnectionPool(**pool_kwargs))
         raw = None
@@ -113,9 +125,13 @@ def install_browser_guard(context) -> None:
 
     def handle(route):
         try:
+            deadline = getattr(context, '_request_deadline', None)
+            if not isinstance(deadline, (int, float)):
+                deadline = None
             response = public_http_request(route.request.method, route.request.url,
                                            headers=route.request.all_headers(), data=route.request.post_data,
-                                           follow_redirects=False, max_bytes=8_000_000)
+                                           follow_redirects=False, max_bytes=8_000_000, deadline=deadline,
+                                           origin_headers=getattr(context, '_origin_headers', None) or {})
             headers = {key: value for key, value in response.headers.items()
                        if key.lower() not in {"content-encoding", "content-length", "transfer-encoding"}}
             cookie_headers = response.raw.headers.getlist("Set-Cookie")

@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 
 from ..core.config import settings
 from .configuration_history import tracked
+from pipeline.source_auth import public_source
 
 logger = logging.getLogger("holycow.index_service")
 
@@ -41,6 +42,9 @@ def _recipe_signature(row: Dict[str, Any]) -> str:
     from pipeline.crawler.collection import normalize
     payload = {
         'crawl_content_types': normalize(row.get('crawl_content_types')),
+        'auth_config': row.get('auth_config'),
+        'access_header': row.get('access_header'),
+        'local_browser_enabled': bool(row.get('local_browser_enabled')),
         "start_urls": row.get("start_urls") or [],
         "custom_selectors": row.get("custom_selectors") or {},
         "product_keywords": row.get("product_keywords") or [],
@@ -114,6 +118,7 @@ class IndexService:
         item["exclude_url_patterns"] = _as_list(raw.get("exclude_url_patterns"))
         item["min_words"] = max(0, int(raw.get("min_words") or 25))
         item["use_playwright"] = bool(raw.get("use_playwright", False))
+        item['local_browser_enabled'] = bool(raw.get('local_browser_enabled', False))
         # A catalog crawl is narrowed by product keywords; a content crawl is not, so
         # it starts with a much lower ceiling than the catalog default.
         default_pages = 200 if item["kind"] == "content" else 1200
@@ -145,7 +150,7 @@ class IndexService:
         item["request_delay_sec"] = _bounded(float, raw.get("request_delay_sec"), 0.0, 120.0)
         item["max_requests_per_minute"] = _bounded(int, raw.get("max_requests_per_minute"), 0, 600)
         item["respect_robots"] = bool(raw.get("respect_robots", False))
-        for extra in ("domain_type", "auth_config"):
+        for extra in ("domain_type", "auth_config", "access_header"):
             if raw.get(extra) is not None:
                 item[extra] = raw[extra]
         # What the operator said a crawl missed, and what calibration did about it.
@@ -198,7 +203,26 @@ class IndexService:
             for row in records
             if isinstance(row, dict) and "needs_recrawl" in row and str(row.get("name") or "").strip()
         }
-        normalized = [self.normalize_index(row) for row in records if isinstance(row, dict)]
+        from pipeline.source_auth import auth_enabled, normalize_access_header, normalize_auth
+        prepared = []
+        for raw in records:
+            if not isinstance(raw, dict):
+                continue
+            raw = dict(raw)
+            if 'local_browser_enabled' not in raw:
+                raw['local_browser_enabled'] = bool(previous.get(str(raw.get('name') or '').strip().lower(), {}).get('local_browser_enabled'))
+            # A blank value keeps the saved one, as a blank password does.
+            old_access = previous.get(str(raw.get('name') or '').strip().lower(), {}).get('access_header')
+            raw['access_header'] = normalize_access_header(raw.get('access_header'), _as_list(raw.get('start_urls')), old_access)
+            if auth_enabled(raw.get('auth_config')):
+                old_auth = previous.get(str(raw.get('name') or '').strip().lower(), {}).get('auth_config')
+                raw['auth_config'] = normalize_auth(raw['auth_config'], _as_list(raw.get('start_urls')), old_auth, allow_incomplete=True)
+                raw['use_playwright'] = True
+                from .company_service import company_service
+                if not company_service.get_company_features(cid).get('auth_crawling_enabled', True):
+                    raise ValueError('התחברות למקורות אינה פעילה בחברה זו')
+            prepared.append(raw)
+        normalized = [self.normalize_index(row) for row in prepared]
         if any(row.get('media_enabled') and not previous.get(row['name'].lower(), {}).get('media_enabled') for row in normalized):
             from .media_service import config as media_config
             if not media_config(cid).get('verified'):
@@ -238,12 +262,17 @@ class IndexService:
                 "start_urls": row.get("start_urls") or [],
                 "allowed_hosts": row.get("allowed_hosts") or [],
                 "use_playwright": bool(row.get("use_playwright")),
+                'local_browser_enabled': bool(row.get('local_browser_enabled')),
                 "max_pages": int(row.get("max_pages") or 1200),
                 "max_depth": int(row.get("max_depth") or 4),
                 "custom_selectors": row.get("custom_selectors") or {},
                 "product_keywords": row.get("product_keywords") or [],
                 "crawl_content_types": row.get('crawl_content_types'),
             }
+            if row.get('auth_config'):
+                vendor_row['auth_config'] = row['auth_config']
+            if row.get('access_header'):
+                vendor_row['access_header'] = row['access_header']
             if row.get("polite_mode") or row.get("respect_robots") or row.get("request_delay_sec") or row.get("max_requests_per_minute"):
                 vendor_row.update({key: row.get(key) for key in ("polite_mode", "request_delay_sec", "max_requests_per_minute", "respect_robots")})
             # This mirror is what the crawler process actually reads. Omitting the
@@ -357,7 +386,7 @@ class IndexService:
             "healthy": len(healthy),
             "failed": len(failed),
             "catalog_coverage_pct": avg_coverage,
-            "indexes": rows,
+            "indexes": [public_source(row) for row in rows],
         }
 
     def mark_run(self, company_id: str, *, status: str, names: Optional[List[str]] = None) -> None:

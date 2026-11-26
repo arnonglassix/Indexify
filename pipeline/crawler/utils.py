@@ -178,7 +178,7 @@ def canonicalize_url(url: str) -> str:
     # "https://site" and "https://site/" are the same page; without this the home page
     # was crawled, stored and searched twice.
     path = parsed.path or ("/" if parsed.netloc else "")
-    canonical = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, path, canonical_query, ""))
+    canonical = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, path, canonical_query, parsed.fragment if parsed.fragment.startswith('/') else ""))
     return canonical
 
 

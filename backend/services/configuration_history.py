@@ -18,7 +18,7 @@ RUNTIME = {'updated_at', 'created_at', 'last_run_at', 'last_run_status', 'next_r
            'mcp_ready_at', 'last_ingest_at', 'last_collected_at', 'collected_products',
            'product_count', 'catalog_coverage_pct', 'catalog_missing', 'needs_recrawl', 'has_custom_key'}
 COMPANY_FIELDS = {'company_name', 'name', 'domain_type', 'description', 'contact_email', 'vendors', 'metadata', 'data_types'}
-SENSITIVE = re.compile(r'password|secret|token|api.?key|admin.?key|authorization|cookie|auth_config', re.I)
+SENSITIVE = re.compile(r'password|secret|token|api.?key|admin.?key|authorization|cookie|auth_config|access_header', re.I)
 
 def dump(value):
     return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(',', ':'))

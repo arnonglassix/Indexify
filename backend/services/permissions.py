@@ -69,6 +69,8 @@ def effective_sources(role: Any, sources: Optional[Iterable[str]]) -> Optional[L
 
 
 def action_for(method: str, path: str) -> Optional[str]:
+    if path.startswith('/api/v1/source-browser'):
+        return 'crawl'
     if path.startswith('/v1/admin/presentations/'):
         return 'curate'
     if path.startswith('/v1/admin/media/'):
@@ -139,6 +141,8 @@ async def sources_touched(request: Any, action: str, company_id: str) -> Union[N
     """None when the request is not about particular sources, ALL_SOURCES when it is
     about all of them, otherwise the names it concerns."""
     path, method = request.url.path, request.method
+    if path.startswith('/api/v1/source-browser'):
+        return [str(request.query_params.get('index') or '')]
     if path.startswith('/v1/admin/presentations/'):
         from .presentation_service import records
         document = path.split('/')[-2]
